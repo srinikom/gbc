@@ -1,0 +1,11 @@
+columns: [id name score nick] in use: 1
+1 ann 90 (Annie)
+2 bob 75
+3 cy 82 (Cyrus)
+total: 247
+list: <nil> in use: 0
+one: <nil> 3 cy 82 Cyrus
+none: sql: no rows in result set true
+converted: "1" 0 sql: Scan error on column index 1, name "name": converting driver.Value type string ("ann") to a int: invalid syntax
+into any: 2 bob 75 <nil> <nil>
+in use at end: 0

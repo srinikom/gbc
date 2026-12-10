@@ -199,3 +199,254 @@ func main() {
 	fmt.Println("connections opened and closed:", fakedb.Opens() == fakedb.Closes())
 }
 `
+
+// TestStdDifferentialSQLScan: database/sql's Rows and Row (M80 T5,
+// part 2) over fakedb: every destination kind (string, int kinds,
+// floats, bool, time.Time, []byte, RawBytes, any, named basic types,
+// the Null types and sql.Null[T], Scanners: oklog/ulid's ULID shape and
+// a user type) from every value kind fakedb stores, conversions between
+// strings and numbers, Go's error messages (column index and name,
+// types), NULL into non-Null destinations, Scan twice per row, Columns
+// and ColumnTypes, errors before Next, a count mismatch, unsupported
+// destinations, a Scanner's error wrapped, a closed Rows, QueryRow with
+// a row, ErrNoRows, a RawBytes destination and a failed query, an any
+// variable replaced, and two result sets.
+func TestStdDifferentialSQLScan(t *testing.T) {
+	fakedb, err := os.ReadFile(filepath.Join(repoRoot(t), "stdlib", "gosrc", "database", "sql", "internal", "fakedb", "fakedb.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	goDiffModule(t, map[string]string{
+		"go.mod":           "module example.com/sqldiff\n\ngo 1.26\n",
+		"fakedb/fakedb.go": string(fakedb),
+		"main.go":          sqlScanDiffProg,
+	}, nil, nil)
+}
+
+const sqlScanDiffProg = `package main
+
+import (
+	"database/sql"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"time"
+
+	"example.com/sqldiff/fakedb"
+)
+
+// ULID is oklog/ulid's Scan shape: 16 bytes from a []byte or a string
+// column, nil leaves it zero.
+type ULID [16]byte
+
+func (id *ULID) Scan(src any) error {
+	switch x := src.(type) {
+	case nil:
+		return nil
+	case string:
+		b, err := hex.DecodeString(x)
+		if err != nil {
+			return err
+		}
+		if len(b) != len(*id) {
+			return errors.New("ulid: bad data size when unmarshaling")
+		}
+		copy((*id)[:], b)
+		return nil
+	case []byte:
+		if len(x) != len(*id) {
+			return errors.New("ulid: bad data size when unmarshaling")
+		}
+		copy((*id)[:], x)
+		return nil
+	}
+	return errors.New("ulid: source value must be a string or byte slice")
+}
+
+// celsius scans a Fahrenheit float column.
+type celsius struct{ deg float64 }
+
+func (c *celsius) Scan(src any) error {
+	f, ok := src.(float64)
+	if !ok {
+		return fmt.Errorf("celsius: want float64, got %T", src)
+	}
+	c.deg = (f - 32) * 5 / 9
+	return nil
+}
+
+type myInt int64
+type myStr string
+
+func check(label string, err error) {
+	if err != nil {
+		fmt.Println(label, "error:", err)
+	}
+}
+
+func main() {
+	sql.Register("fakedb", &fakedb.Driver{})
+	db, err := sql.Open("fakedb", "scan")
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	defer db.Close()
+	mustExec := func(q string, args ...any) {
+		if _, err := db.Exec(q, args...); err != nil {
+			fmt.Println("exec:", err)
+		}
+	}
+	mustExec("WIPE")
+	mustExec("CREATE|people|name=string,age=int32,height=float64,admin=bool,born=datetime,photo=any,nick=nullstring,big=int64,small=int16,raw=any,nt=nulldatetime")
+	born := time.Date(1990, 5, 17, 10, 30, 0, 0, time.UTC)
+	mustExec("INSERT|people|name=?,age=?,height=?,admin=?,born=?,photo=?,nick=?,big=?,small=?,raw=?,nt=?",
+		"Alice", 30, 98.6, true, born, []byte{1, 2, 3}, nil, int64(1)<<40, 7, "0123456789abcdef0123456789abcdef", born)
+	mustExec("INSERT|people|name=?,age=?,height=?,admin=?,born=?,photo=?,nick=?,big=?,small=?,raw=?,nt=?",
+		"Bob", 41, 212.0, false, born.Add(time.Hour), []byte("0123456789abcdef"), "bobby", int64(-5), 300, nil, nil)
+	mustExec("INSERT|people|name=?,age=?,height=?,admin=?,born=?,photo=?,nick=?,big=?,small=?,raw=?,nt=?",
+		"300", 255, 1e300, true, born, nil, nil, int64(9), 0, int64(12), nil)
+
+	// basic destinations
+	rows, err := db.Query("SELECT|people|name,age,height,admin,born,photo,nick,big|")
+	check("query", err)
+	cols, _ := rows.Columns()
+	fmt.Println("columns:", cols)
+	cts, err := rows.ColumnTypes()
+	check("column types", err)
+	for _, ct := range cts {
+		_, okL := ct.Length()
+		_, okN := ct.Nullable()
+		_, _, okD := ct.DecimalSize()
+		fmt.Print(ct.Name(), ":", ct.DatabaseTypeName(), okL, okN, okD, " ")
+	}
+	fmt.Println()
+	for rows.Next() {
+		var name string
+		var age int
+		var height float64
+		var admin bool
+		var bornT time.Time
+		var photo []byte
+		var nick sql.NullString
+		var big int64
+		err := rows.Scan(&name, &age, &height, &admin, &bornT, &photo, &nick, &big)
+		check("scan", err)
+		fmt.Println(name, age, height, admin, bornT.Format(time.RFC3339), photo, nick, big)
+		// Scan twice in one row
+		var again string
+		var a2, h2, ad2, b2, p2, n2, bg2 any
+		check("scan again", rows.Scan(&again, &a2, &h2, &ad2, &b2, &p2, &n2, &bg2))
+		fmt.Printf("again: %s %v %v %v %v %v %v %v\n", again, a2, h2, ad2, b2, p2, n2, bg2)
+	}
+	check("rows", rows.Err())
+	check("close", rows.Close())
+
+	// conversions into other kinds
+	rows, err = db.Query("SELECT|people|name,age,height,admin,big,small,born|")
+	check("query", err)
+	for rows.Next() {
+		var nameI int
+		var ageS string
+		var heightS []byte
+		var adminS string
+		var bigU uint16
+		var small int8
+		var bornS string
+		err := rows.Scan(&nameI, &ageS, &heightS, &adminS, &bigU, &small, &bornS)
+		fmt.Println("converted:", nameI, ageS, string(heightS), adminS, bigU, small, bornS, err)
+		var mi myInt
+		var ms myStr
+		var f32 float32
+		var u8 uint8
+		var b bool
+		var raw sql.RawBytes
+		var bs []byte
+		err = rows.Scan(&mi, &ms, &f32, &u8, &b, &raw, &bs)
+		fmt.Println("named:", mi, ms, f32, u8, b, string(raw), string(bs), err)
+	}
+	check("rows", rows.Err())
+
+	// NULL and the Null types
+	rows, err = db.Query("SELECT|people|nick,photo,raw,nt,small,big,name,admin,height|")
+	check("query", err)
+	for rows.Next() {
+		var ns sql.NullString
+		var nb sql.Null[[]byte]
+		var id ULID
+		var nt sql.NullTime
+		var n16 sql.NullInt16
+		var n64 sql.NullInt64
+		var n32 sql.NullInt32
+		var nbool sql.NullBool
+		var nf sql.NullFloat64
+		err := rows.Scan(&ns, &nb, &id, &nt, &n16, &n64, &n32, &nbool, &nf)
+		fmt.Println("nulls:", ns, nb.Valid, nb.V, hex.EncodeToString(id[:]), nt.Valid, nt.Time.Format(time.RFC3339), n16, n64, n32, nbool, nf, err)
+		v1, e1 := ns.Value()
+		v2, e2 := n64.Value()
+		v3, e3 := nb.Value()
+		fmt.Println("values:", v1, e1, v2, e2, v3, e3)
+		var s string
+		var p []byte
+		var r any
+		var n int
+		var c celsius
+		var by sql.NullByte
+		var gi sql.Null[int64]
+		var gs sql.Null[string]
+		var t time.Time
+		err = rows.Scan(&s, &p, &r, &t, &n, &gi, &gs, &by, &c)
+		fmt.Printf("into non-null: %q %v %v %v %v %v %v %v %.1f %v\n", s, p, r, t.IsZero(), n, gi, gs, by, c.deg, err)
+	}
+	check("rows", rows.Err())
+
+	// errors
+	rows, err = db.Query("SELECT|people|name,age|")
+	check("query", err)
+	var x, y string
+	fmt.Println("before Next:", rows.Scan(&x, &y))
+	rows.Next()
+	fmt.Println("count:", rows.Scan(&x))
+	var ch chan int
+	var st struct{ A int }
+	fmt.Println("chan:", rows.Scan(&x, &ch))
+	fmt.Println("struct:", rows.Scan(&st, &y))
+	var id ULID
+	fmt.Println("scanner error:", rows.Scan(&id, &y))
+	var c celsius
+	fmt.Println("scanner wrapped:", errors.Unwrap(rows.Scan(&x, &c)) != nil)
+	rows.Close()
+	fmt.Println("after close:", rows.Scan(&x, &y))
+	fmt.Println("closed columns:", func() error { _, err := rows.Columns(); return err }())
+
+	// QueryRow
+	var age int
+	fmt.Println("row:", db.QueryRow("SELECT|people|age|name=?", "Bob").Scan(&age), age)
+	err = db.QueryRow("SELECT|people|age|name=?", "Nobody").Scan(&age)
+	fmt.Println("no rows:", err, err == sql.ErrNoRows)
+	var raw sql.RawBytes
+	fmt.Println("rawbytes:", db.QueryRow("SELECT|people|name|name=?", "Bob").Scan(&raw))
+	fmt.Println("bad query:", db.QueryRow("SELECT|nosuch|name|").Scan(&x))
+	var anyV any = "old"
+	fmt.Println("into any:", db.QueryRow("SELECT|people|photo|name=?", "Bob").Scan(&anyV), anyV)
+
+	// multiple result sets
+	rows, err = db.Query("SELECT|people|name|;SELECT|people|age|")
+	check("query", err)
+	set := 0
+	for {
+		for rows.Next() {
+			var v any
+			check("scan", rows.Scan(&v))
+			fmt.Print(set, ":", v, " ")
+		}
+		set++
+		if !rows.NextResultSet() {
+			break
+		}
+	}
+	fmt.Println()
+	check("rows", rows.Err())
+	fmt.Println("open after all:", db.Stats().InUse)
+}
+`

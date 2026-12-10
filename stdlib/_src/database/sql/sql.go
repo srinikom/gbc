@@ -24,8 +24,8 @@
 // the Rows, Conns and goroutines of a DB each hold one. Connections are
 // arc handles (driverConn) without a pointer back to their DB (an arc
 // cycle): the code that releases one names the pool. Close is the
-// destructor of DB, Conn and Rows (//gbc:closer). Prepared statements,
-// transactions, Scan and column types are M80 T5 and T6.
+// destructor of DB, Conn and Rows (//gbc:closer). Prepared statements
+// and transactions are M80 T6.
 package sql
 
 import (
@@ -195,6 +195,303 @@ type TxOptions struct {
 // the database itself. After a [Rows.Scan] into a RawBytes, the slice is only
 // valid until the next call to [Rows.Next], [Rows.Scan], or [Rows.Close].
 type RawBytes []byte
+
+// NullString represents a string that may be null.
+// NullString implements the [Scanner] interface so
+// it can be used as a scan destination:
+//
+//	var s NullString
+//	err := db.QueryRow("SELECT name FROM foo WHERE id=?", id).Scan(&s)
+//	...
+//	if s.Valid {
+//	   // use s.String
+//	} else {
+//	   // NULL value
+//	}
+type NullString struct {
+	String string
+	Valid  bool // Valid is true if String is not NULL
+}
+
+// Scan implements the [Scanner] interface.
+func (ns mut[NullString]) Scan(value ref[any]) error {
+	if (*value) == nil {
+		ns.String, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return convertAssign(mut(ns.String), value)
+}
+
+// Value implements the [driver.Valuer] interface.
+func (ns ref[NullString] /*gbc:value*/) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return clone(ns.String), nil
+}
+
+// NullInt64 represents an int64 that may be null.
+// NullInt64 implements the [Scanner] interface so
+// it can be used as a scan destination, similar to [NullString].
+type NullInt64 struct {
+	Int64 int64
+	Valid bool // Valid is true if Int64 is not NULL
+}
+
+// Scan implements the [Scanner] interface.
+func (n mut[NullInt64]) Scan(value ref[any]) error {
+	if (*value) == nil {
+		n.Int64, n.Valid = 0, false
+		return nil
+	}
+	n.Valid = true
+	return convertAssign(mut(n.Int64), value)
+}
+
+// Value implements the [driver.Valuer] interface.
+func (n NullInt64) Value() (driver.Value, error) {
+	if !n.Valid {
+		return nil, nil
+	}
+	return n.Int64, nil
+}
+
+// NullInt32 represents an int32 that may be null.
+// NullInt32 implements the [Scanner] interface so
+// it can be used as a scan destination, similar to [NullString].
+type NullInt32 struct {
+	Int32 int32
+	Valid bool // Valid is true if Int32 is not NULL
+}
+
+// Scan implements the [Scanner] interface.
+func (n mut[NullInt32]) Scan(value ref[any]) error {
+	if (*value) == nil {
+		n.Int32, n.Valid = 0, false
+		return nil
+	}
+	n.Valid = true
+	return convertAssign(mut(n.Int32), value)
+}
+
+// Value implements the [driver.Valuer] interface.
+func (n NullInt32) Value() (driver.Value, error) {
+	if !n.Valid {
+		return nil, nil
+	}
+	return int64(n.Int32), nil
+}
+
+// NullInt16 represents an int16 that may be null.
+// NullInt16 implements the [Scanner] interface so
+// it can be used as a scan destination, similar to [NullString].
+type NullInt16 struct {
+	Int16 int16
+	Valid bool // Valid is true if Int16 is not NULL
+}
+
+// Scan implements the [Scanner] interface.
+func (n mut[NullInt16]) Scan(value ref[any]) error {
+	if (*value) == nil {
+		n.Int16, n.Valid = 0, false
+		return nil
+	}
+	err := convertAssign(mut(n.Int16), value)
+	n.Valid = err == nil
+	return err
+}
+
+// Value implements the [driver.Valuer] interface.
+func (n NullInt16) Value() (driver.Value, error) {
+	if !n.Valid {
+		return nil, nil
+	}
+	return int64(n.Int16), nil
+}
+
+// NullByte represents a byte that may be null.
+// NullByte implements the [Scanner] interface so
+// it can be used as a scan destination, similar to [NullString].
+type NullByte struct {
+	Byte  byte
+	Valid bool // Valid is true if Byte is not NULL
+}
+
+// Scan implements the [Scanner] interface.
+func (n mut[NullByte]) Scan(value ref[any]) error {
+	if (*value) == nil {
+		n.Byte, n.Valid = 0, false
+		return nil
+	}
+	err := convertAssign(mut(n.Byte), value)
+	n.Valid = err == nil
+	return err
+}
+
+// Value implements the [driver.Valuer] interface.
+func (n NullByte) Value() (driver.Value, error) {
+	if !n.Valid {
+		return nil, nil
+	}
+	return int64(n.Byte), nil
+}
+
+// NullFloat64 represents a float64 that may be null.
+// NullFloat64 implements the [Scanner] interface so
+// it can be used as a scan destination, similar to [NullString].
+type NullFloat64 struct {
+	Float64 float64
+	Valid   bool // Valid is true if Float64 is not NULL
+}
+
+// Scan implements the [Scanner] interface.
+func (n mut[NullFloat64]) Scan(value ref[any]) error {
+	if (*value) == nil {
+		n.Float64, n.Valid = 0, false
+		return nil
+	}
+	n.Valid = true
+	return convertAssign(mut(n.Float64), value)
+}
+
+// Value implements the [driver.Valuer] interface.
+func (n NullFloat64) Value() (driver.Value, error) {
+	if !n.Valid {
+		return nil, nil
+	}
+	return n.Float64, nil
+}
+
+// NullBool represents a bool that may be null.
+// NullBool implements the [Scanner] interface so
+// it can be used as a scan destination, similar to [NullString].
+type NullBool struct {
+	Bool  bool
+	Valid bool // Valid is true if Bool is not NULL
+}
+
+// Scan implements the [Scanner] interface.
+func (n mut[NullBool]) Scan(value ref[any]) error {
+	if (*value) == nil {
+		n.Bool, n.Valid = false, false
+		return nil
+	}
+	n.Valid = true
+	return convertAssign(mut(n.Bool), value)
+}
+
+// Value implements the [driver.Valuer] interface.
+func (n NullBool) Value() (driver.Value, error) {
+	if !n.Valid {
+		return nil, nil
+	}
+	return n.Bool, nil
+}
+
+// NullTime represents a [time.Time] that may be null.
+// NullTime implements the [Scanner] interface so
+// it can be used as a scan destination, similar to [NullString].
+type NullTime struct {
+	Time  time.Time
+	Valid bool // Valid is true if Time is not NULL
+}
+
+// Scan implements the [Scanner] interface.
+func (n mut[NullTime]) Scan(value ref[any]) error {
+	if (*value) == nil {
+		n.Time, n.Valid = time.Time{}, false
+		return nil
+	}
+	n.Valid = true
+	return convertAssign(mut(n.Time), value)
+}
+
+// Value implements the [driver.Valuer] interface.
+func (n ref[NullTime] /*gbc:value*/) Value() (driver.Value, error) {
+	if !n.Valid {
+		return nil, nil
+	}
+	return n.Time, nil
+}
+
+// Null represents a value that may be null.
+// Null implements the [Scanner] interface so
+// it can be used as a scan destination:
+//
+//	var s Null[string]
+//	err := db.QueryRow("SELECT name FROM foo WHERE id=?", id).Scan(&s)
+//	...
+//	if s.Valid {
+//	   // use s.V
+//	} else {
+//	   // NULL value
+//	}
+//
+// T should be one of the types accepted by [driver.Value].
+type Null[T any] struct {
+	V     T
+	Valid bool
+}
+
+// Scan implements the [Scanner] interface.
+//
+// GBC (M80): NULL zeroes V through reflect (T has no zero value in GBC
+// in general; the zero value of a T that has one, as Go's).
+func (n mut[Null[T]]) Scan(value ref[any]) error {
+	if (*value) == nil {
+		reflect.MutValueOf(mut(n.V)).Elem().SetZero()
+		n.Valid = false
+		return nil
+	}
+	n.Valid = true
+	return convertAssign(mut(n.V), value)
+}
+
+// Value implements the [driver.Valuer] interface.
+//
+// GBC (M80): V is converted from a borrow (copyArg: a Valuer's Value, a
+// named basic type's underlying value; Go converts a copy of V).
+func (n ref[Null[T]] /*gbc:value*/) Value() (driver.Value, error) {
+	if !n.Valid {
+		return nil, nil
+	}
+	v, err := copyArg(n.V)
+	if err != nil {
+		return nil, err
+	}
+	// See issue 69837.
+	return driver.DefaultParameterConverter.ConvertValue(v)
+}
+
+// Scanner is an interface used by [Rows.Scan].
+//
+// GBC (M80, 0076 decision 4): Scan's src is borrowed for the call, so an
+// implementation that keeps it copies it (Go: reference types are only
+// valid until the next call to Scan).
+type Scanner interface {
+	// Scan assigns a value from a database driver.
+	//
+	// The src value will be of one of the following types:
+	//
+	//    int64
+	//    float64
+	//    bool
+	//    []byte
+	//    string
+	//    time.Time
+	//    nil - for NULL values
+	//
+	// An error should be returned if the value cannot be stored
+	// without loss of information.
+	//
+	// Reference types such as []byte are only valid until the next call to Scan
+	// and should not be retained. Their underlying memory is owned by the driver.
+	// If retention is necessary, copy their values before the next call to Scan.
+	//
+	//gbc:param src=ref
+	Scan(mut, src ref[any]) error
+}
 
 // ErrNoRows is returned by [Row.Scan] when [DB.QueryRow] doesn't return a
 // row. In such a case, QueryRow returns a placeholder [*Row] value that
@@ -441,10 +738,10 @@ func dbState_finalClose(db arc[dbState], dc arc[driverConn]) error {
 	_g9.ci = nil
 	_g9.Unlock()
 
-	_g25 := db.mu.Lock()
-	_g25.numOpen--
-	db.maybeOpenNewConnections(mut(*_g25))
-	_g25.Unlock()
+	_g27 := db.mu.Lock()
+	_g27.numOpen--
+	db.maybeOpenNewConnections(mut(*_g27))
+	_g27.Unlock()
 	dbState_runPending(clone(db))
 
 	db.numClosed.Add(1)
@@ -475,13 +772,13 @@ type driverStmtMuGuarded struct {
 // result.
 func (ds ref[driverStmt]) Close() error {
 	_g10 := ds.dc.mu.Lock()
-	_g47 := ds.mu.Lock()
-	if _g47.closed {
-		return cloneErr(&_g47.closeErr)
+	_g49 := ds.mu.Lock()
+	if _g49.closed {
+		return cloneErr(&_g49.closeErr)
 	}
-	_g47.closed = true
-	_g47.closeErr = _g47.si.Close()
-	return cloneErr(&_g47.closeErr)
+	_g49.closed = true
+	_g49.closeErr = _g49.si.Close()
+	return cloneErr(&_g49.closeErr)
 }
 
 // cloneErr returns err again (GBC (M80): Go returns the same error
@@ -663,26 +960,26 @@ func (db mut[DB]) Drop() {
 }
 
 func dbState_close(db arc[dbState]) error {
-	_g26 := db.mu.Lock()
-	if _g26.closed { // Make DB.Close idempotent
-		_g26.Unlock()
+	_g28 := db.mu.Lock()
+	if _g28.closed { // Make DB.Close idempotent
+		_g28.Unlock()
 		return nil
 	}
-	if _g26.cleanerCh != nil {
-		close(_g26.cleanerCh)
+	if _g28.cleanerCh != nil {
+		close(_g28.cleanerCh)
 	}
 	var err error
 	var closing []arc[driverConn]
-	for _i := range _g26.freeConn {
-		dc := clone(_g26.freeConn[_i])
+	for _i := range _g28.freeConn {
+		dc := clone(_g28.freeConn[_i])
 		if dc.markClosed() {
 			closing = append(closing, dc)
 		}
 	}
-	_g26.freeConn = nil
-	_g26.closed = true
-	_g26.connRequests.CloseAndRemoveAll()
-	_g26.Unlock()
+	_g28.freeConn = nil
+	_g28.closed = true
+	_g28.connRequests.CloseAndRemoveAll()
+	_g28.Unlock()
 	for _i2 := range closing {
 		dc := clone(closing[_i2])
 		dc.dbmuClosed.Store(true)
@@ -691,9 +988,9 @@ func dbState_close(db arc[dbState]) error {
 			err = err1
 		}
 	}
-	_g50 := db.cmu.Lock()
-	err1 := closeConnector(mut(_g50.connector))
-	_g50.Unlock()
+	_g52 := db.cmu.Lock()
+	err1 := closeConnector(mut(_g52.connector))
+	_g52.Unlock()
 	if err1 != nil {
 		err = err1
 	}
@@ -714,8 +1011,8 @@ func closeConnector(c mut[driver.Connector]) error {
 const defaultMaxIdleConns = 2
 
 //gbc:locked mu
-func (db ref[dbState]) maxIdleConnsLocked(_g41 ref[dbStateMuGuarded]) int {
-	n := _g41.maxIdleCount
+func (db ref[dbState]) maxIdleConnsLocked(_g43 ref[dbStateMuGuarded]) int {
+	n := _g43.maxIdleCount
 	switch {
 	case n == 0:
 		// TODO(bradfitz): ask driver, if supported, for its default preference
@@ -728,14 +1025,14 @@ func (db ref[dbState]) maxIdleConnsLocked(_g41 ref[dbStateMuGuarded]) int {
 }
 
 //gbc:locked mu
-func (db ref[dbState]) shortestIdleTimeLocked(_g42 ref[dbStateMuGuarded]) time.Duration {
-	if _g42.maxIdleTime <= 0 {
-		return _g42.maxLifetime
+func (db ref[dbState]) shortestIdleTimeLocked(_g44 ref[dbStateMuGuarded]) time.Duration {
+	if _g44.maxIdleTime <= 0 {
+		return _g44.maxLifetime
 	}
-	if _g42.maxLifetime <= 0 {
-		return _g42.maxIdleTime
+	if _g44.maxLifetime <= 0 {
+		return _g44.maxIdleTime
 	}
-	return min(_g42.maxIdleTime, _g42.maxLifetime)
+	return min(_g44.maxIdleTime, _g44.maxLifetime)
 }
 
 // SetMaxIdleConns sets the maximum number of connections in the idle
@@ -753,31 +1050,31 @@ func (db ref[DB]) SetMaxIdleConns(n int) {
 }
 
 func dbState_SetMaxIdleConns(db arc[dbState], n int) {
-	_g27 := db.mu.Lock()
+	_g29 := db.mu.Lock()
 	if n > 0 {
-		_g27.maxIdleCount = n
+		_g29.maxIdleCount = n
 	} else {
 		// No idle connections.
-		_g27.maxIdleCount = -1
+		_g29.maxIdleCount = -1
 	}
 	// Make sure maxIdle doesn't exceed maxOpen
-	if _g27.maxOpen > 0 && db.maxIdleConnsLocked(&*_g27) > _g27.maxOpen {
-		_g27.maxIdleCount = _g27.maxOpen
+	if _g29.maxOpen > 0 && db.maxIdleConnsLocked(&*_g29) > _g29.maxOpen {
+		_g29.maxIdleCount = _g29.maxOpen
 	}
 	var closing []arc[driverConn]
-	idleCount := len(_g27.freeConn)
-	maxIdle := db.maxIdleConnsLocked(&*_g27)
+	idleCount := len(_g29.freeConn)
+	maxIdle := db.maxIdleConnsLocked(&*_g29)
 	if idleCount > maxIdle {
 		// GBC (M80): the handles move out of the tail of freeConn
-		for len(_g27.freeConn) > maxIdle {
-			last := len(_g27.freeConn) - 1
-			closing = append(closing, clone(_g27.freeConn[last]))
-			_g27.freeConn = removeConn(_g27.freeConn[:], last)
+		for len(_g29.freeConn) > maxIdle {
+			last := len(_g29.freeConn) - 1
+			closing = append(closing, clone(_g29.freeConn[last]))
+			_g29.freeConn = removeConn(_g29.freeConn[:], last)
 		}
 		slices.Reverse(mut(closing[:]))
 	}
-	_g27.maxIdleClosed += int64(len(closing))
-	_g27.Unlock()
+	_g29.maxIdleClosed += int64(len(closing))
+	_g29.Unlock()
 	for _i3 := range closing {
 		c := clone(closing[_i3])
 		dbState_closeConn(clone(db), c)
@@ -797,13 +1094,13 @@ func (db ref[DB]) SetMaxOpenConns(n int) {
 }
 
 func dbState_SetMaxOpenConns(db arc[dbState], n int) {
-	_g28 := db.mu.Lock()
-	_g28.maxOpen = n
+	_g30 := db.mu.Lock()
+	_g30.maxOpen = n
 	if n < 0 {
-		_g28.maxOpen = 0
+		_g30.maxOpen = 0
 	}
-	syncMaxIdle := _g28.maxOpen > 0 && db.maxIdleConnsLocked(&*_g28) > _g28.maxOpen
-	_g28.Unlock()
+	syncMaxIdle := _g30.maxOpen > 0 && db.maxIdleConnsLocked(&*_g30) > _g30.maxOpen
+	_g30.Unlock()
 	if syncMaxIdle {
 		dbState_SetMaxIdleConns(db, n)
 	}
@@ -822,17 +1119,17 @@ func dbState_SetConnMaxLifetime(db arc[dbState], d time.Duration) {
 	if d < 0 {
 		d = 0
 	}
-	_g29 := db.mu.Lock()
+	_g31 := db.mu.Lock()
 	// Wake cleaner up when lifetime is shortened.
-	if d > 0 && d < db.shortestIdleTimeLocked(&*_g29) && _g29.cleanerCh != nil {
+	if d > 0 && d < db.shortestIdleTimeLocked(&*_g31) && _g31.cleanerCh != nil {
 		select {
-		case _g29.cleanerCh <- struct{}{}:
+		case _g31.cleanerCh <- struct{}{}:
 		default:
 		}
 	}
-	_g29.maxLifetime = d
-	db.startCleanerLocked(mut(*_g29))
-	_g29.Unlock()
+	_g31.maxLifetime = d
+	db.startCleanerLocked(mut(*_g31))
+	_g31.Unlock()
 	dbState_runPending(db)
 }
 
@@ -849,17 +1146,17 @@ func dbState_SetConnMaxIdleTime(db arc[dbState], d time.Duration) {
 	if d < 0 {
 		d = 0
 	}
-	_g30 := db.mu.Lock()
+	_g32 := db.mu.Lock()
 	// Wake cleaner up when idle time is shortened.
-	if d > 0 && d < db.shortestIdleTimeLocked(&*_g30) && _g30.cleanerCh != nil {
+	if d > 0 && d < db.shortestIdleTimeLocked(&*_g32) && _g32.cleanerCh != nil {
 		select {
-		case _g30.cleanerCh <- struct{}{}:
+		case _g32.cleanerCh <- struct{}{}:
 		default:
 		}
 	}
-	_g30.maxIdleTime = d
-	db.startCleanerLocked(mut(*_g30))
-	_g30.Unlock()
+	_g32.maxIdleTime = d
+	db.startCleanerLocked(mut(*_g32))
+	_g32.Unlock()
 	dbState_runPending(db)
 }
 
@@ -868,21 +1165,21 @@ func dbState_SetConnMaxIdleTime(db arc[dbState], d time.Duration) {
 // GBC (M80): it asks runPending to start it.
 //
 //gbc:locked mu
-func (db ref[dbState]) startCleanerLocked(_g43 mut[dbStateMuGuarded]) {
-	if (_g43.maxLifetime > 0 || _g43.maxIdleTime > 0) && _g43.numOpen > 0 && _g43.cleanerCh == nil {
-		_g43.cleanerCh = make(chan struct{}, 1)
-		_g43.pending.cleaner = true
-		_g43.pending.cleanD = db.shortestIdleTimeLocked(&*_g43)
+func (db ref[dbState]) startCleanerLocked(_g45 mut[dbStateMuGuarded]) {
+	if (_g45.maxLifetime > 0 || _g45.maxIdleTime > 0) && _g45.numOpen > 0 && _g45.cleanerCh == nil {
+		_g45.cleanerCh = make(chan struct{}, 1)
+		_g45.pending.cleaner = true
+		_g45.pending.cleanD = db.shortestIdleTimeLocked(&*_g45)
 	}
 }
 
 // runPending starts the goroutines that code holding db.mu asked for
 // (GBC (M80)); each holds its own handle of the pool.
 func dbState_runPending(db arc[dbState]) {
-	_g31 := db.mu.Lock()
-	p := _g31.pending
-	_g31.pending = pendingWork{}
-	_g31.Unlock()
+	_g33 := db.mu.Lock()
+	p := _g33.pending
+	_g33.pending = pendingWork{}
+	_g33.Unlock()
 	for range p.openers {
 		go dbState_openNewConnection(clone(db))
 	}
@@ -902,26 +1199,26 @@ func dbState_connectionCleaner(db arc[dbState], d time.Duration) {
 	for {
 		// GBC (M80): the channel is read under the lock and waited on
 		// outside it.
-		_g32 := db.mu.Lock()
-		cleanerCh := clone(_g32.cleanerCh)
-		_g32.Unlock()
+		_g34 := db.mu.Lock()
+		cleanerCh := clone(_g34.cleanerCh)
+		_g34.Unlock()
 		select {
 		case <-t.C:
 		case <-cleanerCh: // maxLifetime was changed or db was closed.
 		}
 
-		_g33 := db.mu.Lock()
+		_g35 := db.mu.Lock()
 
-		d = db.shortestIdleTimeLocked(&*_g33)
-		if _g33.closed || _g33.numOpen == 0 || d <= 0 {
-			_g33.cleanerCh = nil
-			_g33.Unlock()
+		d = db.shortestIdleTimeLocked(&*_g35)
+		if _g35.closed || _g35.numOpen == 0 || d <= 0 {
+			_g35.cleanerCh = nil
+			_g35.Unlock()
 			return
 		}
 
-		d2, closing := db.connectionCleanerRunLocked(mut(*_g33), d)
+		d2, closing := db.connectionCleanerRunLocked(mut(*_g35), d)
 		d = d2
-		_g33.Unlock()
+		_g35.Unlock()
 		for _i4 := range closing {
 			c := clone(closing[_i4])
 			dbState_closeConn(clone(db), c)
@@ -946,30 +1243,30 @@ func dbState_connectionCleaner(db arc[dbState], d time.Duration) {
 // if a quicker check is required to ensure connections are checked appropriately.
 //
 //gbc:locked mu
-func (db ref[dbState]) connectionCleanerRunLocked(_g44 mut[dbStateMuGuarded], d time.Duration) (time.Duration, []arc[driverConn]) {
+func (db ref[dbState]) connectionCleanerRunLocked(_g46 mut[dbStateMuGuarded], d time.Duration) (time.Duration, []arc[driverConn]) {
 	var idleClosing int64
 	var closing []arc[driverConn]
-	if _g44.maxIdleTime > 0 {
+	if _g46.maxIdleTime > 0 {
 		// As freeConn is ordered by returnedAt process
 		// in reverse order to minimise the work needed.
-		idleSince := nowFunc().Add(-_g44.maxIdleTime)
-		last := len(_g44.freeConn) - 1
+		idleSince := nowFunc().Add(-_g46.maxIdleTime)
+		last := len(_g46.freeConn) - 1
 		for i := last; i >= 0; i-- {
-			if _g44.freeConn[i].lastReturned().Before(idleSince) {
+			if _g46.freeConn[i].lastReturned().Before(idleSince) {
 				i++
 				// GBC (M80): the handles move out of the head of freeConn
 				for range i {
-					closing = append(closing, clone(_g44.freeConn[0]))
-					_g44.freeConn = removeConn(_g44.freeConn[:], 0)
+					closing = append(closing, clone(_g46.freeConn[0]))
+					_g46.freeConn = removeConn(_g46.freeConn[:], 0)
 				}
 				idleClosing = int64(len(closing))
-				_g44.maxIdleTimeClosed += idleClosing
+				_g46.maxIdleTimeClosed += idleClosing
 				break
 			}
 		}
 
-		if len(_g44.freeConn) > 0 {
-			if d2 := _g44.freeConn[0].lastReturned().Sub(idleSince); d2 < d {
+		if len(_g46.freeConn) > 0 {
+			if d2 := _g46.freeConn[0].lastReturned().Sub(idleSince); d2 < d {
 				// Ensure idle connections are cleaned up as soon as
 				// possible.
 				d = d2
@@ -977,16 +1274,16 @@ func (db ref[dbState]) connectionCleanerRunLocked(_g44 mut[dbStateMuGuarded], d 
 		}
 	}
 
-	if _g44.maxLifetime > 0 {
-		expiredSince := nowFunc().Add(-_g44.maxLifetime)
-		for i := 0; i < len(_g44.freeConn); i++ {
-			createdAt := &_g44.freeConn[i].createdAt
+	if _g46.maxLifetime > 0 {
+		expiredSince := nowFunc().Add(-_g46.maxLifetime)
+		for i := 0; i < len(_g46.freeConn); i++ {
+			createdAt := &_g46.freeConn[i].createdAt
 			if createdAt.Before(expiredSince) {
-				closing = append(closing, clone(_g44.freeConn[i]))
+				closing = append(closing, clone(_g46.freeConn[i]))
 
 				// Use slow delete as order is required to ensure
 				// connections are reused least idle time first.
-				_g44.freeConn = removeConn(_g44.freeConn[:], i)
+				_g46.freeConn = removeConn(_g46.freeConn[:], i)
 				i--
 			} else if d2 := createdAt.Sub(expiredSince); d2 < d {
 				// Prevent connections sitting the freeConn when they
@@ -994,7 +1291,7 @@ func (db ref[dbState]) connectionCleanerRunLocked(_g44 mut[dbStateMuGuarded], d 
 				d = d2
 			}
 		}
-		_g44.maxLifetimeClosed += int64(len(closing)) - idleClosing
+		_g46.maxLifetimeClosed += int64(len(closing)) - idleClosing
 	}
 
 	return d, closing
@@ -1037,20 +1334,20 @@ func (db ref[DB]) Stats() DBStats {
 func (db ref[dbState]) Stats() DBStats {
 	wait := db.waitDuration.Load()
 
-	_g34 := db.mu.Lock()
+	_g36 := db.mu.Lock()
 
 	stats := DBStats{
-		MaxOpenConnections: _g34.maxOpen,
+		MaxOpenConnections: _g36.maxOpen,
 
-		Idle:            len(_g34.freeConn),
-		OpenConnections: _g34.numOpen,
-		InUse:           _g34.numOpen - len(_g34.freeConn),
+		Idle:            len(_g36.freeConn),
+		OpenConnections: _g36.numOpen,
+		InUse:           _g36.numOpen - len(_g36.freeConn),
 
-		WaitCount:         _g34.waitCount,
+		WaitCount:         _g36.waitCount,
 		WaitDuration:      time.Duration(wait),
-		MaxIdleClosed:     _g34.maxIdleClosed,
-		MaxIdleTimeClosed: _g34.maxIdleTimeClosed,
-		MaxLifetimeClosed: _g34.maxLifetimeClosed,
+		MaxIdleClosed:     _g36.maxIdleClosed,
+		MaxIdleTimeClosed: _g36.maxIdleTimeClosed,
+		MaxLifetimeClosed: _g36.maxLifetimeClosed,
 	}
 	return stats
 }
@@ -1062,21 +1359,21 @@ func (db ref[dbState]) Stats() DBStats {
 // GBC (M80): runPending starts a goroutine per connection to open.
 //
 //gbc:locked mu
-func (db ref[dbState]) maybeOpenNewConnections(_g45 mut[dbStateMuGuarded]) {
-	numRequests := _g45.connRequests.Len()
-	if _g45.maxOpen > 0 {
-		numCanOpen := _g45.maxOpen - _g45.numOpen
+func (db ref[dbState]) maybeOpenNewConnections(_g47 mut[dbStateMuGuarded]) {
+	numRequests := _g47.connRequests.Len()
+	if _g47.maxOpen > 0 {
+		numCanOpen := _g47.maxOpen - _g47.numOpen
 		if numRequests > numCanOpen {
 			numRequests = numCanOpen
 		}
 	}
 	for numRequests > 0 {
-		_g45.numOpen++ // optimistically
+		_g47.numOpen++ // optimistically
 		numRequests--
-		if _g45.closed {
+		if _g47.closed {
 			return
 		}
-		_g45.pending.openers++
+		_g47.pending.openers++
 	}
 }
 
@@ -1087,31 +1384,31 @@ func dbState_openNewConnection(db arc[dbState]) {
 	// connection fails or is closed before returning.
 	_t3 := context.Background()
 	ci, err := db.connect(&_t3)
-	_g35 := db.mu.Lock()
-	if _g35.closed {
-		_g35.numOpen--
-		_g35.Unlock()
+	_g37 := db.mu.Lock()
+	if _g37.closed {
+		_g37.numOpen--
+		_g37.Unlock()
 		if err == nil {
 			ci.Close()
 		}
 		return
 	}
 	if err != nil {
-		_g35.numOpen--
-		db.putConnDBLocked(mut(*_g35), nil, err)
-		db.maybeOpenNewConnections(mut(*_g35))
-		_g35.Unlock()
+		_g37.numOpen--
+		db.putConnDBLocked(mut(*_g37), nil, err)
+		db.maybeOpenNewConnections(mut(*_g37))
+		_g37.Unlock()
 		dbState_runPending(db)
 		return
 	}
 	dc := newDriverConn(ci, false)
-	if db.putConnDBLocked(mut(*_g35), clone(dc), nil) {
-		_g35.Unlock()
+	if db.putConnDBLocked(mut(*_g37), clone(dc), nil) {
+		_g37.Unlock()
 		dbState_runPending(db)
 		return
 	}
-	_g35.numOpen--
-	_g35.Unlock()
+	_g37.numOpen--
+	_g37.Unlock()
 	dbState_runPending(db)
 	_g12 := dc.mu.Lock()
 	_g12.ci.Close()
@@ -1121,8 +1418,8 @@ func dbState_openNewConnection(db arc[dbState]) {
 // connect opens a connection through the connector (GBC (M80): under
 // cmu's read lock).
 func (db ref[dbState]) connect(ctx ref[context.Context]) (driver.Conn, error) {
-	_g51 := db.cmu.RLock()
-	return _g51.connector.Connect(ctx)
+	_g53 := db.cmu.RLock()
+	return _g53.connector.Connect(ctx)
 }
 
 // connRequest represents one request for a new connection
@@ -1147,34 +1444,34 @@ func ctxDone(ctx ref[context.Context]) bool {
 
 // conn returns a newly-opened or cached *driverConn.
 func dbState_conn(db arc[dbState], ctx ref[context.Context], strategy connReuseStrategy) (arc[driverConn], error) {
-	_g36 := db.mu.Lock()
-	if _g36.closed {
-		_g36.Unlock()
+	_g38 := db.mu.Lock()
+	if _g38.closed {
+		_g38.Unlock()
 		return nil, errDBClosed
 	}
 	// Check if the context is expired.
 	// GBC (M80): tested by ctxDone (an unlock in a select case).
 	if ctxDone(ctx) {
-		_g36.Unlock()
+		_g38.Unlock()
 		return nil, ctx.Err()
 	}
-	lifetime := _g36.maxLifetime
+	lifetime := _g38.maxLifetime
 
 	// Prefer a free connection, if possible.
-	last := len(_g36.freeConn) - 1
+	last := len(_g38.freeConn) - 1
 	if strategy == cachedOrNewConn && last >= 0 {
 		// Reuse the lowest idle time connection so we can close
 		// connections which remain idle as soon as possible.
-		conn := clone(_g36.freeConn[last])
-		_g36.freeConn = removeConn(_g36.freeConn[:], last)
+		conn := clone(_g38.freeConn[last])
+		_g38.freeConn = removeConn(_g38.freeConn[:], last)
 		conn.inUse.Store(true)
 		if conn.expired(lifetime) {
-			_g36.maxLifetimeClosed++
-			_g36.Unlock()
+			_g38.maxLifetimeClosed++
+			_g38.Unlock()
 			dbState_closeConn(db, conn)
 			return nil, driver.ErrBadConn
 		}
-		_g36.Unlock()
+		_g38.Unlock()
 
 		// Reset the session if required.
 		if err := conn.resetSession(ctx); errors.Is(&err, &driver.ErrBadConn) {
@@ -1187,27 +1484,27 @@ func dbState_conn(db arc[dbState], ctx ref[context.Context], strategy connReuseS
 
 	// Out of free connections or we were asked not to use one. If we're not
 	// allowed to open any more connections, make a request and wait.
-	if _g36.maxOpen > 0 && _g36.numOpen >= _g36.maxOpen {
+	if _g38.maxOpen > 0 && _g38.numOpen >= _g38.maxOpen {
 		// Make the connRequest channel. It's buffered so that the
 		// connectionOpener doesn't block while waiting for the req to be read.
 		req := make(chan connRequest, 1)
-		delHandle := _g36.connRequests.Add(clone(req))
-		_g36.waitCount++
-		_g36.Unlock()
+		delHandle := _g38.connRequests.Add(clone(req))
+		_g38.waitCount++
+		_g38.Unlock()
 
 		// GBC (M80): the wait is waitConn (the checker does not see
 		// that the select, whose cases all return, ends the branch).
 		return dbState_waitConn(db, ctx, req, delHandle, strategy, lifetime)
 	}
 
-	_g36.numOpen++ // optimistically
-	_g36.Unlock()
+	_g38.numOpen++ // optimistically
+	_g38.Unlock()
 	ci, err := db.connect(ctx)
 	if err != nil {
-		_g37 := db.mu.Lock()
-		_g37.numOpen-- // correct for earlier optimism
-		db.maybeOpenNewConnections(mut(*_g37))
-		_g37.Unlock()
+		_g39 := db.mu.Lock()
+		_g39.numOpen-- // correct for earlier optimism
+		db.maybeOpenNewConnections(mut(*_g39))
+		_g39.Unlock()
 		dbState_runPending(db)
 		return nil, err
 	}
@@ -1224,9 +1521,9 @@ func dbState_waitConn(db arc[dbState], ctx ref[context.Context], req chan connRe
 	case <-ctx.Done():
 		// Remove the connection request and ensure no value has been sent
 		// on it after removing.
-		_g38 := db.mu.Lock()
-		deleted := _g38.connRequests.Delete(delHandle)
-		_g38.Unlock()
+		_g40 := db.mu.Lock()
+		deleted := _g40.connRequests.Delete(delHandle)
+		_g40.Unlock()
 
 		db.waitDuration.Add(int64(time.Since(waitStart)))
 
@@ -1261,9 +1558,9 @@ func dbState_waitConn(db arc[dbState], ctx ref[context.Context], req chan connRe
 		// This prioritizes giving a valid connection to a client over the exact connection
 		// lifetime, which could expire exactly after this point anyway.
 		if strategy == cachedOrNewConn && ret.err == nil && ret.conn.expired(lifetime) {
-			_g39 := db.mu.Lock()
-			_g39.maxLifetimeClosed++
-			_g39.Unlock()
+			_g41 := db.mu.Lock()
+			_g41.maxLifetimeClosed++
+			_g41.Unlock()
 			dbState_closeConn(db, ret.conn)
 			return nil, driver.ErrBadConn
 		}
@@ -1298,14 +1595,14 @@ func dbState_putConn(db arc[dbState], dc arc[driverConn], err ref[error], resetS
 			bad = true
 		}
 	}
-	_g40 := db.mu.Lock()
+	_g42 := db.mu.Lock()
 	if !dc.inUse.Load() {
-		_g40.Unlock()
+		_g42.Unlock()
 		panic("sql: connection returned that was never out")
 	}
 
-	if !bad && dc.expired(_g40.maxLifetime) {
-		_g40.maxLifetimeClosed++
+	if !bad && dc.expired(_g42.maxLifetime) {
+		_g42.maxLifetimeClosed++
 		bad = true
 	}
 	dc.inUse.Store(false)
@@ -1316,14 +1613,14 @@ func dbState_putConn(db arc[dbState], dc arc[driverConn], err ref[error], resetS
 		// Since the conn is considered bad and is being discarded, treat it
 		// as closed. Don't decrement the open count here, finalClose will
 		// take care of that.
-		db.maybeOpenNewConnections(mut(*_g40))
-		_g40.Unlock()
+		db.maybeOpenNewConnections(mut(*_g42))
+		_g42.Unlock()
 		dbState_runPending(clone(db))
 		dbState_closeConn(db, dc)
 		return
 	}
-	added := db.putConnDBLocked(mut(*_g40), clone(dc), nil)
-	_g40.Unlock()
+	added := db.putConnDBLocked(mut(*_g42), clone(dc), nil)
+	_g42.Unlock()
 	dbState_runPending(clone(db))
 
 	if !added {
@@ -1347,14 +1644,14 @@ func dbState_putConn(db arc[dbState], dc arc[driverConn], err ref[error], resetS
 // keep one when they need it after a false result).
 //
 //gbc:locked mu
-func (db ref[dbState]) putConnDBLocked(_g46 mut[dbStateMuGuarded], dc arc[driverConn], err error) bool {
-	if _g46.closed {
+func (db ref[dbState]) putConnDBLocked(_g48 mut[dbStateMuGuarded], dc arc[driverConn], err error) bool {
+	if _g48.closed {
 		return false
 	}
-	if _g46.maxOpen > 0 && _g46.numOpen > _g46.maxOpen {
+	if _g48.maxOpen > 0 && _g48.numOpen > _g48.maxOpen {
 		return false
 	}
-	if req, ok := _g46.connRequests.TakeRandom(); ok {
+	if req, ok := _g48.connRequests.TakeRandom(); ok {
 		if err == nil {
 			dc.inUse.Store(true)
 		}
@@ -1363,13 +1660,13 @@ func (db ref[dbState]) putConnDBLocked(_g46 mut[dbStateMuGuarded], dc arc[driver
 			err:  err,
 		}
 		return true
-	} else if err == nil && !_g46.closed {
-		if db.maxIdleConnsLocked(&*_g46) > len(_g46.freeConn) {
-			_g46.freeConn = append(_g46.freeConn, dc)
-			db.startCleanerLocked(mut(*_g46))
+	} else if err == nil && !_g48.closed {
+		if db.maxIdleConnsLocked(&*_g48) > len(_g48.freeConn) {
+			_g48.freeConn = append(_g48.freeConn, dc)
+			db.startCleanerLocked(mut(*_g48))
 			return true
 		}
-		_g46.maxIdleClosed++
+		_g48.maxIdleClosed++
 	}
 	return false
 }
@@ -1573,8 +1870,8 @@ func (db ref[DB]) QueryRow(query ref[string], args ...any) *Row {
 // GBC (M80): a handle of the driver (a value of an unexported type
 // that calls the driver's Open), not the driver itself.
 func (db ref[DB]) Driver() driver.Driver {
-	_g52 := db.s.cmu.RLock()
-	return _g52.connector.Driver()
+	_g54 := db.s.cmu.RLock()
+	return _g54.connector.Driver()
 }
 
 // ErrConnDone is returned by any operation that is performed on a connection
@@ -1675,13 +1972,13 @@ func (c ref[connState]) grabConn() (arc[driverConn], error) {
 	if c.done.Load() {
 		return nil, ErrConnDone
 	}
-	_g53 := c.mu.Lock()
-	if _g53.closing {
-		_g53.Unlock()
+	_g55 := c.mu.Lock()
+	if _g55.closing {
+		_g55.Unlock()
 		return nil, ErrConnDone
 	}
-	_g53.users++
-	_g53.Unlock()
+	_g55.users++
+	_g55.Unlock()
 	return clone(c.dc), nil
 }
 
@@ -1737,10 +2034,10 @@ func (c ref[Conn]) QueryRowContext(ctx ref[context.Context], query ref[string], 
 //
 //gbc:param err=ref
 func (c ref[connState]) closemuRUnlockCondReleaseConn(err ref[error]) {
-	_g54 := c.mu.Lock()
-	_g54.users--
-	wake := _g54.closing && _g54.users == 0
-	_g54.Unlock()
+	_g56 := c.mu.Lock()
+	_g56.users--
+	wake := _g56.closing && _g56.users == 0
+	_g56.Unlock()
 	if wake {
 		c.idle <- struct{}{}
 	}
@@ -1759,10 +2056,10 @@ func (c ref[connState]) close(err ref[error]) error {
 
 	// Lock around releasing the driver connection
 	// to ensure all queries have been stopped before doing so.
-	_g55 := c.mu.Lock()
-	_g55.closing = true
-	wait := _g55.users > 0
-	_g55.Unlock()
+	_g57 := c.mu.Lock()
+	_g57.closing = true
+	wait := _g57.users > 0
+	_g57.Unlock()
 	if wait {
 		<-c.idle
 	}
@@ -1797,13 +2094,13 @@ func (c mut[Conn]) Drop() {
 
 func resultFromStatement(ctx ref[context.Context], ds arc[driverStmt], args view[any]) (Result, error) {
 	_g17 := ds.dc.mu.Lock()
-	_g48 := ds.mu.Lock()
-	nvdargs, err := driverArgsConnLocked(&_g17.ci, &_g48.si, args)
+	_g50 := ds.mu.Lock()
+	nvdargs, err := driverArgsConnLocked(&_g17.ci, &_g50.si, args)
 	if err != nil {
 		return nil, err
 	}
 
-	resi, err := ctxDriverStmtExec(ctx, mut(_g48.si), nvdargs)
+	resi, err := ctxDriverStmtExec(ctx, mut(_g50.si), nvdargs)
 	if err != nil {
 		return nil, err
 	}
@@ -1812,12 +2109,12 @@ func resultFromStatement(ctx ref[context.Context], ds arc[driverStmt], args view
 
 func rowsiFromStatement(ctx ref[context.Context], ds arc[driverStmt], args view[any]) (driver.Rows, error) {
 	_g18 := ds.dc.mu.Lock()
-	_g49 := ds.mu.Lock()
-	driverArgs, err := driverArgsConnLocked(&_g18.ci, &_g49.si, args)
+	_g51 := ds.mu.Lock()
+	driverArgs, err := driverArgsConnLocked(&_g18.ci, &_g51.si, args)
 	if err != nil {
 		return nil, err
 	}
-	return ctxDriverStmtQuery(ctx, mut(_g49.si), driverArgs)
+	return ctxDriverStmtQuery(ctx, mut(_g51.si), driverArgs)
 }
 
 // Rows is the result of a query. Its cursor starts before the first row
@@ -1867,9 +2164,9 @@ type RowsClosemuGuarded struct {
 // rs.closemu must be read-locked.
 //
 //gbc:locked closemu
-func (rs ref[Rows]) lasterrOrErrLocked(_g62 ref[RowsClosemuGuarded], err error) error {
-	if _g62.lasterr != nil && _g62.lasterr != io.EOF {
-		return cloneErr(&_g62.lasterr)
+func (rs ref[Rows]) lasterrOrErrLocked(_g66 ref[RowsClosemuGuarded], err error) error {
+	if _g66.lasterr != nil && _g66.lasterr != io.EOF {
+		return cloneErr(&_g66.lasterr)
 	}
 	return err
 }
@@ -1881,23 +2178,23 @@ func (rs ref[Rows]) lasterrOrErrLocked(_g62 ref[RowsClosemuGuarded], err error) 
 //
 // Every call to [Rows.Scan], even the first one, must be preceded by a call to [Rows.Next].
 func (rs ref[Rows]) Next() bool {
-	_g56 := rs.closemu.Lock()
-	doClose, ok := rs.nextLocked(mut(*_g56))
-	_g56.Unlock()
+	_g58 := rs.closemu.Lock()
+	doClose, ok := rs.nextLocked(mut(*_g58))
+	_g58.Unlock()
 	if doClose {
 		rs.Close()
 	}
 	if doClose && !ok {
-		_g57 := rs.closemu.Lock()
-		_g57.hitEOF = true
-		_g57.Unlock()
+		_g59 := rs.closemu.Lock()
+		_g59.hitEOF = true
+		_g59.Unlock()
 	}
 	return ok
 }
 
 //gbc:locked closemu
-func (rs ref[Rows]) nextLocked(_g63 mut[RowsClosemuGuarded]) (doClose, ok bool) {
-	if _g63.closed {
+func (rs ref[Rows]) nextLocked(_g67 mut[RowsClosemuGuarded]) (doClose, ok bool) {
+	if _g67.closed {
 		return false, false
 	}
 
@@ -1905,17 +2202,17 @@ func (rs ref[Rows]) nextLocked(_g63 mut[RowsClosemuGuarded]) (doClose, ok bool) 
 	// rowsi to prevent a Tx from rolling back the connection at the same time.
 	_g19 := rs.dc.mu.Lock()
 
-	if _g63.lastcols == nil {
-		_g63.lastcols = make([]driver.Value, len(_g63.rowsi.Columns()))
+	if _g67.lastcols == nil {
+		_g67.lastcols = make([]driver.Value, len(_g67.rowsi.Columns()))
 	}
 
-	_g63.lasterr = _g63.rowsi.Next(mut(_g63.lastcols[:]))
-	if _g63.lasterr != nil {
+	_g67.lasterr = _g67.rowsi.Next(mut(_g67.lastcols[:]))
+	if _g67.lasterr != nil {
 		// Close the connection if there is a driver error.
-		if _g63.lasterr != io.EOF {
+		if _g67.lasterr != io.EOF {
 			return true, false
 		}
-		nextResultSet, ok := _g63.rowsi.(driver.RowsNextResultSet)
+		nextResultSet, ok := _g67.rowsi.(driver.RowsNextResultSet)
 		if !ok {
 			return true, false
 		}
@@ -1939,9 +2236,9 @@ func (rs ref[Rows]) nextLocked(_g63 mut[RowsClosemuGuarded]) (doClose, ok bool) 
 // scanning. If there are further result sets they may not have rows in the result
 // set.
 func (rs ref[Rows]) NextResultSet() bool {
-	_g58 := rs.closemu.Lock()
-	doClose, ok := rs.nextResultSetLocked(mut(*_g58))
-	_g58.Unlock()
+	_g60 := rs.closemu.Lock()
+	doClose, ok := rs.nextResultSetLocked(mut(*_g60))
+	_g60.Unlock()
 	if doClose {
 		rs.Close()
 	}
@@ -1949,13 +2246,13 @@ func (rs ref[Rows]) NextResultSet() bool {
 }
 
 //gbc:locked closemu
-func (rs ref[Rows]) nextResultSetLocked(_g64 mut[RowsClosemuGuarded]) (doClose, ok bool) {
-	if _g64.closed {
+func (rs ref[Rows]) nextResultSetLocked(_g68 mut[RowsClosemuGuarded]) (doClose, ok bool) {
+	if _g68.closed {
 		return false, false
 	}
 
-	_g64.lastcols = nil
-	if _, ok := _g64.rowsi.(driver.RowsNextResultSet); !ok {
+	_g68.lastcols = nil
+	if _, ok := _g68.rowsi.(driver.RowsNextResultSet); !ok {
 		return true, false
 	}
 
@@ -1963,8 +2260,8 @@ func (rs ref[Rows]) nextResultSetLocked(_g64 mut[RowsClosemuGuarded]) (doClose, 
 	// rowsi to prevent a Tx from rolling back the connection at the same time.
 	_g20 := rs.dc.mu.Lock()
 
-	_g64.lasterr = nextResultSetOf(mut(_g64.rowsi))
-	if _g64.lasterr != nil {
+	_g68.lasterr = nextResultSetOf(mut(_g68.rowsi))
+	if _g68.lasterr != nil {
 		return true, false
 	}
 	return false, true
@@ -1985,8 +2282,8 @@ func nextResultSetOf(rowsi mut[driver.Rows]) error {
 // Err returns the error, if any, that was encountered during iteration.
 // Err may be called after an explicit or implicit [Rows.Close].
 func (rs ref[Rows]) Err() error {
-	_g59 := rs.closemu.Lock()
-	return rs.lasterrOrErrLocked(&*_g59, nil)
+	_g61 := rs.closemu.Lock()
+	return rs.lasterrOrErrLocked(&*_g61, nil)
 }
 
 var errRowsClosed = errors.New("sql: Rows are closed")
@@ -1995,16 +2292,182 @@ var errNoRows = errors.New("sql: no Rows available")
 // Columns returns the column names.
 // Columns returns an error if the rows are closed.
 func (rs ref[Rows]) Columns() ([]string, error) {
-	_g60 := rs.closemu.Lock()
-	if _g60.closed {
-		return nil, rs.lasterrOrErrLocked(&*_g60, errRowsClosed)
+	_g62 := rs.closemu.Lock()
+	if _g62.closed {
+		return nil, rs.lasterrOrErrLocked(&*_g62, errRowsClosed)
 	}
-	if _g60.rowsi == nil {
-		return nil, rs.lasterrOrErrLocked(&*_g60, errNoRows)
+	if _g62.rowsi == nil {
+		return nil, rs.lasterrOrErrLocked(&*_g62, errNoRows)
 	}
 	_g21 := rs.dc.mu.Lock()
 
-	return _g60.rowsi.Columns(), nil
+	return _g62.rowsi.Columns(), nil
+}
+
+// ColumnTypes returns column information such as column type, length,
+// and nullable. Some information may not be available from some drivers.
+func (rs ref[Rows]) ColumnTypes() ([]*ColumnType, error) {
+	_g63 := rs.closemu.Lock()
+	if _g63.closed {
+		return nil, rs.lasterrOrErrLocked(&*_g63, errRowsClosed)
+	}
+	if _g63.rowsi == nil {
+		return nil, rs.lasterrOrErrLocked(&*_g63, errNoRows)
+	}
+	_g22 := rs.dc.mu.Lock()
+
+	return rowsColumnInfoSetupConnLocked(&_g63.rowsi), nil
+}
+
+// ColumnType contains the name and type of a column.
+type ColumnType struct {
+	name string
+
+	hasNullable       bool
+	hasLength         bool
+	hasPrecisionScale bool
+
+	nullable     bool
+	length       int64
+	databaseType string
+	precision    int64
+	scale        int64
+	scanType     reflect.Type
+}
+
+// Name returns the name or alias of the column.
+func (ci ref[ColumnType]) Name() string {
+	return clone(ci.name)
+}
+
+// Length returns the column type length for variable length column types such
+// as text and binary field types. If the type length is unbounded the value will
+// be [math.MaxInt64] (any database limits will still apply).
+// If the column type is not variable length, such as an int, or if not supported
+// by the driver ok is false.
+func (ci ref[ColumnType]) Length() (length int64, ok bool) {
+	return ci.length, ci.hasLength
+}
+
+// DecimalSize returns the scale and precision of a decimal type.
+// If not applicable or if not supported ok is false.
+func (ci ref[ColumnType]) DecimalSize() (precision, scale int64, ok bool) {
+	return ci.precision, ci.scale, ci.hasPrecisionScale
+}
+
+// ScanType returns a Go type suitable for scanning into using [Rows.Scan].
+// If a driver does not support this property ScanType will return
+// the type of an empty interface.
+//
+// GBC (M80): the zero Type when the driver does not report one (GBC's
+// reflect has no descriptor of an empty interface).
+func (ci ref[ColumnType]) ScanType() reflect.Type {
+	return ci.scanType
+}
+
+// Nullable reports whether the column may be null.
+// If a driver does not support this property ok will be false.
+func (ci ref[ColumnType]) Nullable() (nullable, ok bool) {
+	return ci.nullable, ci.hasNullable
+}
+
+// DatabaseTypeName returns the database system name of the column type. If an empty
+// string is returned, then the driver type name is not supported.
+// Consult your driver documentation for a list of driver data types. [ColumnType.Length] specifiers
+// are not included.
+// Common type names include "VARCHAR", "TEXT", "NVARCHAR", "DECIMAL", "BOOL",
+// "INT", and "BIGINT".
+func (ci ref[ColumnType]) DatabaseTypeName() string {
+	return clone(ci.databaseType)
+}
+
+// GBC (M80): rowsi's optional interfaces are found by type switches
+// (each call is on a borrow of it).
+func rowsColumnInfoSetupConnLocked(rowsi ref[driver.Rows]) []*ColumnType {
+	names := rowsi.Columns()
+
+	list := make([]*ColumnType, len(names))
+	for i := range list {
+		ci := &ColumnType{
+			name: clone(names[i]),
+		}
+
+		switch prop := rowsi.(type) {
+		case driver.RowsColumnTypeScanType:
+			ci.scanType = prop.ColumnTypeScanType(i)
+		}
+		switch prop := rowsi.(type) {
+		case driver.RowsColumnTypeDatabaseTypeName:
+			ci.databaseType = prop.ColumnTypeDatabaseTypeName(i)
+		}
+		switch prop := rowsi.(type) {
+		case driver.RowsColumnTypeLength:
+			ci.length, ci.hasLength = prop.ColumnTypeLength(i)
+		}
+		switch prop := rowsi.(type) {
+		case driver.RowsColumnTypeNullable:
+			ci.nullable, ci.hasNullable = prop.ColumnTypeNullable(i)
+		}
+		switch prop := rowsi.(type) {
+		case driver.RowsColumnTypePrecisionScale:
+			ci.precision, ci.scale, ci.hasPrecisionScale = prop.ColumnTypePrecisionScale(i)
+		}
+		list[i] = ci
+	}
+	return list
+}
+
+// Scan copies the columns in the current row into the values pointed
+// at by dest. The number of values in dest must be the same as the
+// number of columns in [Rows].
+//
+// See Go's documentation for the conversions. GBC (M80, 0076 decisions
+// 1 and 5): dest is a list of exclusive borrows (...mut[any]); a
+// [*RawBytes] destination gets a copy of the column, so it stays valid
+// after the next Scan, Next or Close and Scan does not keep closemu; a
+// cursor column is not supported.
+//
+//gbc:param dest=mut
+func (rs ref[Rows]) Scan(dest ...mut[any]) error {
+	_g64 := rs.closemu.Lock()
+	if _g64.lasterr != nil && _g64.lasterr != io.EOF {
+		return cloneErr(&_g64.lasterr)
+	}
+	if _g64.closed {
+		return rs.lasterrOrErrLocked(&*_g64, errRowsClosed)
+	}
+
+	if _g64.lastcols == nil {
+		return errors.New("sql: Scan called without calling Next")
+	}
+	if len(dest) != len(_g64.lastcols) {
+		return fmt.Errorf("sql: expected %d destination arguments in Scan, not %d", len(_g64.lastcols), len(dest))
+	}
+
+	for i := range _g64.lastcols {
+		err := convertAssignRows(dest[i], &_g64.lastcols[i])
+		if err != nil {
+			_g23 := rs.dc.mu.Lock()
+			name := clone(_g64.rowsi.Columns()[i])
+			_g23.Unlock()
+			return fmt.Errorf(`sql: Scan error on column index %d, name %q: %w`, i, name, err)
+		}
+	}
+	return nil
+}
+
+// scanArgsContainRawBytes reports whether a destination is a
+// *RawBytes (GBC (M80): a type switch on each borrow).
+//
+//gbc:param args=mut
+func scanArgsContainRawBytes(args ...mut[any]) bool {
+	for i := range args {
+		switch args[i].(type) {
+		case *RawBytes:
+			return true
+		}
+	}
+	return false
 }
 
 // Close closes the [Rows], preventing further enumeration. If [Rows.Next] is called
@@ -2030,27 +2493,27 @@ func (rs mut[Rows]) Drop() {
 }
 
 func (rs ref[Rows]) close(err error) error {
-	_g61 := rs.closemu.Lock()
+	_g65 := rs.closemu.Lock()
 
-	if _g61.closed {
+	if _g65.closed {
 		return nil
 	}
-	_g61.closed = true
+	_g65.closed = true
 
-	if _g61.lasterr == nil {
-		_g61.lasterr = cloneErr(&err)
+	if _g65.lasterr == nil {
+		_g65.lasterr = cloneErr(&err)
 	}
 
-	_g22 := rs.dc.mu.Lock()
-	err = _g61.rowsi.Close()
-	_g22.Unlock()
+	_g24 := rs.dc.mu.Lock()
+	err = _g65.rowsi.Close()
+	_g24.Unlock()
 
-	if _g61.closeStmt != nil {
-		_g61.closeStmt.Close()
+	if _g65.closeStmt != nil {
+		_g65.closeStmt.Close()
 	}
 	rs.rel.release(clone(rs.dc), &err)
 
-	_g61.lasterr = rs.lasterrOrErrLocked(&*_g61, cloneErr(&err))
+	_g65.lasterr = rs.lasterrOrErrLocked(&*_g65, cloneErr(&err))
 	return err
 }
 
@@ -2059,6 +2522,37 @@ type Row struct {
 	// One of these two will be non-nil:
 	err  error // deferred error for easy chaining
 	rows arc[Rows]
+}
+
+// Scan copies the columns from the matched row into the values
+// pointed at by dest. See the documentation on [Rows.Scan] for details.
+// If more than one row matches the query,
+// Scan uses the first row and discards the rest. If no row matches
+// the query, Scan returns [ErrNoRows].
+//
+//gbc:param dest=mut
+func (r ref[Row]) Scan(dest ...mut[any]) error {
+	if r.err != nil {
+		return cloneErr(&r.err)
+	}
+
+	defer r.rows.Close()
+	if scanArgsContainRawBytes(dest...) {
+		return errors.New("sql: RawBytes isn't allowed on Row.Scan")
+	}
+
+	if !r.rows.Next() {
+		if err := r.rows.Err(); err != nil {
+			return err
+		}
+		return ErrNoRows
+	}
+	err := r.rows.Scan(dest...)
+	if err != nil {
+		return err
+	}
+	// Make sure the query can be processed to completion with no errors.
+	return r.rows.Close()
 }
 
 // Err provides a way for wrapping packages to check for
@@ -2092,12 +2586,12 @@ type driverResult struct {
 }
 
 func (dr ref[driverResult] /*gbc:value*/) LastInsertId() (int64, error) {
-	_g23 := dr.dc.mu.Lock()
+	_g25 := dr.dc.mu.Lock()
 	return dr.resi.LastInsertId()
 }
 
 func (dr ref[driverResult] /*gbc:value*/) RowsAffected() (int64, error) {
-	_g24 := dr.dc.mu.Lock()
+	_g26 := dr.dc.mu.Lock()
 	return dr.resi.RowsAffected()
 }
 

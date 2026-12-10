@@ -114,6 +114,9 @@ func stdSummary(path string) *Summary {
 func declModes(fd *ast.FuncDecl) (params []string, recv string) {
 	for _, fl := range fd.Type.Params.List {
 		m := pinName(typeMode(fl.Type))
+		if el, ok := fl.Type.(*ast.Ellipsis); ok && typeMode(el.Elt) == mMut {
+			m = "mutlist" // ...mut[any]: a list of exclusive borrows (0076 decision 1 (A))
+		}
 		if se, ok := fl.Type.(*ast.StarExpr); ok {
 			if _, fn := se.X.(*ast.FuncType); fn {
 				m = "ownfunc"

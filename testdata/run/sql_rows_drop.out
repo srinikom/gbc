@@ -1,0 +1,6 @@
+in use while scanning: 1
+first: ann in use: 0
+bad: sql: Scan error on column index 1, name "name": converting driver.Value type string ("ann") to a int: invalid syntax in use: 0
+in use while scanning: 1
+again: ann in use: 0
+open: 1

@@ -27,6 +27,9 @@ type stdSig struct {
 	params []mode
 	recv   mode
 	ownFn  []bool // the parameter is an owning closure *func(...) (0004)
+	// mutList: the variadic parameter is a ...mut[any], whose &x
+	// arguments are lent as mut(x) (0076 decision 1 (A))
+	mutList bool
 	// recvResult: a method returning its receiver; recvBorrow: its first
 	// result borrows the receiver (0070 decision 2)
 	recvResult, recvBorrow bool
@@ -53,6 +56,9 @@ func loadStdSigs() map[string]*stdSig {
 					own := m == "ownfunc"
 					if own {
 						m = "own"
+					}
+					if m == "mutlist" {
+						s.mutList, m = true, "mutview"
 					}
 					s.params = append(s.params, pinModes[m])
 					s.ownFn = append(s.ownFn, own)

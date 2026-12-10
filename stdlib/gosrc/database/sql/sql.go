@@ -22,8 +22,8 @@
 // the Rows, Conns and goroutines of a DB each hold one. Connections are
 // arc handles (driverConn) without a pointer back to their DB (an arc
 // cycle): the code that releases one names the pool. Close is the
-// destructor of DB, Conn and Rows (//gbc:closer). Prepared statements,
-// transactions, Scan and column types are M80 T5 and T6.
+// destructor of DB, Conn and Rows (//gbc:closer). Prepared statements
+// and transactions are M80 T6.
 package sql
 
 import (
@@ -196,6 +196,303 @@ type TxOptions struct {
 // the database itself. After a [Rows.Scan] into a RawBytes, the slice is only
 // valid until the next call to [Rows.Next], [Rows.Scan], or [Rows.Close].
 type RawBytes []byte
+
+// NullString represents a string that may be null.
+// NullString implements the [Scanner] interface so
+// it can be used as a scan destination:
+//
+//	var s NullString
+//	err := db.QueryRow("SELECT name FROM foo WHERE id=?", id).Scan(&s)
+//	...
+//	if s.Valid {
+//	   // use s.String
+//	} else {
+//	   // NULL value
+//	}
+type NullString struct {
+	String string
+	Valid  bool // Valid is true if String is not NULL
+}
+
+// Scan implements the [Scanner] interface.
+func (ns *NullString) Scan(value any) error {
+	if value == nil {
+		ns.String, ns.Valid = "", false
+		return nil
+	}
+	ns.Valid = true
+	return convertAssign(&ns.String, value)
+}
+
+// Value implements the [driver.Valuer] interface.
+func (ns NullString) Value() (driver.Value, error) {
+	if !ns.Valid {
+		return nil, nil
+	}
+	return ns.String, nil
+}
+
+// NullInt64 represents an int64 that may be null.
+// NullInt64 implements the [Scanner] interface so
+// it can be used as a scan destination, similar to [NullString].
+type NullInt64 struct {
+	Int64 int64
+	Valid bool // Valid is true if Int64 is not NULL
+}
+
+// Scan implements the [Scanner] interface.
+func (n *NullInt64) Scan(value any) error {
+	if value == nil {
+		n.Int64, n.Valid = 0, false
+		return nil
+	}
+	n.Valid = true
+	return convertAssign(&n.Int64, value)
+}
+
+// Value implements the [driver.Valuer] interface.
+func (n NullInt64) Value() (driver.Value, error) {
+	if !n.Valid {
+		return nil, nil
+	}
+	return n.Int64, nil
+}
+
+// NullInt32 represents an int32 that may be null.
+// NullInt32 implements the [Scanner] interface so
+// it can be used as a scan destination, similar to [NullString].
+type NullInt32 struct {
+	Int32 int32
+	Valid bool // Valid is true if Int32 is not NULL
+}
+
+// Scan implements the [Scanner] interface.
+func (n *NullInt32) Scan(value any) error {
+	if value == nil {
+		n.Int32, n.Valid = 0, false
+		return nil
+	}
+	n.Valid = true
+	return convertAssign(&n.Int32, value)
+}
+
+// Value implements the [driver.Valuer] interface.
+func (n NullInt32) Value() (driver.Value, error) {
+	if !n.Valid {
+		return nil, nil
+	}
+	return int64(n.Int32), nil
+}
+
+// NullInt16 represents an int16 that may be null.
+// NullInt16 implements the [Scanner] interface so
+// it can be used as a scan destination, similar to [NullString].
+type NullInt16 struct {
+	Int16 int16
+	Valid bool // Valid is true if Int16 is not NULL
+}
+
+// Scan implements the [Scanner] interface.
+func (n *NullInt16) Scan(value any) error {
+	if value == nil {
+		n.Int16, n.Valid = 0, false
+		return nil
+	}
+	err := convertAssign(&n.Int16, value)
+	n.Valid = err == nil
+	return err
+}
+
+// Value implements the [driver.Valuer] interface.
+func (n NullInt16) Value() (driver.Value, error) {
+	if !n.Valid {
+		return nil, nil
+	}
+	return int64(n.Int16), nil
+}
+
+// NullByte represents a byte that may be null.
+// NullByte implements the [Scanner] interface so
+// it can be used as a scan destination, similar to [NullString].
+type NullByte struct {
+	Byte  byte
+	Valid bool // Valid is true if Byte is not NULL
+}
+
+// Scan implements the [Scanner] interface.
+func (n *NullByte) Scan(value any) error {
+	if value == nil {
+		n.Byte, n.Valid = 0, false
+		return nil
+	}
+	err := convertAssign(&n.Byte, value)
+	n.Valid = err == nil
+	return err
+}
+
+// Value implements the [driver.Valuer] interface.
+func (n NullByte) Value() (driver.Value, error) {
+	if !n.Valid {
+		return nil, nil
+	}
+	return int64(n.Byte), nil
+}
+
+// NullFloat64 represents a float64 that may be null.
+// NullFloat64 implements the [Scanner] interface so
+// it can be used as a scan destination, similar to [NullString].
+type NullFloat64 struct {
+	Float64 float64
+	Valid   bool // Valid is true if Float64 is not NULL
+}
+
+// Scan implements the [Scanner] interface.
+func (n *NullFloat64) Scan(value any) error {
+	if value == nil {
+		n.Float64, n.Valid = 0, false
+		return nil
+	}
+	n.Valid = true
+	return convertAssign(&n.Float64, value)
+}
+
+// Value implements the [driver.Valuer] interface.
+func (n NullFloat64) Value() (driver.Value, error) {
+	if !n.Valid {
+		return nil, nil
+	}
+	return n.Float64, nil
+}
+
+// NullBool represents a bool that may be null.
+// NullBool implements the [Scanner] interface so
+// it can be used as a scan destination, similar to [NullString].
+type NullBool struct {
+	Bool  bool
+	Valid bool // Valid is true if Bool is not NULL
+}
+
+// Scan implements the [Scanner] interface.
+func (n *NullBool) Scan(value any) error {
+	if value == nil {
+		n.Bool, n.Valid = false, false
+		return nil
+	}
+	n.Valid = true
+	return convertAssign(&n.Bool, value)
+}
+
+// Value implements the [driver.Valuer] interface.
+func (n NullBool) Value() (driver.Value, error) {
+	if !n.Valid {
+		return nil, nil
+	}
+	return n.Bool, nil
+}
+
+// NullTime represents a [time.Time] that may be null.
+// NullTime implements the [Scanner] interface so
+// it can be used as a scan destination, similar to [NullString].
+type NullTime struct {
+	Time  time.Time
+	Valid bool // Valid is true if Time is not NULL
+}
+
+// Scan implements the [Scanner] interface.
+func (n *NullTime) Scan(value any) error {
+	if value == nil {
+		n.Time, n.Valid = time.Time{}, false
+		return nil
+	}
+	n.Valid = true
+	return convertAssign(&n.Time, value)
+}
+
+// Value implements the [driver.Valuer] interface.
+func (n NullTime) Value() (driver.Value, error) {
+	if !n.Valid {
+		return nil, nil
+	}
+	return n.Time, nil
+}
+
+// Null represents a value that may be null.
+// Null implements the [Scanner] interface so
+// it can be used as a scan destination:
+//
+//	var s Null[string]
+//	err := db.QueryRow("SELECT name FROM foo WHERE id=?", id).Scan(&s)
+//	...
+//	if s.Valid {
+//	   // use s.V
+//	} else {
+//	   // NULL value
+//	}
+//
+// T should be one of the types accepted by [driver.Value].
+type Null[T any] struct {
+	V     T
+	Valid bool
+}
+
+// Scan implements the [Scanner] interface.
+//
+// GBC (M80): NULL zeroes V through reflect (T has no zero value in GBC
+// in general; the zero value of a T that has one, as Go's).
+func (n *Null[T]) Scan(value any) error {
+	if value == nil {
+		reflect.ValueOf(&n.V).Elem().SetZero()
+		n.Valid = false
+		return nil
+	}
+	n.Valid = true
+	return convertAssign(&n.V, value)
+}
+
+// Value implements the [driver.Valuer] interface.
+//
+// GBC (M80): V is converted from a borrow (copyArg: a Valuer's Value, a
+// named basic type's underlying value; Go converts a copy of V).
+func (n Null[T]) Value() (driver.Value, error) {
+	if !n.Valid {
+		return nil, nil
+	}
+	v, err := copyArg(n.V)
+	if err != nil {
+		return nil, err
+	}
+	// See issue 69837.
+	return driver.DefaultParameterConverter.ConvertValue(v)
+}
+
+// Scanner is an interface used by [Rows.Scan].
+//
+// GBC (M80, 0076 decision 4): Scan's src is borrowed for the call, so an
+// implementation that keeps it copies it (Go: reference types are only
+// valid until the next call to Scan).
+type Scanner interface {
+	// Scan assigns a value from a database driver.
+	//
+	// The src value will be of one of the following types:
+	//
+	//    int64
+	//    float64
+	//    bool
+	//    []byte
+	//    string
+	//    time.Time
+	//    nil - for NULL values
+	//
+	// An error should be returned if the value cannot be stored
+	// without loss of information.
+	//
+	// Reference types such as []byte are only valid until the next call to Scan
+	// and should not be retained. Their underlying memory is owned by the driver.
+	// If retention is necessary, copy their values before the next call to Scan.
+	//
+	//gbc:param src=ref
+	Scan(src any) error
+}
 
 // ErrNoRows is returned by [Row.Scan] when [DB.QueryRow] doesn't return a
 // row. In such a case, QueryRow returns a placeholder [*Row] value that
@@ -1951,6 +2248,175 @@ func (rs *Rows) Columns() ([]string, error) {
 	return rs.rowsi.Columns(), nil
 }
 
+// ColumnTypes returns column information such as column type, length,
+// and nullable. Some information may not be available from some drivers.
+func (rs *Rows) ColumnTypes() ([]*ColumnType, error) {
+	rs.closemu.Lock()
+	defer rs.closemu.Unlock()
+	if rs.closed {
+		return nil, rs.lasterrOrErrLocked(errRowsClosed)
+	}
+	if rs.rowsi == nil {
+		return nil, rs.lasterrOrErrLocked(errNoRows)
+	}
+	rs.dc.mu.Lock()
+	defer rs.dc.mu.Unlock()
+
+	return rowsColumnInfoSetupConnLocked(rs.rowsi), nil
+}
+
+// ColumnType contains the name and type of a column.
+type ColumnType struct {
+	name string
+
+	hasNullable       bool
+	hasLength         bool
+	hasPrecisionScale bool
+
+	nullable     bool
+	length       int64
+	databaseType string
+	precision    int64
+	scale        int64
+	scanType     reflect.Type
+}
+
+// Name returns the name or alias of the column.
+func (ci *ColumnType) Name() string {
+	return ci.name
+}
+
+// Length returns the column type length for variable length column types such
+// as text and binary field types. If the type length is unbounded the value will
+// be [math.MaxInt64] (any database limits will still apply).
+// If the column type is not variable length, such as an int, or if not supported
+// by the driver ok is false.
+func (ci *ColumnType) Length() (length int64, ok bool) {
+	return ci.length, ci.hasLength
+}
+
+// DecimalSize returns the scale and precision of a decimal type.
+// If not applicable or if not supported ok is false.
+func (ci *ColumnType) DecimalSize() (precision, scale int64, ok bool) {
+	return ci.precision, ci.scale, ci.hasPrecisionScale
+}
+
+// ScanType returns a Go type suitable for scanning into using [Rows.Scan].
+// If a driver does not support this property ScanType will return
+// the type of an empty interface.
+//
+// GBC (M80): the zero Type when the driver does not report one (GBC's
+// reflect has no descriptor of an empty interface).
+func (ci *ColumnType) ScanType() reflect.Type {
+	return ci.scanType
+}
+
+// Nullable reports whether the column may be null.
+// If a driver does not support this property ok will be false.
+func (ci *ColumnType) Nullable() (nullable, ok bool) {
+	return ci.nullable, ci.hasNullable
+}
+
+// DatabaseTypeName returns the database system name of the column type. If an empty
+// string is returned, then the driver type name is not supported.
+// Consult your driver documentation for a list of driver data types. [ColumnType.Length] specifiers
+// are not included.
+// Common type names include "VARCHAR", "TEXT", "NVARCHAR", "DECIMAL", "BOOL",
+// "INT", and "BIGINT".
+func (ci *ColumnType) DatabaseTypeName() string {
+	return ci.databaseType
+}
+
+// GBC (M80): rowsi's optional interfaces are found by type switches
+// (each call is on a borrow of it).
+func rowsColumnInfoSetupConnLocked(rowsi driver.Rows) []*ColumnType {
+	names := rowsi.Columns()
+
+	list := make([]*ColumnType, len(names))
+	for i := range list {
+		ci := &ColumnType{
+			name: names[i],
+		}
+
+		switch prop := rowsi.(type) {
+		case driver.RowsColumnTypeScanType:
+			ci.scanType = prop.ColumnTypeScanType(i)
+		}
+		switch prop := rowsi.(type) {
+		case driver.RowsColumnTypeDatabaseTypeName:
+			ci.databaseType = prop.ColumnTypeDatabaseTypeName(i)
+		}
+		switch prop := rowsi.(type) {
+		case driver.RowsColumnTypeLength:
+			ci.length, ci.hasLength = prop.ColumnTypeLength(i)
+		}
+		switch prop := rowsi.(type) {
+		case driver.RowsColumnTypeNullable:
+			ci.nullable, ci.hasNullable = prop.ColumnTypeNullable(i)
+		}
+		switch prop := rowsi.(type) {
+		case driver.RowsColumnTypePrecisionScale:
+			ci.precision, ci.scale, ci.hasPrecisionScale = prop.ColumnTypePrecisionScale(i)
+		}
+		list[i] = ci
+	}
+	return list
+}
+
+// Scan copies the columns in the current row into the values pointed
+// at by dest. The number of values in dest must be the same as the
+// number of columns in [Rows].
+//
+// See Go's documentation for the conversions. GBC (M80, 0076 decisions
+// 1 and 5): dest is a list of exclusive borrows (...mut[any]); a
+// [*RawBytes] destination gets a copy of the column, so it stays valid
+// after the next Scan, Next or Close and Scan does not keep closemu; a
+// cursor column is not supported.
+//
+//gbc:param dest=mut
+func (rs *Rows) Scan(dest ...any) error {
+	rs.closemu.Lock()
+	defer rs.closemu.Unlock()
+	if rs.lasterr != nil && rs.lasterr != io.EOF {
+		return cloneErr(rs.lasterr)
+	}
+	if rs.closed {
+		return rs.lasterrOrErrLocked(errRowsClosed)
+	}
+
+	if rs.lastcols == nil {
+		return errors.New("sql: Scan called without calling Next")
+	}
+	if len(dest) != len(rs.lastcols) {
+		return fmt.Errorf("sql: expected %d destination arguments in Scan, not %d", len(rs.lastcols), len(dest))
+	}
+
+	for i := range rs.lastcols {
+		err := convertAssignRows(dest[i], rs.lastcols[i])
+		if err != nil {
+			rs.dc.mu.Lock()
+			name := rs.rowsi.Columns()[i]
+			rs.dc.mu.Unlock()
+			return fmt.Errorf(`sql: Scan error on column index %d, name %q: %w`, i, name, err)
+		}
+	}
+	return nil
+}
+
+// scanArgsContainRawBytes reports whether a destination is a
+// *RawBytes (GBC (M80): a type switch on each borrow).
+//
+//gbc:param args=mut
+func scanArgsContainRawBytes(args ...any) bool {
+	for i := range args {
+		switch args[i].(type) {
+		case *RawBytes:
+			return true
+		}
+	}
+	return false
+}
+
 // Close closes the [Rows], preventing further enumeration. If [Rows.Next] is called
 // and returns false and there are no further result sets,
 // the [Rows] are closed automatically and it will suffice to check the
@@ -1994,6 +2460,37 @@ type Row struct {
 	// One of these two will be non-nil:
 	err  error // deferred error for easy chaining
 	rows *Rows
+}
+
+// Scan copies the columns from the matched row into the values
+// pointed at by dest. See the documentation on [Rows.Scan] for details.
+// If more than one row matches the query,
+// Scan uses the first row and discards the rest. If no row matches
+// the query, Scan returns [ErrNoRows].
+//
+//gbc:param dest=mut
+func (r *Row) Scan(dest ...any) error {
+	if r.err != nil {
+		return cloneErr(r.err)
+	}
+
+	defer r.rows.Close()
+	if scanArgsContainRawBytes(dest...) {
+		return errors.New("sql: RawBytes isn't allowed on Row.Scan")
+	}
+
+	if !r.rows.Next() {
+		if err := r.rows.Err(); err != nil {
+			return err
+		}
+		return ErrNoRows
+	}
+	err := r.rows.Scan(dest...)
+	if err != nil {
+		return err
+	}
+	// Make sure the query can be processed to completion with no errors.
+	return r.rows.Close()
 }
 
 // Err provides a way for wrapping packages to check for

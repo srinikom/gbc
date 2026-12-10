@@ -1328,6 +1328,9 @@ func sqlDriverImplSig(fn *types.Func) *stdSig {
 	if fn.Pkg() == nil {
 		return nil
 	}
+	if s := sqlScannerImplSig(fn); s != nil {
+		return s
+	}
 	for _, p := range fn.Pkg().Imports() {
 		if p.Path() != "database/sql/driver" {
 			continue
@@ -1355,6 +1358,27 @@ func sqlDriverImplSig(fn *types.Func) *stdSig {
 			if s := stdSigFor("database/sql/driver." + name + "." + fn.Name()); s != nil {
 				return s
 			}
+		}
+	}
+	return nil
+}
+
+// sqlScannerImplSig returns the GBC signature of database/sql's
+// Scanner.Scan for a method Scan(src any) error of a package that
+// imports database/sql or database/sql/driver (a Scan destination type,
+// oklog/ulid's ULID; M80 T5): its src is borrowed for the call (0076
+// decision 4), so the method implements GBC's Scanner.
+func sqlScannerImplSig(fn *types.Func) *stdSig {
+	sig := fn.Type().(*types.Signature)
+	if fn.Name() != "Scan" || sig.Recv() == nil || sig.Variadic() || sig.Params().Len() != 1 || sig.Results().Len() != 1 {
+		return nil
+	}
+	if !isEmptyIfaceType(sig.Params().At(0).Type()) || sig.Results().At(0).Type().String() != "error" {
+		return nil
+	}
+	for _, p := range fn.Pkg().Imports() {
+		if p.Path() == "database/sql" || p.Path() == "database/sql/driver" {
+			return stdSigFor("database/sql.Scanner.Scan")
 		}
 	}
 	return nil

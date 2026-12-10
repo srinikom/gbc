@@ -1,7 +1,7 @@
 # Progress: M80-database-sql
 
 ## Current State  (rewritten each session)
-T1-T4 done (lane b). T4: database/sql core with fakedb, TestStdDifferentialSQL part 1, sql_pool and sql_db_drop. Next: T5 (Rows/Row Scan, convertAssign, Null types) on lane b, then T6 (Stmt, Tx, contexts) and T7. Full make check is batched by the coordinator (human 2026-12-10).
+T1-T5 done (lane b). T5: Rows.Scan/Row.Scan/ColumnTypes, the Null types, Scanner, convertAssign over ...mut[any]; TestStdDifferentialSQLScan (part 2), sql_scan (gocompat), sql_rows_drop. Next: T6 (Stmt, Tx, awaitDone, contexts; deps T5 done), then T7. Full make check is batched by the coordinator (human 2026-12-10).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (the human, soundness): 0076 decision 1 (A): Scan destinations are a ...mut[any] variadic of exclusive borrows, each argument checked as its own borrow, the list never stored, copied or returned; element type any only.
@@ -19,6 +19,8 @@ T1-T4 done (lane b). T4: database/sql core with fakedb, TestStdDifferentialSQL p
 - 2026-12-10 (T2): the slot is lent for any `mut(v)` of an unnamed `any` place passed as a `mut[any]` argument (list element or parameter: json/xml/binary/reflect too); a named empty interface, `any[a]`, a non-empty interface and `mut(v)` outside an argument keep lending the value. The callee matches it with Go's own `case *any:` in a type switch over a `mut[any]` (`types.Type.AnySlot` binding whose `*d` is the variable); a `mut[any]` without the mark is never assigned into a marked one; `v.(*any)` stays unsupported.
 - 2026-12-10 (T2): json decodes through an interface (variable or field) holding a non-nil pointer to a struct or array unless the value is null (Go's indirect), so `var v any = &T{}; json.Unmarshal(b, &v)` keeps decoding into the T (it did when the value was lent); a pointer to a basic value in an `any` cannot be told from the value and is replaced. `reflect.MutValueOf` still unwraps a lent variable (0057 stays open for reflect).
 - 2026-12-10 (T4, default taken under the human's delegation of 2026-12-10 (pending review)): Conn.Close called twice returns nil (//gbc:closer's closed flag; Go returns sql.ErrConnDone), as DB.Close and Rows.Close do in Go; listed in docs/limitations.md and left out of TestStdDifferentialSQL.
+- 2026-12-10 (T5, default taken under the human's delegation of 2026-12-10 (pending review)): a pointer destination (**T) is set to nil from NULL and otherwise an "unsupported Scan" error (GBC's reflect cannot allocate the pointee in place; Go allocates it); a cursor column (driver.Rows into *Rows) is not supported; ColumnType.ScanType is the zero reflect.Type when the driver reports none (GBC's reflect has no empty-interface descriptor). Recorded in 0076 decision 5 and docs/limitations.md.
+- 2026-12-10 (T5, default taken under the human's delegation of 2026-12-10 (pending review)): a method Scan(src any) error of a package that imports database/sql or database/sql/driver takes the Scanner's borrowed src (0076 decision 4), so oklog/ulid's ULID (which imports only driver) implements GBC's Scanner; an implementation that keeps src is rejected.
 
 ## Blockers
 - ~~2026-12-10 (T2, lane b): decision needed on an `any` variable as a `...mut[any]` destination~~ — resolved 2026-12-10: the human chose (A) "lend the slot" (Decisions); implemented in T2.
@@ -33,6 +35,7 @@ T1-T4 done (lane b). T4: database/sql core with fakedb, TestStdDifferentialSQL p
 
 - 2026-12-10 (T2, lane b): the human's (A) "lend the slot" implemented on top of the ...mut[any] work: IR `ConvLendSlot` for `mut(v)` of an `any` place as a `mut[any]` argument, `case *any` in type switches over `mut[any]` (`AnySlot` binding, `ConvSlotVar` for `*d`), the slot type test, json's Go `indirect` through boxed structs/arrays; fixtures (run `scan_dest`, gbcsyntax `mut_variadic`/`json_decode_gbc`, fail `scan_dest_slot(_types)`, gbcsyntax fail `mut_variadic_slot(_types)`, `adversarial`); docs 0076/0038/0057/0024, directives, gbc_vs_go, limitations, testing.
 - 2026-12-10 (T4, lane b): fakedb adapted and built by both toolchains; TestStdDifferentialSQL part 1; run fixtures sql_pool (gocompat) and sql_db_drop; translator fixes (std summaries read //gbc:shared arc from doc comments, captures moved in wg.Go closures cloned at the use); sanitize and tsan on the test and fixtures.
+- 2026-12-10 (T5, lane b): Rows.Scan, Row.Scan, ColumnTypes, Null types, Null[T], Scanner, convertAssign (convert.go) lowered; importers lend &x to a std ...mut[any] (summary mode mutlist); Scanner implementations pinned; TestStdDifferentialSQLScan, sql_scan, sql_rows_drop, sql_scan_dest(_types). Surprise: fmt's %T of a lent destination prints *T for some types and T for named basic types, so convertAssign names the destination through reflect.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

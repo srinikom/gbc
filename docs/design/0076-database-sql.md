@@ -372,6 +372,21 @@ touch is behind a mutex or atomic (Send: 0010's `go` rule, checked).
   interface type the descriptor of the interface), or replaced by a
   type assertion in the two places it is used.
 
+* Implemented (M80 T5): `convertAssign` takes `dest` as `mut[any]` and
+  `src` as `ref[any]`; values stored into `*any`, `*[]byte` and
+  `*RawBytes` are copies of the column; `Scanner.Scan`'s src is pinned
+  `ref` (decision 4), and a method `Scan(src any) error` of a package
+  importing `database/sql` or `database/sql/driver` takes the same mode,
+  so oklog/ulid's `ULID` implements GBC's `Scanner`; Go's reflect
+  fallback is rewritten over `MutValue` without `AssignableTo`,
+  `ConvertibleTo` and `Convert`. Defaults taken under the human's
+  delegation of 2026-12-10 (pending review): a pointer destination
+  (`**T`) is set to nil from NULL and otherwise reported as an
+  unsupported Scan (GBC's reflect cannot allocate the pointee in place);
+  a cursor column (`driver.Rows` into `*Rows`) is not supported;
+  `ColumnType.ScanType` is the zero `reflect.Type` when the driver
+  reports none. Listed in docs/limitations.md.
+
 ### 6. Library edits from Go's source (`GBC (M80)`) — Decided (delegated, 2026-12-09)
 
 Go 1.26.2's `database/sql` lowered with each change marked `GBC (M80)`

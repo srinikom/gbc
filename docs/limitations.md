@@ -1129,6 +1129,33 @@ items: [ROADMAP.md](../ROADMAP.md).
   driver `fakedb` (`stdlib/gosrc/database/sql/internal/fakedb`, not
   embedded) is Go's `fakedb_test.go` adapted: no transactions, the test
   hooks are counters, stored values are copied.
+* `database/sql` Rows and Row (M80 T5): `Rows.Scan`, `Row.Scan`,
+  `ColumnTypes`, the Null types, `sql.Null[T]`, `Scanner` and Go's
+  `convertAssign`, with these `GBC (M80)` edits. Destinations are a
+  `...mut[any]` list of exclusive borrows (0076 decision 1 (A)): `&x`
+  arguments only (a `[]any` of pointers spread into `Scan` is
+  rejected), never nil, so Go's `errNilPtr` cannot occur. A
+  `*RawBytes` destination gets a copy of the column (0076 decision 5),
+  so it stays valid after the next `Next`, `Scan` or `Close` and `Scan`
+  does not hold the Rows' lock past the call; `Row.Scan` still rejects
+  it as Go does. `Scanner.Scan`'s src is borrowed for the call (0076
+  decision 4): an implementation that keeps it is rejected (Go: valid
+  until the next `Scan`); a method `Scan(src any) error` of a package
+  that imports `database/sql` or `database/sql/driver` is read as a
+  Scanner's and takes src borrowed. Values stored into `*any` and
+  `*[]byte` are copies. Go's reflect fallback is rewritten without
+  `AssignableTo`, `ConvertibleTo`, `Convert` and `Type.Bits` (GBC's
+  reflect has none): a destination of the column's exact type gets a
+  copy, one of the same kind its value, and the numeric and string
+  kinds are parsed from the column's text as Go does; a pointer
+  destination (`**T`, Go's nullable scan) is set to nil from NULL, but
+  scanning a value into one is an "unsupported Scan" error (Go
+  allocates the pointee); a cursor column (`driver.Rows` into `*Rows`)
+  is not supported. `ColumnType.ScanType` is the zero `reflect.Type`
+  when the driver does not report one (Go: the type of an empty
+  interface). `Null[T].Value` converts `V` from a borrow and its `Scan`
+  zeroes `V` through reflect. `Rows.Next`, `Scan`, `Columns` and
+  `ColumnTypes` take the Rows' lock exclusively (0076 decision 3).
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers

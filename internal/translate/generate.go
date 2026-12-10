@@ -1468,7 +1468,14 @@ func (t *translator) escapingLit(lit ast.Expr) bool {
 // function as a slice literal (f(a, b, c) -> f(a, []T{b, c})).
 func (t *translator) genVariadicCall(call *ast.CallExpr) {
 	fn := t.calleeFunc(call)
-	if fn == nil || t.funcs[fn] == nil {
+	if fn == nil {
+		return
+	}
+	if t.funcs[fn] == nil {
+		// a standard-library ...mut[any] (Rows.Scan, M80 T5)
+		if s := stdSigFor(qualifiedName(fn)); s != nil && s.mutList {
+			t.genMutListCall(call, fn.Type().(*types.Signature))
+		}
 		return
 	}
 	sig := fn.Type().(*types.Signature)

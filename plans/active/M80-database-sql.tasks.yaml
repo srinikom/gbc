@@ -86,8 +86,17 @@ tasks:
       - "run fixture (gocompat): a query loop with rows.Scan(&id, &name), QueryRow(...).Scan(&n) with sql.ErrNoRows, a Null type, defer rows.Close() and a forgotten Close (connection returned at scope end; Stats shows it)"
       - "fail fixtures: rows.Scan(&a, &a); a Scanner storing its src; a []any of pointers spread into Scan; each with its message"
       - "make sanitize on the test and fixtures"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent (lane b)
+    since: 2026-12-10
+    evidence:
+      - "TestStdDifferentialSQLScan (internal/driver/stdlib_godiff_sql_test.go, part 2, over fakedb): every destination kind (string, int kinds, floats, bool, time.Time, []byte, RawBytes, any, named basic types, the Null types and sql.Null[T]) from every value kind fakedb stores, conversion errors with Go's messages (column index and name, types), NULL into non-Null destinations, Scan twice per row, RawBytes values (copies), Scanners (oklog/ulid's ULID shape and a user type, an error wrapped), two result sets, Columns/ColumnTypes, QueryRow with ErrNoRows and RawBytes; output equal to go run: ok"
+      - "run fixture testdata/run/sql_scan.go (gocompat): query loop with rows.Scan(&id, &name, &score, &nick), QueryRow(...).Scan with a row and sql.ErrNoRows, a NullString, defer rows.Close(), conversions: TestRunFixtures/sql_scan and TestGoCompat/sql_scan ok; the forgotten Close is testdata/run/sql_rows_drop.go (not gocompat: Go leaks; golden equal to go run of the program with defer rows.Close(); Stats().InUse shows the connection returned at scope end and on an early return): TestRunFixtures/sql_rows_drop ok"
+      - "fail fixtures: testdata/fail/sql_scan_dest.go (rows.Scan(&a, &a), Row.Scan(&u, &u.Name): cannot borrow ... as mutable more than once at a time), testdata/fail/sql_scan_dest_types.go (a []any of pointers spread into Rows.Scan keeps T2's messages; a Scanner storing its src: an owned interface value cannot be made from a reference): TestFailFixtures ok"
+      - "importers lend &x arguments of a standard-library ...mut[any] (summary mode mutlist, stdSig.mutList); Scan(src any) error methods of packages importing database/sql or database/sql/driver take the Scanner's ref src (sqlScannerImplSig)"
+      - "make sanitize RUN='TestStdDifferentialSQLScan$|TestRunFixtures/sql_(scan|rows_drop)$': ok (207s)"
+      - "go test ./internal/driver -run 'TestStdDifferentialSQL(Scan)?$|TestRunFixtures/(sql_scan|sql_rows_drop|sql_pool|sql_db_drop|scan_dest)$|TestGoCompat/(sql_scan|scan_dest|sql_pool)$|TestFailFixtures/(sql_scan_dest.*|scan_dest.*)$': ok; go test ./stdlib/lower: ok (209s); go test ./internal/translate: ok after TestStdSummaries' reference learned ...mut[any] (mutlist); make fmt-check, go vet ./..., genroadmap -check: ok"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T6
     description: "Stmt, Tx and contexts (0076 decision 3): Prepare/PrepareContext, Stmt across connections (connStmt), Tx (Begin/BeginTx, Commit, Rollback, Stmt, Exec/Query in a Tx), awaitDone goroutines for Tx and Rows with closemu taken exclusively, cancellation and deadlines, Conn.Raw"
     deps: [T5]

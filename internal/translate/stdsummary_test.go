@@ -121,6 +121,9 @@ func adHocStdSigs() map[string]*stdSig {
 					s := &stdSig{}
 					for _, fl := range fd.Type.Params.List {
 						m := typeMode(fl.Type)
+						if el, ok := fl.Type.(*ast.Ellipsis); ok && typeMode(el.Elt) == mMut {
+							m, s.mutList = mMutView, true // ...mut[any] (M80 T5)
+						}
 						se, own := fl.Type.(*ast.StarExpr)
 						if own {
 							_, own = se.X.(*ast.FuncType)
