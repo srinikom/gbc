@@ -226,6 +226,17 @@ GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run
 | `samber/lo/it` | blocked:global-mutation | unchanged | `seq.go:688` `buf = buf[:0]` owned and re-sliced | M94 T8 |
 | `samber/lo/parallel` | blocked:translate | unchanged | `make([]R, n)` of a type parameter (N5) | M94 T15 (0072 decision 9) |
 
+## M80 re-runs (database/sql)
+
+**T1, `database/sql/driver` (2026-12-10).** Full corpus run
+(`GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run
+'TestEcosystem$' -count=1 -v -update-ecosystem`): one status changed.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `oklog/ulid/v2` | blocked:pkg:database/sql/driver | blocked:translate | `ulid.go:110`: `New` type-switches its `io.Reader` parameter to `MonotonicReader` and calls the mutating `MonotonicRead` through the borrowed interface; then `ulid.go:135`, the package-level `defaultEntropy io.Reader` made by a function literal; `ulid.go:137`/`606`, `LockedMonotonicReader` embedding `MonotonicReader` beside its mutex; `ulid.go:270`, `id[:]` returned as `[]byte`; `ulid.go:555`, `return id.MarshalBinary()` (a `([]byte, error)` call returned as `(driver.Value, error)`, which GBC's type check rejects: `cannot use []uint8 value as driver.Value in return statement`); `ulid.go:579`/`588`, a `bufio.Reader` over a borrowed reader stored in an owned interface field | no plan (translator gaps; the tuple return is a candidate for M94's successor) |
+| `Masterminds/semver/v3` | blocked:translate | unchanged | `constraints.go:208`: functions with pointer parameters as the defined type `cfunc` in a map literal. Its `database/sql/driver` use (`Version.Value`, `Version.Scan`) now translates: `version.go` and `collection.go` alone check clean | M94 |
+
 ## M96 re-run (corpus triage, 2026-12-09)
 
 Full corpus run on main 4dc27029 (after M73 math/big, M74, M75, M84,

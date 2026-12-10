@@ -969,6 +969,28 @@ items: [ROADMAP.md](../ROADMAP.md).
   4096-byte blocks as from Go's `bufio.Writer`, a Deflate entry's
   compressed bytes after each `Write` (Go: as its compressor makes
   them, the same bytes).
+* `database/sql/driver` (M80 T1) is Go 1.26.2's source, every name,
+  with these `GBC (M80)` edits: the driver interface methods that
+  change their implementation (`Conn.Prepare`/`Close`/`Begin`,
+  `Stmt.Close`/`Exec`/`Query` and the `Context` forms, `Execer`,
+  `Queryer`, `ExecerContext`, `QueryerContext`, `ConnPrepareContext`,
+  `ConnBeginTx`, `SessionResetter`, `Validator`, `Rows.Next`/`Close`,
+  `RowsNextResultSet.NextResultSet`, `Tx.Commit`/`Rollback`) are
+  `//gbc:mut`, so implementations may take a mutable receiver and
+  callers need mutable access (0076 decision 4); `IsValue` and
+  `IsScanValue` borrow their argument; the `buf` of the unexported
+  `decimalDecompose.Decompose` is a view. `DefaultParameterConverter`
+  calls a `Valuer`'s `Value` directly: Go returns a nil `Value` for a
+  nil pointer whose element type implements `Valuer` (found through
+  `reflect.TypeFor` and `Type.Implements`, which GBC's reflect does
+  not provide), and in GBC a nil `*T` converted to an interface is a
+  nil interface, so the same nil `Value` comes from `IsValue(nil)`;
+  but a pointer-receiver `Value` that handles a nil receiver is not
+  called (Go calls it). Named `[]byte` types are copied into the
+  `[]byte` `Value` (Go's `rv.Bytes()` shares the array), and a
+  `*time.Time` moved in becomes a copy of the `time.Time` (as Go's).
+  A `decimalDecompose` behind a pointer is returned as the pointer
+  (Go: the pointee).
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers

@@ -4,9 +4,9 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 113 of Go's 176 public packages (108 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 2017 of 2909 (69%), not counting `syscall`.
-* Out of scope by design: 11 packages; not provided yet: 53.
+* Packages: GBC provides 114 of Go's 176 public packages (109 lowered library packages, 5 built into the compiler).
+* Functions and methods of the lowered packages: 2063 of 2955 (70%), not counting `syscall`.
+* Out of scope by design: 11 packages; not provided yet: 52.
 
 ## Lowered packages
 
@@ -42,6 +42,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `crypto/sha3` | 30 / 30 | 100% | 2 / 2 | 0 |
 | `crypto/sha512` | 8 / 8 | 100% | 0 / 0 | 0 |
 | `crypto/subtle` | 8 / 8 | 100% | 0 / 0 | 0 |
+| `database/sql/driver` | 46 / 46 | 100% | 36 / 36 | 0 |
 | `embed` | 3 / 3 | 100% | 1 / 1 | 0 |
 | `encoding` | 6 / 6 | 100% | 6 / 6 | 0 |
 | `encoding/ascii85` | 4 / 6 | 67% | 1 / 1 | 0 |
@@ -155,10 +156,10 @@ Members of provided packages:
 
 ## Not provided
 
-53 packages:
+52 packages:
 
 * `crypto/dsa`, `crypto/ecdh`, `crypto/ecdsa`, `crypto/ed25519`, `crypto/elliptic`, `crypto/hpke`, `crypto/mlkem`, `crypto/mlkem/mlkemtest`, `crypto/rsa`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
-* `database/sql`, `database/sql/driver`
+* `database/sql`
 * `debug/buildinfo`, `debug/dwarf`, `debug/elf`, `debug/gosym`, `debug/macho`, `debug/pe`, `debug/plan9obj`
 * `encoding/asn1`, `encoding/gob`
 * `expvar`

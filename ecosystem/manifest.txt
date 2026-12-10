@@ -72,7 +72,7 @@ github.com/google/btree blocked:borrowing-struct tests:blocked:borrowing-struct
 github.com/kballard/go-shellquote ok tests:blocked:reflect
 
 # github.com/oklog/ulid/v2 v2.1.2
-github.com/oklog/ulid/v2 blocked:pkg:database/sql/driver tests:blocked:translate
+github.com/oklog/ulid/v2 blocked:translate tests:blocked:translate
 github.com/oklog/ulid/v2/cmd/ulid blocked:nil-value tests:none
 
 # github.com/dustin/go-humanize v1.1.0

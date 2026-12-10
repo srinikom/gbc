@@ -1,0 +1,22 @@
+[0 17 34 51 68 85 102 119 136 153 170 187 204 221 238 255] <nil>
+<nil> true 00112233445566778899aabbccddeeff
+<nil> ffeeddccbbaa99887766554433221100
+<nil> 00112233445566778899aabbccddeeff
+ulid: bad data size when unmarshaling
+ulid: bad data size when unmarshaling
+<nil> 00112233445566778899aabbccddeeff
+ulid: source value must be a string or byte slice
+[]uint8 [0 17 34 51 68 85 102 119 136 153 170 187 204 221 238 255] <nil>
+string 00112233445566778899aabbccddeeff <nil>
+<nil> <nil> <nil>
+1.2.3-beta.1 <nil>
+1.2.3-beta.1 <nil>
+<nil> 1.2.3-beta.1
+<nil> 4.5.6
+cannot scan nil into Version
+unsupported Scan type float64
+strconv.ParseUint: parsing "x": invalid syntax
+string 4.5.6 <nil>
+string 1.2.3-beta.1 <nil>
+true [0 17 34 51 68 85 102 119 136 153 170 187 204 221 238 255] <nil>
+true 4.5.6 <nil>
