@@ -1096,6 +1096,38 @@ program that imports `html` takes about 13 s (cached library, debug
 build) because the entity table is one large initializer; `mime` about
 4 s.
 
+## Public-key operations (M76 T7, 2026-12-10)
+
+Program: bench/pubkey/pubkey.go, 200 operations each: Ed25519 sign
+and verify of a 128-byte message, X25519 and P-256 private keys from
+bytes (`NewPrivateKey`, which computes the public key) and `ECDH`,
+ML-KEM-768 decapsulation keys from a seed, encapsulation and
+decapsulation. `gbc build -release` against `go build` (Go 1.26.2,
+assembly for P-256 and the field arithmetic) and `go build -tags
+purego` (the code GBC lowers); best of 3 runs, x86-64 Linux, on a
+machine with a load average of about 45 (four lanes building), so the
+numbers are informational only. The Ed25519/ECDH checksums printed
+are equal in all three builds. µs/op:
+
+| | GBC | Go purego | Go | GBC / purego |
+|---|---|---|---|---|
+| Ed25519 sign | 811 | 256 | 136 | 3.2× |
+| Ed25519 verify | 2 360 | 937 | 281 | 2.5× |
+| X25519 key from bytes | 2 476 | 633 | 186 | 3.9× |
+| X25519 ECDH | 2 059 | 476 | 245 | 4.3× |
+| P-256 key from bytes | 1 277 | 280 | 97 | 4.6× |
+| P-256 ECDH | 2 712 | 1 589 | 495 | 1.7× |
+| ML-KEM-768 key from seed | 246 | 231 | 421 | 1.1× |
+| ML-KEM-768 encapsulate | 153 | 228 | 442 | 0.7× |
+| ML-KEM-768 decapsulate | 240 | 408 | 659 | 0.6× |
+
+Under this load the runs vary by 2-3× (GBC's P-256 ECDH: 2 712 to
+5 479), so only the order of magnitude is meaningful: the curve
+operations take 2-5× Go's pure-Go code (T3's measurement of the NIST
+scalar multiplications on a quieter machine: 3.4-7.6×; the same likely
+costs, boxed field-element temporaries and copies of aliased
+operands), ML-KEM is on par with Go. Not profiled.
+
 ## NIST curve scalar multiplication (M76 T3, 2026-12-10)
 
 `crypto/internal/fips140/nistec`, one fixed scalar per curve, best of

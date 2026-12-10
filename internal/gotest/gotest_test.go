@@ -331,3 +331,16 @@ func TestRunnerTestMainUse(t *testing.T) {
 		t.Errorf("the Go twin declares m without a value:\n%s", src)
 	}
 }
+
+// TestGbcTestCryptotest (M76 T7): testing/cryptotest.SetGlobalRandom in
+// testdata/gotest/cryptotest makes ed25519.GenerateKey, ecdh's
+// GenerateKey (X25519, P-256), mlkem.GenerateKey768, crypto/rand.Read
+// and crypto/rand.Reader deterministic within a test, with Go's bytes
+// (-v prints them); a reset, a second seed, a subtest's source ending
+// with it, and Go's panics with Parallel.
+func TestGbcTestCryptotest(t *testing.T) {
+	compareGoTest(t, "../../testdata/gotest/cryptotest", []goTestCase{
+		{nil, Options{}, nil},
+		{[]string{"-v"}, Options{Verbose: true}, nil},
+	})
+}

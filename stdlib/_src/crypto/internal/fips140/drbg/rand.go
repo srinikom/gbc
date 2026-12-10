@@ -10,14 +10,44 @@
 // GBC (M76, docs/design/0077-public-key-crypto.md decision 6): FIPS mode
 // is never on (M67), so Read always reads crypto/internal/sysrand, which
 // is what Go's Read does when FIPS mode is off. The CTR_DRBG, its
-// entropy source and the FIPS self-tests are left out.
+// entropy source and the FIPS self-tests are left out. The testing
+// reader (testing/cryptotest.SetGlobalRandom, M76 T7) is guarded by a
+// mutex (Go's is a plain global): Read holds it while it reads the
+// testing reader.
 package drbg
 
-import "crypto/internal/sysrand"
+import (
+	"crypto/internal/sysrand"
+	"io"
+	"sync"
+)
 
 // Read fills b with cryptographically secure random bytes.
 //
 //gbc:param b=mutview
 func Read(b mutview[byte]) {
+	_g := testingReader.Lock()
+	if (*_g) != nil {
+		(*_g).Read(b)
+		_g.Unlock()
+		return
+	}
+	_g.Unlock()
 	sysrand.Read(b)
+}
+
+// testingMu guards testingReader.
+var testingReader mutex[io.Reader]
+
+// SetTestingReader sets a global, deterministic cryptographic randomness source
+// for testing purposes. Its Read method must never return an error, it must
+// never return short, and it must be safe for concurrent use.
+//
+// This is only intended to be used by the testing/cryptotest package.
+//
+// GBC: r is moved in (nil restores the system source).
+func SetTestingReader(r io.Reader) {
+	_g2 := testingReader.Lock()
+	(*_g2) = r
+	_g2.Unlock()
 }

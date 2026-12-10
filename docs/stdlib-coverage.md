@@ -4,9 +4,9 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 124 of Go's 176 public packages (119 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 2509 of 3347 (75%), not counting `syscall`.
-* Out of scope by design: 11 packages; not provided yet: 42.
+* Packages: GBC provides 125 of Go's 176 public packages (120 lowered library packages, 5 built into the compiler).
+* Functions and methods of the lowered packages: 2510 of 3348 (75%), not counting `syscall`.
+* Out of scope by design: 11 packages; not provided yet: 41.
 
 ## Lowered packages
 
@@ -120,7 +120,8 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `strings` | 71 / 79 | 90% | 3 / 3 | 0 |
 | `structs` | 0 / 0 | – | 1 / 1 | 0 |
 | `syscall` | 17 / 259 | 7% | 2 / 71 | 0 |
-| `testing` | 42 / 65 | 65% | 9 / 13 | 17 |
+| `testing` | 42 / 65 | 65% | 9 / 13 | 18 |
+| `testing/cryptotest` | 1 / 1 | 100% | 0 / 0 | 0 |
 | `testing/fstest` | 5 / 9 | 56% | 2 / 2 | 0 |
 | `testing/iotest` | 7 / 9 | 78% | 0 / 0 | 6 |
 | `text/scanner` | 9 / 9 | 100% | 2 / 2 | 0 |
@@ -166,7 +167,7 @@ Members of provided packages:
 
 ## Not provided
 
-42 packages:
+41 packages:
 
 * `crypto/dsa`, `crypto/ecdsa`, `crypto/elliptic`, `crypto/rsa`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
 * `debug/buildinfo`, `debug/dwarf`, `debug/elf`, `debug/gosym`, `debug/macho`, `debug/pe`, `debug/plan9obj`
@@ -177,7 +178,7 @@ Members of provided packages:
 * `image/gif`, `image/jpeg`, `image/png`
 * `index/suffixarray`
 * `net/rpc`, `net/rpc/jsonrpc`
-* `testing/cryptotest`, `testing/quick`, `testing/slogtest`
+* `testing/quick`, `testing/slogtest`
 * `text/template/parse`
 
 ## Missing functions and methods

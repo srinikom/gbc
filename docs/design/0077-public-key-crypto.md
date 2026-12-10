@@ -185,6 +185,24 @@ gcc promises constant time, and GBC adds no barrier.
   global source for one test: a mutex-guarded hook in
   `crypto/internal/rand` (as M72 T7's hash table), not a global written
   without a lock.
+  *Implemented (T7, 2026-12-10; default taken under the human's
+  delegation of 2026-12-10, pending review).* The hook is Go's:
+  `crypto/internal/fips140/drbg` keeps the testing reader in a
+  package-level `io.Reader` behind a `sync.Mutex` (lowered to
+  `mutex[io.Reader]`), and `Read` holds the lock while it reads it;
+  `crypto/internal/rand.SetTestingReader` moves the reader in (nil
+  restores the system source). `crypto/rand.Read`, `crypto/rand.Reader`
+  (never replaced: GBC globals are read-only) and AES-GCM's random
+  nonces read `drbg.Read`, as Go's, so a test sees one stream with Go's
+  bytes. `testing/cryptotest` is written in GBC: its `lockedReader`
+  holds the `ChaCha8` in a `mutex` (an `io.Reader` reads through a
+  shared receiver). Go reaches `SetTestingReader` and
+  `testing.checkParallel` through `go:linkname`; GBC allows
+  `testing/cryptotest`'s import of `crypto/internal/rand` as the one
+  exception to the internal rule (frontend `internalAllowed`), and
+  `testing` gains the GBC-only method `CheckParallel` (Setenv's check,
+  Go's panic message). `testing.Testing()` does not exist in GBC, so
+  that check is left out.
 
 ### 7. Keys, curves and interfaces — Decided (delegated, 2026-12-09)
 

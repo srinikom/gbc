@@ -457,6 +457,15 @@ are unchanged and the manifest is not edited.
 statuses in the module changed under other lanes' work and are not
 recorded here.
 
+**T7 (testing/cryptotest, fuzzing, 2026-12-10).** Same command:
+`x/mod/sumdb/note` unchanged, `blocked:translate` (own and tests),
+with the same first errors (`note.go:259`/`309` `key[1:]` assigned to
+an owned `[]byte` variable, `318`, `417`, `587`, `632`; tests:
+`note_test.go:227` and `263` (an interface compared with `==`),
+`example_test.go:67` (a package-level `struct{Reader io.Reader}`)).
+None of them is in the M76 packages; owner: no plan (translator
+shapes, as recorded for T2). The manifest is unchanged.
+
 ## M96 re-run (corpus triage, 2026-12-09)
 
 Full corpus run on main 4dc27029 (after M73 math/big, M74, M75, M84,

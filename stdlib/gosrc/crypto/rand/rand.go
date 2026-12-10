@@ -6,13 +6,16 @@
 // random number generator.
 //
 // GBC (M72, docs/design/0062-crypto-primitives.md decision 5): Read and
-// Reader read getrandom(2) directly (Go's go through its DRBG, seeded from
+// Reader read getrandom(2) (Go's go through its DRBG, seeded from
 // the same source); Reader cannot be replaced (GBC globals are read-only).
+// Both read through crypto/internal/fips140/drbg.Read, so
+// testing/cryptotest.SetGlobalRandom's source replaces them in a test
+// (M76 T7), as Go's replaces Reader.
 // Int and Prime (util.go) are Go's over GBC's math/big (M73).
 package rand
 
 import (
-	"gbc/stdlib/gosrc/crypto/internal/sysrand"
+	"gbc/stdlib/gosrc/crypto/internal/fips140/drbg"
 	"io"
 )
 
@@ -21,7 +24,7 @@ type reader struct{}
 
 //gbc:param b=mutview
 func (r *reader) Read(b []byte) (n int, err error) {
-	sysrand.Read(b)
+	drbg.Read(b)
 	return len(b), nil
 }
 
@@ -42,6 +45,6 @@ var Reader io.Reader = &reader{}
 //
 //gbc:param b=mutview
 func Read(b []byte) (n int, err error) {
-	sysrand.Read(b)
+	drbg.Read(b)
 	return len(b), nil
 }

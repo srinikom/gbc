@@ -342,10 +342,7 @@ func (t mut[common]) TempDir() string {
 // As in Go, a test that calls Setenv cannot call Parallel, and Setenv
 // panics in a parallel test or a subtest of one.
 func (t mut[common]) Setenv(key, value ref[string]) {
-	if t.isParallel || t.inParallel {
-		panic(parallelConflict)
-	}
-	t.denyParallel = true
+	t.CheckParallel()
 	prev, ok := os.LookupEnv(key)
 	if err := os.Setenv(key, value); err != nil {
 		t.fatalNoSite(fmt.Sprintf("Setenv: %v", err))
@@ -356,6 +353,19 @@ func (t mut[common]) Setenv(key, value ref[string]) {
 	} else {
 		t.Cleanup(&func() { os.Unsetenv(&k) })
 	}
+}
+
+// CheckParallel panics in a parallel test or a subtest of one, and
+// keeps the test from calling Parallel: what Setenv checks, for the
+// functions that change the whole process for one test
+// (testing/cryptotest.SetGlobalRandom). GBC only: Go's
+// testing.checkParallel, which cryptotest reaches with go:linkname
+// (M76 T7).
+func (t mut[common]) CheckParallel() {
+	if t.isParallel || t.inParallel {
+		panic(parallelConflict)
+	}
+	t.denyParallel = true
 }
 
 func (t mut[common]) fatalNoSite(msg string) {

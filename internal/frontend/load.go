@@ -262,6 +262,12 @@ func internalAllowed(importer *LoadedPackage, path string) bool {
 	if !importer.Std {
 		return false
 	}
+	if importer.Path == "testing/cryptotest" && path == "crypto/internal/rand" {
+		// Go's cryptotest reaches crypto/internal/rand.SetTestingReader
+		// through go:linkname; GBC has no linkname and allows this one
+		// import (M76 T7)
+		return true
+	}
 	return parent == "" || importer.Path == parent || strings.HasPrefix(importer.Path, parent+"/")
 }
 

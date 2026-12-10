@@ -708,7 +708,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   (basepoint_gbc.go; Go: package-level structs behind a `sync.Once`).
   `crypto/internal/fips140/drbg` only has `Read`, which reads
   `crypto/internal/sysrand` (Go's behaviour with FIPS mode off; no
-  CTR_DRBG). Constant time: `field.Element.Select` and `Swap`, the
+  CTR_DRBG), or the testing reader `testing/cryptotest` sets, behind a
+  mutex (Go's is a plain global, M76 T7). Constant time: `field.Element.Select` and `Swap`, the
   fiat scalar functions with their inlined `fiatScalarCmovznzU64` and
   the lookup tables' `SelectInto` are checked by
   `TestConstantTimeNoBranches`, with M72's limits.
@@ -743,7 +744,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   borrowed for the call, and `Sign`'s digest and options and
   `SignMessage`'s message and options too: a `crypto.Signer`
   implementation that keeps any of them does not implement the
-  interface. `crypto/internal/rand` has only `Reader`.
+  interface. `crypto/internal/rand` has only `Reader` and
+  `SetTestingReader`.
   NIST curves (M76 T3): `crypto/internal/fips140/nistec` and its `fiat`
   package are Go 1.26.2's pure-Go code on every architecture (Go uses
   assembly for P-256 on amd64, arm64, ppc64le and s390x); scalar
@@ -791,6 +793,16 @@ items: [ROADMAP.md](../ROADMAP.md).
   `golang.org/x/crypto` is the module's; `chacha20.Cipher` does not
   implement `cipher.Stream` there (GBC's `Stream` has a shared
   receiver).
+  `testing/cryptotest` (M76 T7): `SetGlobalRandom` sets the
+  crypto packages' testing source (`crypto/internal/fips140/drbg`),
+  which `crypto/rand.Read`, `crypto/rand.Reader` (itself never
+  replaced: GBC globals are read-only), AES-GCM's random nonces and the
+  key generators read, with Go's bytes; the import of
+  `crypto/internal/rand` it needs (Go: `go:linkname`) is allowed for
+  this package only, and the parallel check is the GBC-only method
+  `testing.T.CheckParallel` (Go: the unexported `checkParallel`). It
+  does not check that the binary is a test (GBC has no
+  `testing.Testing`).
   `math/rand` and `math/rand/v2` have no `Float32` (not provided yet;
   their `ExpFloat64`/`NormFloat64` use Go's float32 rounding) and v2 has no generic `N` (GBC generics cannot convert a
   type parameter to `uint64`); `PCG` and `ChaCha8` cannot be

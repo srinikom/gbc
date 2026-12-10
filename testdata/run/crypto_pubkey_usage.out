@@ -1,0 +1,11 @@
+sha256 101e9809c3928eadc24423d38e3d5b21b75487101af0e711d5810447fb41800d
+public key ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c
+signature 6b249303bd0ff50aad9279c962b9b022 64
+verified true
+changed file verified false
+alice a4e09292b651c278b9772c569f5fa9bb13d906b46ab68c9df9dc2b4409f8a209
+bob ce8d3ad1ccb633ec7b70c17814a5c76ecd029685050d344745ba05870e587d59
+session keys equal true bf47d1ba868d9352f028d618bcbe488243217b1fafbadf2948da1c424a1eddf5
+record f00a637aa72e0c9f6b3af1f592376a73e9d5da774bf45b5e014b9f8050a5f9e9e42f7766143150
+bob opened "meet at the usual place" <nil>
+carol opened: cipher: message authentication failed

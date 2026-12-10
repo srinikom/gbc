@@ -10,8 +10,8 @@ import (
 	"gbc/stdlib/gosrc/crypto/internal/fips140/aes"
 	"gbc/stdlib/gosrc/crypto/internal/fips140/aes/gcm"
 	"gbc/stdlib/gosrc/crypto/internal/fips140/alias"
+	"gbc/stdlib/gosrc/crypto/internal/fips140/drbg"
 	"gbc/stdlib/gosrc/crypto/internal/fips140only"
-	"gbc/stdlib/gosrc/crypto/internal/sysrand"
 	"gbc/stdlib/gosrc/internal/byteorder"
 )
 
@@ -82,7 +82,9 @@ func newGCM(cipher Block, nonceSize, tagSize int) (AEAD, error) {
 // A given key MUST NOT be used to encrypt more than 2^32 messages, to limit the
 // risk of a random nonce collision to negligible levels.
 //
-// GBC (M72 T5): the nonce comes from crypto/internal/sysrand (getrandom(2)).
+// GBC (M72 T5): the nonce comes from crypto/internal/fips140/drbg
+// (getrandom(2), or testing/cryptotest's source in a test: M76 T7), as
+// Go's.
 func NewGCMWithRandomNonce(cipher Block) (AEAD, error) {
 	if _, ok := cipher.(*aes.Block); !ok {
 		return nil, errors.New("cipher: NewGCMWithRandomNonce requires aes.Block")
@@ -108,7 +110,7 @@ func (g *gcmWithRandomNonce) Seal(dst, nonce, plaintext, additionalData []byte) 
 		panic("crypto/cipher: non-empty nonce passed to GCMWithRandomNonce")
 	}
 	var n [gcmStandardNonceSize]byte
-	sysrand.Read(n[:])
+	drbg.Read(n[:])
 	return g.g.Seal(append(dst, n[:]...), n[:], plaintext, additionalData)
 }
 
