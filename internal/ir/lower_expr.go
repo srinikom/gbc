@@ -98,7 +98,7 @@ func (b *builder) exprTo(e ast.Expr, t *types.Type) Operand {
 	if t != nil && t.Kind == types.Fn && et.Kind == types.Fn && t.SyncMark && !et.SyncMark {
 		b.syncCheck(e)
 	}
-	if t != nil && t.Kind == types.Fn && et.Kind == types.OwnFn {
+	if t != nil && t.Kind == types.Fn && (et.Kind == types.OwnFn || et.Kind == types.Named && types.Under(et).Kind == types.OwnFn) {
 		// borrow an owning closure as a func value
 		tmp := b.temp(t, e.Pos())
 		b.assign(Place{Local: tmp}, &FnBorrow{Place: b.placeOrTemp(e), Pos: e.Pos()}, true, e.Pos())

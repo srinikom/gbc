@@ -1,7 +1,7 @@
 # Progress: M94-translator-corpus-gaps-4
 
 ## Current State  (rewritten each session)
-T1-T13 done 2026-12-10 (lane a). T13: exec.Cmd[a] borrowing a bytes.Buffer (exec.Lend), copy from a string, stored values with Go's value method set. Next: T14 onward (per-task targeted checks; full make check batched by the coordinator, human 2026-12-10).
+T1-T14 done 2026-12-10 (lane a). T14: parameters of defined function types that are only called borrow their closure (lentfuncs.go). Next: T15 (decision 9: default B under the delegation), T16-T19, T21-T24 (per-task targeted checks; full make check batched by the coordinator, human 2026-12-10).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (planning, delegated): 0072 accepted except 1b/1c, 5 and 12 (the human's); decided: 9 (B) a `zeroable` constraint for type-parameter zero values; 10 (A) generic errors.As forwarders, no run-time target; 13 (A) dirhash keeps indexes, not borrowed pointers, in its map.
@@ -66,6 +66,8 @@ T1-T13 done 2026-12-10 (lane a). T13: exec.Cmd[a] borrowing a bytes.Buffer (exec
 - 2026-12-10: T12 done (lane a). checker expr.go/call.go, IR lower_expr.go, codegen iface.go, translator asserttake.go, errwrap.go, lendconv.go, modes.go. Fixtures run/defined_conversions (gocompat), fail/unwrap_other, fail/pointer_conversion. Corpus: toml/internal/tag -> blocked:nil-value; tlog, shlex, singleflight next blockers recorded. The T9 code's full make check (11a7f8ba, before the override) is green: all packages ok, exit 0.
 
 - 2026-12-10: T13 done (lane a). os/exec Cmd[a] + Lend, translator cmdstreams.go, codegen value method set, planValueIfaces narrowed. Fixtures run/cmd_streams (gocompat), fail/cmd_stdout_borrow, fail/copy_into_string, translate/fail/iface_values updated. Corpus: pflag -> blocked:reflect-setter; homedir, httprouter next blockers recorded. Found: `%s` of a struct value prints int fields as %v (Go: %!s(int=3)), pre-existing, recorded in limitations.
+
+- 2026-12-10: T14 done (lane a). translator lentfuncs.go, checker Coercible (defined owning closure type lent to func), IR FnBorrow. Fixtures run/lent_named_func (gocompat), fail/lent_named_func_{kept,go,method}. Corpus: doublestar unchanged, globwalk.go:118 translates, next glob.go:176, globwalk.go:221, utils.go:121 os.DirFS.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

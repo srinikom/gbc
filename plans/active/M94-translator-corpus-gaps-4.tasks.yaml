@@ -239,8 +239,17 @@ tasks:
       - "run fixture (gocompat): doublestar's doGlobWalk shape (a callback capturing a borrowed receiver, passed through two levels and to fs.WalkDir), an owning value of the named type passed to the same parameter; output equal to go run"
       - "fail fixtures: a parameter that is stored, sent, captured by a goroutine or has a method called keeps the owning type and the 'owning closure cannot capture' error at its callers"
       - "re-run bmatcuk/doublestar/v4 (next expected: fs.DirEntry as an owned interface, then os.DirFS, M99) and record its next blocker in progress/M94 and docs/ecosystem.md"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent (lane a)
+    since: 2026-12-10
+    evidence:
+      - "translator lentfuncs.go: a parameter of a local defined function type (no methods, no type parameters) of a function only called directly (not a value; a method whose name no interface has) whose uses are calls or arguments to other such parameters, inside literals that borrow (not escaping, not under go), gets the borrowed type func(...) with the defined type's parameter modes (genLentParams); escapingLit: a literal passed to it borrows. checker expr.go Coercible: a value of a defined owning closure type lent to func(...) of the same signature; IR lower_expr.go borrows it (FnBorrow) as *func to func"
+      - "run fixture testdata/run/lent_named_func.go (gocompat): doublestar's doGlobWalk shape, a GlobWalkFunc literal capturing a borrowed receiver and a local counter, through doGlobWalk and walk to the literal given to fs.WalkDir, an early stop, a direct call; an owning GlobWalkFunc value lent twice to the same parameter; TestRunFixtures/lent_named_func and TestGoCompat/lent_named_func ok, output equal to go run; GBC_SANITIZE=1 TestRunFixtures/lent_named_func ok"
+      - "fail fixtures (ERROR lifetime 'owning closure cannot capture t'): testdata/fail/lent_named_func_kept.go (the parameter stored in a global slice), lent_named_func_go.go (called by a goroutine), lent_named_func_method.go (a method of the type called on it); TestFailFixtures ok. Not separately: a parameter sent on a channel is not a call or an argument, so it keeps the owning type by the same rule"
+      - "regressions (GOFLAGS=-p=2 -parallel 2): TestRunFixtures/(closure_results|filepath_walk|func_spec_results|func_specs|func_type_methods|generic_func_infer|generic_func_values|generic_func_values_own|go_func_param|map_closure_call|named_func_generic|named_func_types|nil_func_params|rangefunc|sync_callbacks|wg_func_values|closures.*), TestGoCompat/(named_func_.*|filepath_walk|func_.*), TestFailFixtures/(named_func_.*|nil_func_params_borrow|.*closure.*|.*func.*), TestGBCSyntax{Run,Fail}Fixtures/(.*func.*|.*closure.*) ok"
+      - "corpus (GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/github.com_bmatcuk_doublestar_v4$'): status unchanged blocked:translate; globwalk.go:118 translates; next glob.go:176 sortAndRemoveDups view as []string, globwalk.go:221 ref[fs.DirEntry] stored as an owned fs.DirEntry (the expected owned-interface blocker), utils.go:121 os.DirFS (M99); progress, docs/ecosystem.md"
+      - "checks: gofmt clean; go vet ./... ok; genroadmap -check ok; go test ./internal/types ./internal/borrow ./stdlib/... (TestLoweredCurrent) ./internal/translate ok; full make check: batched (human 2026-12-10), see coordinator batch run"
+
   - id: T15
     description: "0072 decision 9: zero values and copies of a type parameter. First the human's (language) decision between A (infer copyable) and B (new predeclared zeroable constraint inferred for make([]R, n) and var z R; copyable only where an element is copied; recommended B). Then the inference and the constraint"
     deps: []

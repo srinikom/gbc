@@ -1,0 +1,13 @@
+> a.go false
+> b/c.go false
+> b/d/e.go false
+3 <nil>
+> a.go false
+> b/c.go false
+2 <nil>
+> . false
+1 <nil>
+owned b/d/e.go
+<nil>
+owned d.txt
+<nil>

@@ -840,6 +840,22 @@ adapter is generated.
   pointer-receiver method promoted from an embedded field is still
   rejected (the value descriptor does not follow embedding).
 
+**Implementation (M94 T14: o).**
+
+* The translator (lentfuncs.go) gives a parameter of a local defined
+  function type without methods or type parameters the borrowed type
+  `func(...)` (with the defined type's parameter modes) when its function
+  is a declared function or method only called directly (not a function
+  value; a method whose name no interface of the program has), and each
+  use of the parameter is a call of it or an argument to another such
+  parameter, possibly inside function literals that borrow (not
+  escaping, not run by `go`). A literal passed to it borrows. The
+  checker lends a value of a defined owning closure type to a `func(...)`
+  of the same signature (the IR borrows it, as `*func` to `func`). A
+  parameter stored, compared with nil, captured by a goroutine or with a
+  method of its type called keeps the owning type, and a literal passed
+  to it the "owning closure cannot capture" error.
+
 ### 8. A variable that is owned and then a re-slice of itself
 
 Reaches: agnivade/levenshtein (N2), later samber/lo/it (`seq.go:688`),

@@ -50,6 +50,7 @@ func (t *translator) generate() []*rendered {
 		t.genErrWrap(f)
 		t.genCmdStreams(f)
 		t.genCopyStrings(f)
+		t.genLentParams(f)
 		t.genSyncMapLoads(f)
 		t.genOwnerSplits(f)
 		t.genFlagPtrs(f)
@@ -1405,6 +1406,9 @@ func (t *translator) escapingLit(lit ast.Expr) bool {
 		break
 	}
 	e := n.(ast.Expr)
+	if t.lentArg(e) {
+		return false // lent to a parameter that only calls it (0072 decision 7o)
+	}
 	if t.namedFuncType(t.contextType(e)) {
 		return true // a value of a defined function type owns its closure (0063 decision 7)
 	}

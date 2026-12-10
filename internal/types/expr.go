@@ -1469,6 +1469,10 @@ func Coercible(from, to *Type) bool {
 	switch {
 	case from.Kind == OwnFn && to.Kind == Fn:
 		return !to.SyncMark && SameSignature(from, to)
+	case from.Kind == Named && Under(from) != nil && Under(from).Kind == OwnFn && to.Kind == Fn:
+		// a value of a defined owning closure type lent to a func
+		// parameter (0072 decision 7o)
+		return !to.SyncMark && SameSignature(Under(from), to)
 	case from.Kind == Fn && to.Kind == Fn && from.SyncMark && !to.SyncMark:
 		return SameSignature(from, to) // forgets the thread-safety (0048 decision 3c)
 	case from.Kind == MutRef && to.Kind == Ref:

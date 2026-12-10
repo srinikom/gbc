@@ -306,6 +306,15 @@ the changed line edited in `ecosystem/manifest.txt`.
 | `julienschmidt/httprouter` | blocked:translate | unchanged | `bufApp`'s `copy(*buf, s[:w])` translates; `router.go:121` `Params` returned from a borrow, `router.go:188` `*Router` as `http.Handler`, `router.go:282`/`296`/`301` `http.HandlerFunc`, `FileSystem`, `FileServer` not provided, `tree.go:125`+ `*node` children assigned to borrows | no plan |
 | `spf13/pflag` | blocked:translate | blocked:reflect-setter | `ipNetConv`'s `*n` as `interface{}` translates; `text.go:24` `reflect.Value.Set` from another `Value`; tests: blocked:global-mutation | no plan |
 
+**T14, closures lent to parameters of defined function types (0072
+decision 7o, 2026-12-10).** Re-run of doublestar (same command, `-run
+'TestEcosystem$/modules/github.com_bmatcuk_doublestar_v4$'`): no status
+changed.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `bmatcuk/doublestar/v4` | blocked:translate | unchanged | `globwalk.go:118` (a `GlobWalkFunc` literal capturing `g`) translates; `glob.go:176` `sortAndRemoveDups(...)` returns a view assigned to a `[]string`, `globwalk.go:221` `d` (`ref[fs.DirEntry]`) stored as an owned `fs.DirEntry`, `utils.go:121` `os.DirFS` not provided (M99) | no plan; M99 |
+
 ## M80 re-runs (database/sql)
 
 **T1, `database/sql/driver` (2026-12-10).** Full corpus run

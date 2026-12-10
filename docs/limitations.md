@@ -272,7 +272,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   (`type Visitor func(...)`) become owning closure types (M89, 0063
   decision 7): a value of one has one owner (storing or passing the
   same value twice, as a recursive walker passing its visitor on in a
-  loop does, is rejected); since M91 one stored in a map is called
+  loop does, is rejected), except a parameter its function only calls
+  or passes on to such parameters, which borrows (M94 T14, 0072
+  decision 7o; not in methods named like an interface method, not for
+  functions used as values or types with methods); since M91 one stored in a map is called
   through a mutable lookup (`m[k](x)`, not while the map is otherwise
   borrowed), and methods on them take `mut[F]` when they call the
   closure, `ref[F]` otherwise (`http.HandlerFunc`-style adapters; such
