@@ -225,9 +225,29 @@ tasks:
       - "re-run x/mod/sumdb and x/mod/gosumcheck and record each one's next blocker and owning plan in Progress and docs/ecosystem.md"
     status: todo
     evidence: []
+  - id: T23
+    description: "0072 1e (the human, 2026-12-09): a Peek read of a once-guarded field returned from a method as a borrow of its receiver (//gbc:result borrows(r), as T1's Get reads); errgroup's Wait returning g.err after g.wg.Wait()"
+    deps: [T2]
+    acceptance:
+      - "a gocompat run fixture in errgroup's shape (both goroutine runtimes): Wait returns g.err after wg.Wait() with no error (nil), with the first error of several goroutines, and called before any goroutine reported; the caller prints and compares the result; output equal to go run; leak check passes"
+      - "fail fixtures, each with its message: the returned borrow held across a mut use of the group (a 1d write such as a SetLimit-style setter); a Peek read bound or stored past its statement other than as the method's result (1c's message, unchanged); a Peek read sent on a channel or passed to go; a Peek read in a function the Do function calls (unchanged)"
+      - "make sanitize and make tsan for the new run fixture"
+      - "re-run x/sync/errgroup and record its next blocker (expected: the g.cancel func field) and owning plan in Progress and docs/ecosystem.md"
+    status: todo
+    evidence: []
+  - id: T24
+    description: "sumdb's helpers called from its Do function and after Do (mergeLatest, mergeLatestMem, checkTrees reading c.name, c.verifiers, c.tileReader): the translator passes them the group as a ref[G] parameter (the Do function's own group inside Do, c.initOnce.Get() after a dominating Do) instead of rejecting their reads; no new checker rule (T2 plan change request). initWork's c.tileReader.c = c (a field pointing back to its own struct) (a field of the struct pointing back to the struct itself, a self-reference no plan covers; close to M97's B6 but not the same shape) is not part of this task: it stays rejected and is recorded as sumdb's next blocker if reached, with a plan change request for its owner"
+    deps: [T22]
+    acceptance:
+      - "a gocompat run fixture in sumdb's shape: an init method run through Do that calls a helper reading group fields, the same helper called after Do from another method; output equal to go run; leak check passes"
+      - "fail fixtures, each with its message: the helper called where no Do dominates; the helper writing a group field through the passed shared group; a helper called from the Do function that starts Do on the same Once (existing message)"
+      - "the translate golden for the shape shows the ref[G] parameter; -explain unchanged except for the new lines it lists"
+      - "re-run x/mod/sumdb and x/mod/gosumcheck and record each one's next blocker and owning plan in Progress and docs/ecosystem.md"
+    status: todo
+    evidence: []
   - id: T20
     description: "Close the round: full corpus re-run, docs/ecosystem.md section for M94 (before/after per package, distinct error lines), ecosystem/manifest.txt rewritten, docs/limitations.md and docs/testing.md updated for the round, full make check"
-    deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, T18, T19, T21, T22]
+    deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, T18, T19, T21, T22, T23, T24]
     acceptance:
       - "GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$' -count=1 -v -update-ecosystem, then make ecosystem against the rewritten manifest: both ok, cited"
       - "docs/ecosystem.md: every package M94 targets with its status before and after and its next blocker (cause, owning plan); a package counts as unblocked only at ok or needs-hints"

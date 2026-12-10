@@ -2,7 +2,7 @@
 id: M83-debug-formats
 title: Object-file and debug-info readers
 status: queued
-priority: 74
+priority: 80
 summary: debug/elf, dwarf, gosym, macho, pe, plan9obj and buildinfo
 ---
 
@@ -10,7 +10,13 @@ summary: debug/elf, dwarf, gosym, macho, pe, plan9obj and buildinfo
 
 Queued 2026-12-05 from the standard-library survey (the human approved
 the tiering of the missing packages and asked for them to be queued).
-Not planned or approved yet.
+Design drafted 2026-12-09
+([0082](../../docs/design/0082-debug-formats.md), Status: proposed).
+Kept queued: no corpus package imports any `debug/*` package (checked
+2026-12-09 over every module of `ecosystem/corpus.txt`), GBC executables
+carry no Go symbol table or Go build-information blob, and the DWARF
+type graph and `debug/gosym` soundness questions are deferred. Activate
+when a user or corpus module needs one, with the scope below.
 
 **Survey method:** for each package, Go 1.26.2's source files for
 linux/amd64 with the `purego` tag (`go list -tags purego`) were copied
@@ -27,10 +33,22 @@ translator rejections).
 **Tier:** 2 (low)
 
 ## Goal
-Readers of ELF, Mach-O, PE, DWARF and Go symbol tables. Blockers:
-`unsafe` (elf, pe: to replace with `encoding/binary`), borrowing
-structs over the file's sections, missing `io` members (`SectionReader`)
-and `internal/saferio`.
+Readers of ELF, Mach-O, PE, DWARF and Go symbol tables, for reading Go
+and native binaries (GBC's own executables have no Go pclntab, and no
+Go build-info blob unless draft T6). Blockers: `unsafe` (elf, pe:
+mechanical, size constants and decoding aux records with
+`encoding/binary`), borrowing structs over the file's sections, missing
+`io` members (`Seeker`, `ReadSeeker`, `SectionReader`) and
+`internal/saferio`.
+
+Re-survey 2026-12-09 (one module, packages seeing each other): dwarf 3
+(buf as a field), elf 2 (+ zstd, unsafe), macho via saferio's
+`SliceCap`, pe 2 (unsafe.Pointer), plan9obj 2, gosym 12, buildinfo 1;
+new dependencies found: `internal/zstd` (elf), `internal/xcoff`
+(buildinfo), `internal/abi` (gosym). `encoding/binary` and
+`internal/saferio` exist (M67, M70). In scope about 11k of the 15.3k
+lines (seven draft tasks); DWARF types and gosym would need a second
+plan after the human's decisions.
 
 ## Packages (survey, 2026-12-05)
 
@@ -49,11 +67,50 @@ and `internal/saferio`.
 - M67-internal-std-packages (internal/saferio)
 - M68-owning-struct-fields
 - M70-encodings-hashes-text (encoding/binary)
-- io.SectionReader and io.ReaderAt in GBC's io
+- io.SectionReader and io.ReaderAt in GBC's io (draft T1)
+- A user or corpus module that needs it
+
+## Decided (delegated, 2026-12-09; 0082)
+- Scope when activated (d1): `io` additions, `internal/saferio`
+  completed, elf, macho, pe, plan9obj, dwarf without the type graph,
+  buildinfo for Go binaries. Out of scope: `dwarf.Data.Type`/`AddTypes`/
+  type units (d4), `debug/gosym` (d5), zstd-compressed sections, XCOFF.
+- Files, sections and segments read eagerly into owned buffers;
+  `NewFile` borrows its reader only during the call; `Open` closes the
+  file after reading; the embedded `ReaderAt` field becomes a method
+  (d2, M71's `zip.NewReader` precedent). Answers "`*elf.File` keeps the
+  `io.ReaderAt`".
+- Sub-slices kept by readers become offsets (0052 d7); `dwarf.Reader`
+  and `LineReader` borrow their `Data` as local values (d3).
+- `unsafe` replaced by size constants and `encoding/binary` decoding;
+  `saferio.ReadDataAt` lowered; zstd sections and XCOFF report
+  limitation errors (d6).
+- Go's build-info blob emitted in GBC executables, an optional last
+  task (d7).
 
 ## Open questions (planning)
-- Demand: which corpus or user tools need these (debug/buildinfo for version reporting is the likeliest)? Plan the parts with a user first.
-- `*elf.File` keeps the `io.ReaderAt` it was opened on and hands out sections reading through it: a borrow with a lifetime, or owned?
+- Demand: none found 2026-12-09; activate when a user or corpus module
+  needs a `debug/*` package (debug/buildinfo for version reporting is
+  the likeliest).
+- Decision needed (soundness, the human), deferred 2026-12-09, only if
+  ever planned: 0082 d4, the DWARF type graph (recommended (d)
+  unsupported now; (a) shared immutable types with declaration stubs on
+  back edges later; library `arc` handles themselves are allowed by the
+  human's cross-plan decision in 0076); 0082 d5, `debug/gosym`
+  (recommended (c) unsupported).
+
+## Draft tasks (not approved)
+Written 2026-12-09; the tasks file is written when the plan is activated.
+
+| ID | Task | Deps |
+|----|------|------|
+| T1 | io.Seeker/ReadSeeker/SectionReader; saferio.ReadDataAt | — |
+| T2 | debug/dwarf without the type graph (buf as offsets) | T1 |
+| T3 | debug/elf: eager owned sections, zlib sections, symbols, DWARF() | T2 |
+| T4 | debug/macho and debug/pe (aux records decoded, no unsafe) | T3 |
+| T5 | debug/plan9obj and debug/buildinfo for Go binaries | T4 |
+| T6 | Go build-info blob in GBC executables (d7) | T5 |
+| T7 | Wrap-up: gocompat fixtures, stdcov, docs, full make check | T1-T6 |
 
 ## Constraints
 - Never weaken a borrow-checker rejection; new ownership rules need an

@@ -1,0 +1,75 @@
+plan: M82-image
+tasks:
+  - id: T1
+    description: "0081 decisions 1-3: image and image/color(/palette) lowered from Go 1.26.2 with owned pixel buffers. SubImage per decision 1 (A) (the human, 2026-12-09): an owned copy of the bytes Go would share, typed Image[_] so it keeps the parent shared-borrowed while it lives; drawing into a sub-image is a translate error; //gbc:clone gives an independent copy. image (geometry, every image type, YCbCr/NYCbCrA planes as separate allocations, Uniform and its globals, Config), image/color (predefined models as concrete types, ModelFunc //gbc:unsupported until T4), image/color/palette (translator: interface-global rule element-wise for literals of concrete values)"
+    deps: []
+    acceptance:
+      - "image, image/color, image/color/palette are Go 1.26.2's source in stdlib/gosrc with every edit recorded in the package comment, lowered by go run ./stdlib/lower; TestLoweredCurrent passes; the packages are in stdlib/lower Packages and the translator's stdPkgs"
+      - "TestStdDifferentialImage: every image type's New*, At, Set, RGBA64At/SetRGBA64, PixOffset, Opaque, Bounds, len(Pix) and Stride, SubImage reads (At and Pix bytes equal Go's), Rectangle/Point arithmetic and String, color conversions between every model (Convert of each model on a grid of colors), Palette.Convert/Index, YCbCr subsample ratios and COffset, palette.Plan9/WebSafe: output equal to go run's"
+      - "run fixture (gocompat): a sub-image encoded after its parent is drawn to (after the sub-image's last use), a //gbc:clone sub-image stored in a slice and modified independently; leak-checked"
+      - "fail fixtures: writing the parent while a sub-image lives (the checker's borrow error), drawing into a sub-image (the 0081 translate error with its advice), storing a sub-image without //gbc:clone (cannot convert image.Image[a] to image.Image); translate fail fixture for color.ModelFunc (until T4)"
+      - "make sanitize for the new tests; docs/limitations.md lists the differences of 0081 decisions 1-3"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "0081 decision 2: image/internal/imageutil and image/draw lowered from Go's source: Draw/DrawMask with dst a mutable and src/mask shared borrowed interfaces, type switches lending the concrete images, Op, Drawer, Quantizer, FloydSteinberg; the translator lends image boxes to draw.Image/image.Image parameters"
+    deps: [T1]
+    acceptance:
+      - "imageutil and draw lowered with recorded edits; TestLoweredCurrent passes"
+      - "TestStdDifferentialDraw: Draw and DrawMask for every fast path (RGBA, NRGBA, YCbCr, Gray, CMYK, Paletted, Uniform sources and masks) and the generic path, Over and Src, clipping, FloydSteinberg onto a Paletted image: pixel bytes equal to go run's"
+      - "run fixture (gocompat): user code drawing one image onto another through draw.Draw and a type switch on dst; equal to go run"
+      - "fail fixture: draw.Draw(m, r, m, sp, op) keeps 'cannot borrow *m as shared because it is also borrowed as mutable' with the clone advice in the note"
+      - "make sanitize for the new tests"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "0081 decisions 4 and 6: the format table (mutex-guarded owned format objects registered by the codecs' init; image.Decode, DecodeConfig, ErrFormat, magic wildcards; RegisterFormat //gbc:unsupported until T4) and image/png (decoder and encoder: every color type and bit depth, interlacing, Encoder.CompressionLevel, BufferPool of owned scratch buffers)"
+    deps: [T2]
+    acceptance:
+      - "image/png lowered with recorded edits; TestLoweredCurrent passes"
+      - "TestStdDifferentialPNG: Go's image/png testdata (basn*, ftbb*, interlaced, palettes with tRNS, 16-bit) decoded through image.Decode and png.Decode (format name, bounds, color model and every pixel equal to Go's), DecodeConfig, GBC-encoded PNGs of every image type at every CompressionLevel byte-equal to Go's, truncated and corrupt input errors equal to Go's"
+      - "a fuzz target decoding arbitrary input against Go's image/png, run at least 60 s (also with GBC_SANITIZE=1)"
+      - "image.Decode from a package-level initializer (an embedded PNG) works; make sanitize for the new tests"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "0081 decision 4 (a) (the human, 2026-12-09) and its section 'Amends 0013 and 0048': static function parameters (0048 func-spec marker //gbc:param name=static; static func in GBC syntax) that accept only named functions and capture-free literals, checked at each call site; static values are Copy, Send and Sync and may be stored in fields, slices, maps, mutex-guarded globals and registries. Turns on image.RegisterFormat for user formats and color.ModelFunc (also used by M81's expvar.Func)"
+    deps: [T3]
+    acceptance:
+      - "checker and translator: the static marker in func specs and GBC syntax, the call-site check, static values stored in a mutex-guarded table and called from several goroutines; 0048 and 0013's text point to 0081's amendment"
+      - "run fixture (gocompat, both goroutine runtimes): a user format registered with image.RegisterFormat (named functions and a capture-free literal) and decoded through image.Decode from several goroutines; a color.ModelFunc model of a named function; output equal to go run"
+      - "fail fixtures, each with its message: a literal capturing a local passed to a static parameter (RegisterFormat, ModelFunc); a static parameter given an owning closure variable"
+      - "gbcsyntax run and fail fixtures for static func parameters; make sanitize and make tsan on the run fixture"
+      - "docs/limitations.md: RegisterFormat and ModelFunc accept only named functions and capture-free literals"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "image/gif lowered from Go's source: Decode, DecodeAll, DecodeConfig, Encode, EncodeAll (GIF with []*image.Paletted frames, global color table copied per frame, Options with a Quantizer and Drawer), over compress/lzw"
+    deps: [T3]
+    acceptance:
+      - "image/gif lowered with recorded edits; TestLoweredCurrent passes"
+      - "TestStdDifferentialGIF: Go's testdata GIFs and GBC-built animations (several frames, delays, disposal, loop counts, local and global palettes, transparency) decoded equal to Go's; EncodeAll output byte-equal to Go's; Encode of a non-paletted image (FloydSteinberg) equal to Go's; error texts equal"
+      - "a fuzz target decoding arbitrary input against Go's image/gif, run at least 60 s (also with GBC_SANITIZE=1)"
+      - "make sanitize for the new tests; docs/limitations.md: per-frame palette copies"
+    status: todo
+    evidence: []
+  - id: T6
+    description: "image/jpeg lowered from Go's source: baseline and progressive decoding, the visible image built directly instead of SubImage (0081 decision 6), CMYK/YCbCr/Gray outputs, Encode with Options.Quality"
+    deps: [T3]
+    acceptance:
+      - "image/jpeg lowered with recorded edits; TestLoweredCurrent passes"
+      - "TestStdDifferentialJPEG: Go's testdata JPEGs (baseline, progressive, 4:4:4/4:2:2/4:2:0/4:4:0/4:1:1 subsampling, grayscale, CMYK/Adobe, restart intervals) decoded with the same bounds, strides, plane lengths and pixels as Go; Encode of RGBA, Gray and YCbCr images at qualities 1, 50, 75, 100 byte-equal to Go's; error texts equal"
+      - "a fuzz target decoding arbitrary input against Go's image/jpeg, run at least 60 s (also with GBC_SANITIZE=1)"
+      - "make sanitize for the new tests"
+    status: todo
+    evidence: []
+  - id: T7
+    description: "Milestone wrap-up: gocompat run fixtures (decode, draw, encode a thumbnail), bench program (png/jpeg decode and encode, draw.Draw) with docs/performance.md, stdcov, docs/limitations.md, docs/gbc_vs_go.md §10, docs/testing.md counts, full make check"
+    deps: [T1, T2, T3, T4, T5, T6]
+    acceptance:
+      - "at least one gocompat run fixture using image, draw and a codec together (output equal to go run's), leak-checked"
+      - "bench program run under GBC (gbc build -release) and Go, three runs each; times in docs/performance.md"
+      - "make stdcov refreshed; docs/limitations.md, docs/gbc_vs_go.md §10, docs/testing.md counts and docs/stdlib-coverage.md updated"
+      - "make sanitize over the new run fixtures and differential tests; full make check green, cited in every task's evidence"
+    status: todo
+    evidence: []

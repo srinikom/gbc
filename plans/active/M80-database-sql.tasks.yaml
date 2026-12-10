@@ -1,0 +1,73 @@
+plan: M80-database-sql
+tasks:
+  - id: T1
+    description: "database/sql/driver from Go 1.26.2's source (0076 decision 5): Value, Valuer, the driver interfaces with //gbc:mut where 0076 decision 4 lists them, DefaultParameterConverter, IsValue, IsScanValue, Null/NotNull/Bool/Int32/String; reflect.TypeFor added to GBC's reflect (or replaced, GBC (M80)); unblocks the corpus modules that only implement Valuer"
+    deps: []
+    acceptance:
+      - "the package lowers from Go 1.26.2's source (go run ./stdlib/lower), each change marked GBC (M80) and listed in docs/limitations.md; TestLoweredCurrent passes"
+      - "differential test against Go (TestStdDifferentialSQLDriver): every converter on edge values of every basic kind, named types, pointers (nil and not), []byte, time.Time, a Valuer (value and pointer receiver, nil pointer), errors with Go's messages"
+      - "a gocompat run fixture: a type implementing driver.Valuer and a Scan(src any) method (oklog/ulid's shape) called directly"
+      - "make sanitize for the new tests"
+      - "re-run oklog/ulid/v2 and Masterminds/semver/v3 and record each one's next blocker (cause, owning plan) in progress/M80 and docs/ecosystem.md"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "0076 decision 1 (A), the human 2026-12-09: Scan destinations as a ...mut[any] list of exclusive borrows. The variadic ...mut[any] parameter in the type checker, the borrow checker (each argument a separate exclusive borrow, the list not storable or copyable, one reborrow of an element at a time), codegen (a caller-stack array for the call) and the translator (&x arguments to a ...any parameter pinned //gbc:param dest=mut)"
+    deps: []
+    acceptance:
+      - "gbcsyntax run fixture: a func f(dest ...mut[any]) that type-switches each element and writes it (ints, strings, slices, a struct, an any variable), forwarding f(dest...) from a second ...mut[any] function, destructor/allocation counters on normal return, early error return and panic; the equivalent Go program recorded in a comment and the golden equal to its go run output"
+      - "Go-input run fixture (gocompat): a scan(dest ...any) helper over pointers to locals, struct fields and an any variable, first-error behaviour (earlier destinations written), output equal to go run"
+      - "fail fixtures (gbcsyntax and Go input): the same variable twice, a variable and its field, two elements of one slice, dest stored in a field, a global, a slice, a channel or an owning closure, returned, captured by a goroutine, dest[i] reborrowed while dest[i] is used again, dest[i] assigned; a []any of pointers spread into Scan keeps today's message; each with its message, and the adversarial cases added to fail/adversarial.go"
+      - "docs: 0024's unresolved ...mut[T] note answered, docs/directives.md and docs/gbc_vs_go.md updated; make sanitize on the run fixtures"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "0076 decisions 2 and 8 (the human 2026-12-09, cross-plan) and decision 3's destructor: the library-only type directive //gbc:shared arc that makes *T an arc[T] handle in importers (recorded in package summaries, 0060 decision 5's lowering), its gbc vet check (every method takes a shared receiver; every field changed after construction is guarded, atomic or a channel); //gbc:closer on such a type runs Close when the last handle is dropped"
+    deps: []
+    acceptance:
+      - "pkgs run fixture (a module with a library package declaring a pool-shaped type with the directive and a main package using it from 4 goroutines through go f(p), a goroutine literal and a struct field; Close as destructor run once when the last clone drops; output equal to go run; both goroutine runtimes)"
+      - "fail fixtures: an unguarded write through the handle ('cannot assign ... through a shared reference'), the directive on a type with a mut-receiver method or an unguarded changing field (directive error), the directive outside the standard library without passing vet, comparing handles with =="
+      - "make sanitize and make tsan on the run fixture"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "database/sql core lowered from Go 1.26.2 (0076 decisions 2-6): DB as an arc-shared Sync type, Open/OpenDB/Register (driversMu map), the connection pool (driverConn arc handles, free list, connRequests, maxOpen/maxIdle, opener per decision 3), Ping, Exec/Query/QueryRow and their Context forms without Stmt/Tx, Result, Conn, Stats; the lock hand-offs restructured; the test driver fakedb lowered as a test-only package"
+    deps: [T1, T3]
+    acceptance:
+      - "the package lowers (go run ./stdlib/lower), every change marked GBC (M80) and listed in docs/limitations.md; TestLoweredCurrent passes"
+      - "differential test against Go over fakedb (TestStdDifferentialSQL, part 1): open, ping, create/insert/update/delete with every argument kind, Exec results, SetMaxOpenConns/SetMaxIdleConns/SetConnMaxLifetime/SetConnMaxIdleTime with DB.Stats at each step, a closed DB's errors, a driver that fails Open and returns driver.ErrBadConn (retry), Register twice panics with Go's message; output equal to go run"
+      - "the per-DB opener goroutine replaced by short-lived goroutines per pending open request (0076 decision 3), so a DB whose last handle drops is destroyed"
+      - "run fixture (gocompat, both goroutine runtimes): 8 goroutines sharing one *sql.DB with MaxOpenConns 2, results summed; leak check clean; a DB dropped without Close is closed by its destructor (counter)"
+      - "make sanitize and make tsan on the test and the fixture"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "Rows, Row and Scan (0076 decisions 1 and 5): Rows (Next, NextResultSet, Err, Close as destructor, Columns, ColumnTypes), Row.Scan, convertAssign as a GBC twin over T2's ...mut[any] destinations (basic kinds, []byte, RawBytes copied, any, time.Time, Null* types and sql.Null[T], Scanner with src borrowed, the reflect fallback through reflect.MutValue)"
+    deps: [T2, T4]
+    acceptance:
+      - "differential test against Go over fakedb (part 2): every destination kind from every driver value kind, conversion errors with Go's messages (column index and type names), NULL into non-Null destinations, Scan called twice per row, RawBytes values, Scanner implementations (oklog/ulid's ULID and a user type), multiple result sets; output equal to go run"
+      - "run fixture (gocompat): a query loop with rows.Scan(&id, &name), QueryRow(...).Scan(&n) with sql.ErrNoRows, a Null type, defer rows.Close() and a forgotten Close (connection returned at scope end; Stats shows it)"
+      - "fail fixtures: rows.Scan(&a, &a); a Scanner storing its src; a []any of pointers spread into Scan; each with its message"
+      - "make sanitize on the test and fixtures"
+    status: todo
+    evidence: []
+  - id: T6
+    description: "Stmt, Tx and contexts (0076 decision 3): Prepare/PrepareContext, Stmt across connections (connStmt), Tx (Begin/BeginTx, Commit, Rollback, Stmt, Exec/Query in a Tx), awaitDone goroutines for Tx and Rows with closemu taken exclusively, cancellation and deadlines, Conn.Raw"
+    deps: [T5]
+    acceptance:
+      - "differential test against Go over fakedb (part 3): prepared statements reused from several goroutines, statements re-prepared on another connection, Tx commit and rollback, ErrTxDone, a context cancelled during a query, before Next and between rows (Rows.Err = context.Canceled), a deadline; output equal to go run"
+      - "run fixture (gocompat, both goroutine runtimes): a transfer between two rows in a Tx from 4 goroutines with a prepared statement; final balances equal to go run; leak check clean"
+      - "make sanitize and make tsan on the test and the fixture"
+    status: todo
+    evidence: []
+  - id: T7
+    description: "Fixtures, docs and corpus: an in-memory example driver module for fixtures (testdata/pkgs/run/sqlmem), docs/limitations.md (every GBC (M80) edit, RawBytes copy, destructors, Send/Sync drivers), docs/gbc_vs_go.md, docs/testing.md counts, docs/performance.md (queries per second over fakedb vs Go, informational), make stdcov, corpus re-run"
+    deps: [T6]
+    acceptance:
+      - "pkgs run fixture (gocompat): a CRUD program over the sqlmem driver module with a struct of rows, ULID primary keys (oklog/ulid's Value/Scan shapes copied into the module) and a Tx; output equal to go run"
+      - "make stdcov refreshed; docs updated in the same commit"
+      - "performance numbers recorded (informational)"
+      - "ecosystem: oklog/ulid/v2, oklog/ulid/v2/cmd/ulid and Masterminds/semver/v3 re-run, each one's status and next blocker recorded in docs/ecosystem.md and the manifest"
+      - "full make check green, cited in the evidence of every task of the plan"
+    status: todo
+    evidence: []

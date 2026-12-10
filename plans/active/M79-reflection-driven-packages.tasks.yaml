@@ -1,0 +1,50 @@
+plan: M79-reflection-driven-packages
+tasks:
+  - id: T1
+    description: "0079 decision 1: reflect.DeepEqual(x, y any) over two borrowed anys with Go's rules (types, NaN, nil vs empty, cycles through boxes; rc/arc handles and opaque kinds by identity); the translator passes &x where Go copies, as for fmt"
+    deps: []
+    acceptance:
+      - "differential test against Go (internal/driver): DeepEqual over a matrix of kinds (scalars, NaN, strings, arrays, structs with unexported fields, slices nil/empty/equal/unequal, maps, boxes, nested, interfaces holding different dynamic types, errors), output equal to Go's"
+      - "run fixture (gocompat): go-shellquote's DeepEqual of two []string and a map[string][]int, output equal to go run; leak check clean"
+      - "docs/limitations.md (rc/arc handles compared by identity), docs/stdlib-coverage.md refreshed (make stdcov), 0014 lists DeepEqual"
+      - "make sanitize for the new tests"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "0079 decision 3 (a), the human's decision of 2026-12-09: reflective calls through a GBC-only reflect.Func that borrows the function exclusively for one call, arguments moved in; no public Value.Call. Function-type reflection data (parameter and result descriptors, a call thunk per function type, whole-program and keyed on the packages that declare reflect.Func parameters, as 0038 A5/A6), reflect.Func[a] made by the compiler at calls of library functions with a reflect.Func parameter, and Func.Call(args []any) ([]any, bool) with Go's panics"
+    deps: []
+    acceptance:
+      - "GBC-syntax run fixture: a library-style function with a reflect.Func parameter calls a named function, a borrowing closure that captures and mutates a local, and a method value, with owned, ref, mut and view parameters and multiple results; destructor counters show every argument dropped once and results moved out; Go's panic texts for a wrong argument type and a wrong count"
+      - "fail fixtures: a reflect.Func stored in a field, a slice, an interface or a global, returned, sent to a goroutine, or copied; the function used by the caller while the handle lives; a function type with a borrowed result or a func parameter passed as a reflect.Func ('cannot call this function: its result borrows an argument'); each with its message"
+      - "make sanitize on the fixtures; TestNoGCDependencies still passes; reflection-data size for a program without reflect.Func parameters unchanged (measured)"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "0079 decision 4: testing/quick in GBC syntax with Go's generation algorithm over MutValue/New/MakeSlice/MakeMap (decision 2): Check, CheckEqual, Value, Config (MaxCount, MaxCountScale, Rand, Values), Generator (Generate returns any), CheckError, CheckEqualError, SetupError; translator rewrites of Generate methods and Config.Values functions"
+    deps: [T1, T2]
+    acceptance:
+      - "differential test against Go with fixed Config.Rand seeds: generated values for every supported kind printed, a failing property's CheckError text and input, CheckEqual's CheckEqualError, MaxCount/MaxCountScale counts, SetupError for chan and interface arguments; output equal to Go's"
+      - "run fixtures (gocompat): a Check whose property captures t-like state (a borrowing closure), CheckEqual of two closures (ulid's TestCompare shape), a user Generator returning reflect.ValueOf(x) (x/sync/syncmap's mapCall), Config.Values assigning reflect.ValueOf; output equal to go run; leak check clean"
+      - "fail fixtures: a Generate method returning a reflect.Value that is not reflect.ValueOf(x); a property whose result borrows its argument; a non-creatable argument type (run-time SetupError with decision 2's message, in a run fixture)"
+      - "make sanitize for the new tests"
+      - "corpus: gbc test on github.com/kballard/go-shellquote (target tests:same) and re-measure the tests of oklog/ulid/v2, dustin/go-humanize and golang.org/x/sync/syncmap; record each one's status and next blocker (cause, owning plan) in progress/M79 and docs/ecosystem.md; manifest updated with -update-ecosystem"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "0079 decision 9: testing/slogtest lowered from Go's source over M99's slog.Handler interface (design 0078): TestHandler and Run with Go's cases and messages; waits for M99 T11 (slog.Handler interface, 0078 decision 6 (a))"
+    deps: [T1]
+    acceptance:
+      - "M99 T11 (slog.Handler interface) is done; its evidence cited"
+      - "differential test against Go: slogtest.TestHandler over slog.NewJSONHandler and NewTextHandler outputs parsed into maps, and over a deliberately broken custom handler (Go's error list)"
+      - "make sanitize for the new tests"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "Close-out work: docs (limitations, gbc_vs_go, testing, 0014 package list, docs/ecosystem.md), make stdcov, 0079 decisions 1-4 and 9 marked implemented (5-8 stay with M107), full make check"
+    deps: [T1, T2, T3, T4]
+    acceptance:
+      - "docs/limitations.md lists every divergence of 0079's Compatibility impact; docs/testing.md lists the new differential and fuzz tests; docs/stdlib-coverage.md regenerated (testing/quick, testing/slogtest provided; reflect.DeepEqual)"
+      - "corpus re-run of the packages T3 measured; their status and next blockers in docs/ecosystem.md"
+      - "full make check green, cited in the evidence of every task it covers"
+    status: todo
+    evidence: []

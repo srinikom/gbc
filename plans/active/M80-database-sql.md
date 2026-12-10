@@ -1,8 +1,10 @@
 ---
 id: M80-database-sql
 title: database/sql
-status: queued
+status: active
 priority: 66
+approved: 2026-12-09
+approval: delegated by the human (2026-12-09); soundness decisions of design 0076 by the human (2026-12-09): 1 (A, Scan destinations as a ...mut[any] list of exclusive borrows), 8 (library types shared through //gbc:shared arc, cross-plan)
 summary: database/sql and database/sql/driver: connection pool, Rows scanning into any
 ---
 
@@ -10,7 +12,8 @@ summary: database/sql and database/sql/driver: connection pool, Rows scanning in
 
 Queued 2026-12-05 from the standard-library survey (the human approved
 the tiering of the missing packages and asked for them to be queued).
-Not planned or approved yet.
+Approved 2026-12-09 under the human's delegation (design 0076), on
+main 3ac64a40.
 
 **Survey method:** for each package, Go 1.26.2's source files for
 linux/amd64 with the `purego` tag (`go list -tags purego`) were copied
@@ -31,6 +34,25 @@ translator rejections).
 connections shared by goroutines and scans rows into `any` destinations
 through `reflect` (`Rows.Scan(&a, &b)`).
 
+Corpus: `oklog/ulid/v2` and `Masterminds/semver/v3` need only
+`database/sql/driver` (T1, one session).
+
+**Survey refresh (2026-12-09, Go 1.26.2, `gbc check` of a copy):**
+`database/sql` 36 diagnostics (28 lock hand-offs and `*Locked`
+helpers, 1 `//gbc:guards` missing, 2 `reflect.Value.Set` copies, 2
+`reflect.TypeFor`, 2 `//gbc:mut` on `driver.Tx`, 1
+receiver-as-argument on `addDep`, 1 `time.Time` printed in a struct);
+`database/sql/driver` 1 (`reflect.TypeFor`). These are first-gate
+only: the Scan destinations (0076 decision 1) and the pool's sharing
+(decision 2) surface after them.
+
+## Out of scope
+- cgo drivers (SQLite, ...); network drivers (pq, mysql) beyond what
+  the corpus reaches.
+- `...mut[T]` for element types other than `any`.
+- Generic row scanners that spread a `[]any` of pointers into `Scan`
+  (stay rejected, documented).
+
 ## Packages (survey, 2026-12-05)
 
 | package | lines | diagnostics | blockers |
@@ -40,12 +62,35 @@ through `reflect` (`Rows.Scan(&a, &b)`).
 | **total** | 5275 | 36 | |
 
 ## Depends on
-- M64-reflect-setters (Scan, driver.Value conversion)
-- M63-shared-waitgroup or arc-shared pool state
+- M64-reflect-setters, M63-shared-waitgroup (both done). No other plan
+  blocks M80.
 
-## Open questions (planning)
-- Pool and `*sql.DB` shared across goroutines: arc + mutex-guarded fields (`//gbc:guards`, M60)?
-- A driver to test against: a pure-Go in-memory driver in the test suite (no cgo sqlite).
+## Decided
+Answers to the queued plan's open questions (details in 0076):
+- (the human, 2026-12-09) **Scan destinations** (0076 decision 1 (A)):
+  a `...mut[any]` variadic of exclusive borrows, each argument checked
+  as its own borrow, the list never stored, copied or returned.
+- (the human, 2026-12-09, cross-plan) **Library types' pointers as
+  thread-safe shared handles** (0076 decision 8): the library-only
+  directive `//gbc:shared arc`; also used by M81, M83, M102, M103.
+- (delegated) **Pool and `*sql.DB` shared across goroutines:** `arc`,
+  not a whole-value lock: `*sql.DB`, `*Conn`, `*Stmt`, `*Tx` are
+  `arc[T]` handles of Sync types (0060 decision 5's lowering), learned
+  by importers through `//gbc:shared arc`; every changing field behind
+  `//gbc:guards` mutexes or atomics; connections are `arc[driverConn]`.
+  `Rows` keep the connection checked out by holding a handle, not a
+  borrow; no lifetime on public types.
+- (delegated) **DB lifetime:** the per-DB opener goroutine is replaced
+  by short-lived goroutines per pending open request; `Close` is the
+  destructor of `DB`, `Rows`, `Stmt`, `Tx` and `Conn` (`//gbc:closer`).
+- (delegated) **A driver to test against:** Go's own `fakedb_test.go`
+  lowered as a test-only package for differential tests, and a small
+  in-memory driver module for fixtures. No cgo, no SQLite.
+- (delegated) Driver methods that mutate are `//gbc:mut`;
+  `Scanner.Scan`'s `src` is borrowed for the call; `RawBytes`
+  destinations get a copy; `Rows`/`Next` take `closemu` exclusively;
+  `sql.Register` keeps Go's mutex-guarded map; `Exec` args keep 0019's
+  owned `...any`.
 
 ## Constraints
 - Never weaken a borrow-checker rejection; new ownership rules need an
@@ -56,3 +101,23 @@ through `reflect` (`Rows.Scan(&a, &b)`).
 - Differential tests against Go for each package; `make sanitize` for
   new library code (`make tsan` where goroutines are involved);
   `make stdcov` refreshed.
+
+## Tasks
+[M80-database-sql.tasks.yaml](M80-database-sql.tasks.yaml). Design:
+[0076](../../docs/design/0076-database-sql.md).
+
+| ID | Task | Deps |
+|----|------|------|
+| T1 | `database/sql/driver` from Go's source; `reflect.TypeFor`; ulid/semver re-run | — |
+| T2 | Scan destinations: `...mut[any]` (0076 d1 (A), the human) | — |
+| T3 | Library types shared through `arc` (`//gbc:shared arc`, vet check), `Close` as the last handle's destructor | — |
+| T4 | `database/sql` core: DB, pool, Exec/Query, Conn, Stats; fakedb | T1, T3 |
+| T5 | Rows, Row, Scan, convertAssign twin, RawBytes, Scanner | T2, T4 |
+| T6 | Stmt, Tx, contexts, awaitDone | T5 |
+| T7 | Fixtures (sqlmem module), docs, performance, stdcov, corpus | T6 |
+
+Estimate: 9-11 sessions (T4 sized at two).
+
+## Plan changes
+| Date | Change | Approved by |
+|------|--------|-------------|

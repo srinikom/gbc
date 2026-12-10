@@ -2,15 +2,19 @@
 id: M62-stacks-without-guard-regions
 title: Many goroutines on Linux 6.12 and older
 status: queued
-priority: 78
+priority: 81
 summary: Lift the ~32 000 live-goroutine limit on kernels without MADV_GUARD_INSTALL (Linux <= 6.12), accepting slower spawns or calls, without giving up stack-overflow detection
 ---
 
 # M62: Many goroutines on Linux 6.12 and older
 
 Queued 2026-12-05 at the human's request ("lets queue plan for cases
-where we have 6.12 or lower. Even it means lower perf."). Not planned or
-approved yet: the open questions below are for a planning session.
+where we have 6.12 or lower. Even it means lower perf."). Design drafted
+2026-12-09 ([0086](../../docs/design/0086-stacks-without-guard-regions.md),
+Status: proposed); its soundness decision is taken (below). Kept queued
+until M66 closes: unguarded stacks are recycled through M66's tiers, and
+M66 keeps retained mprotect stacks' mappings at the peak, which the
+mapping budget must count. T1 (clearer failure) does not depend on M66.
 
 ## Goal
 Before Linux 6.13, every goroutine stack's guard page is set with
@@ -24,38 +28,58 @@ reported as today: the fatal error and exit status are unchanged, and no
 overflow may silently write into another stack (memory safety; the
 human decides anything that weakens this).
 
-## Candidate approaches (to compare in planning)
-1. **Software stack checks.** The compiler emits a prologue check
-   (stack pointer against the goroutine's limit) in every generated
-   function, as Go does, so stacks need no guard page and can be carved
-   from a few large mappings. Cost: a compare and branch per call. Open:
-   libc and runtime C code is not checked, so each stack needs headroom
-   for the deepest libc call, and how to make that bound sound.
-2. **gcc's `-fsplit-stack`.** Segmented stacks from libgcc: no guard
-   pages, and stacks grow on demand (smaller stacks per goroutine). Open:
-   clang support, cost of calls into unsplit libc code (`__morestack`
-   switching to a large stack), interaction with ASan/TSan and with the
-   scheduler's context switch.
-3. **Hybrid.** Keep `mprotect` guards for the first N goroutines (fast
-   path, unchanged), then switch to stacks checked by approach 1 when the
-   mapping count nears `vm.max_map_count`. Needs approach 1's checks
-   compiled in anyway.
-4. **Better failure only.** Read `vm.max_map_count` at start-up and fail
-   a spawn that would exceed it with a clear fatal error naming the
-   limit and the `sysctl` to raise it. Cheap, but does not lift the cap;
-   likely worth doing regardless.
+A hardware guard cannot cost fewer than two mappings per stack before
+6.13 (0086 "Why a hardware guard cannot get cheaper"), so lifting the
+cap means stacks without guard pages whose overflow is caught in
+software; the human decided how (0086 decision 2, below).
 
-## Open questions
-- Which approach (or combination)? Is a per-call cost acceptable for
-  every program, or only behind a flag or when the probe reports no
-  guard regions (two code paths emitted, chosen at start-up)?
-- How is overflow detected soundly in C code the compiler does not
-  generate (libc, runtime, extern C)? Fixed headroom with a guard
-  elsewhere, or keep a guard page only where C code runs?
-- Target: how many live goroutines (100 000? 1 000 000?) and what
-  slowdown is acceptable on the M25 table?
-- Does it replace M33's `mprotect` fallback, or sit beside it with
-  `GBC_STACKGUARD` gaining a value?
+## Decided
+- **The human, 2026-12-09 (0086 decision 2, soundness): S4 with the
+  strict S2 switch.** Guard pages while the mapping budget lasts (always
+  on 6.13+); beyond it checked stacks whose every C-library call
+  switches to a guarded per-worker stack. S3 (fixed headroom for C
+  calls, no switch) rejected; S2-leaf (an allow-list of C functions left
+  on the goroutine stack) only later, separately decided, if the switch
+  cost proves to matter.
+- Decided (delegated, 2026-12-09): decision 1, a clearer failure at the
+  cap (read `vm.max_map_count`, tell it from out-of-memory, name the
+  `sysctl`), first in any case.
+- Decided (delegated, 2026-12-09): decision 3 (a), GBC emits the
+  prologue check in C, the frame bound verified with `-fstack-usage`;
+  `-fsplit-stack` rejected (calls into unsplit code get a fixed 16 KiB
+  assumption and need the gold linker; libgcc's segments are extra
+  mappings).
+- Decided (delegated, 2026-12-09): decision 4, checks always compiled in
+  if T2 measures at most 3% on call-heavy benchmarks and 5% on the M25
+  table, else behind `gbc build -stackcheck`.
+- Decided (delegated, 2026-12-09): decision 5, target 200 000 live
+  goroutines on 6.8 with the default limit, M25 table within 5% (not
+  1 000 000: 8-16 GB resident).
+- Decided (delegated, 2026-12-09): decision 6, beside M33's paths:
+  `GBC_STACKGUARD=check` forces checked stacks, `auto` switches to them
+  at 80% of the mapping budget, headroom reserved on top of the stack
+  size, a stack never changes kind across M66's reuse tiers.
+- Rejected: unmapped holes as guards and `MAP_GROWSDOWN` stacks (0086
+  motivation).
+
+## Open questions (planning)
+- Size: T3-T4 are large (prologue checks in codegen and the runtime;
+  every C library call through a stack switch). At activation, consider
+  splitting T4-T5 into a follow-up plan after T3's numbers.
+
+## Draft tasks (not approved)
+Written 2026-12-09; the tasks file is written when the plan is activated.
+
+| ID | Task | Deps |
+|----|------|------|
+| T1 | Clearer fatal error at the `vm.max_map_count` cap (reads the limit; tells it from out-of-memory) | — |
+| T2 | Prototype prologue check: cost on call-heavy benchmarks and the M25 table, frame bound `H`; decision 4's gate | T1 |
+| T3 | Checked stacks: prologue checks in generated and runtime C, `-fstack-usage` verification, `GBC_STACKGUARD=check`, overflow fixtures | T2 |
+| T4 | C library calls from checked stacks on a guarded per-worker C stack (S2's strict switch), callback audit, switch cost | T3 |
+| T5 | Hybrid `auto` (guarded until the mapping budget, then checked), 200 000 goroutines on 6.8, docs | T4 |
+
+## Depends on
+- M66 (stack reuse tiers and retained mappings); T1 does not.
 
 ## Constraints
 - Runtime and codegen only: libc and pthreads, no new dependencies
@@ -64,5 +88,5 @@ human decides anything that weakens this).
   run on every path; `make sanitize` and `make tsan` green.
 
 ## Out of scope
-Other operating systems and architectures; growable stacks unless
-approach 2 is chosen.
+Other operating systems and architectures; growable stacks (`-fsplit-stack`
+rejected, 0086 decision 3).

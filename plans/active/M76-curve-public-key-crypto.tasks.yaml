@@ -1,0 +1,77 @@
+plan: M76-curve-public-key-crypto
+tasks:
+  - id: T1
+    description: "Edwards25519 internals (0077 decisions 2-5): crypto/internal/fips140/edwards25519/field and edwards25519 lowered from Go 1.26.2 purego; 0070's receiver rules, Point's incomparable field removed, aliased calls after an earlier call split, outlined Bytes as owned slices, MultiScalarMult left out, the base-point tables as once-guarded globals (0072 1b) or initializers; the stubs ed25519 needs (fips140/drbg over sysrand, crypto/internal/rand, randutil)"
+    deps: []
+    acceptance:
+      - "the packages lower (go run ./stdlib/lower), every change marked GBC (M76) and listed in docs/limitations.md; TestLoweredCurrent passes"
+      - "a Go test of the lowered packages against Go's (TestStdDifferentialEdwards25519): Element arithmetic, inversion, sqrt ratio, Bytes/SetBytes round trips, Scalar arithmetic and encodings, point add/sub/double, ScalarBaseMult, ScalarMult, VarTimeDoubleScalarBaseMult on Go's test vectors and pseudo-random inputs: 0 differences"
+      - "TestConstantTimeNoBranches extended to field.Element.Select and Swap, the SelectInto table lookups and fiatScalarCmovznzU64: PASS (and a deliberately branchy variant fails, as M72's negative check)"
+      - "start-up cost of any table computed in its initializer measured and recorded (docs/performance.md)"
+      - "make sanitize for the new tests"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "crypto/ed25519 and crypto/internal/fips140/ed25519 (0077 decisions 6-7): GenerateKey, NewKeyFromSeed, Sign, Verify, VerifyWithOptions, Ed25519ph and Ed25519ctx, PrivateKey.Sign/Public/Seed/Equal, Options as SignerOpts; rand parameters //gbc:param rand=ref across crypto (Signer, MessageSigner, SignMessage); no fips140cache"
+    deps: [T1]
+    acceptance:
+      - "differential test against Go (TestStdDifferentialEd25519): RFC 8032 vectors, Go's testdata/sign.input.gz cases, pseudo-random seeds and messages (signatures are deterministic: compared byte for byte), Ed25519ph/ctx, invalid keys and signatures, error and panic messages as Go's"
+      - "gocompat run fixture: GenerateKey(nil) and GenerateKey(rand.Reader), sign/verify, priv.Sign(nil, msg, crypto.Hash(0)), priv.Sign(rand.Reader, digest, &ed25519.Options{Hash: crypto.SHA512}), a tampered signature, through a crypto.Signer variable; output equal to go run"
+      - "fail fixture: a function storing the rand argument it was lent (borrowed for the call), with its message"
+      - "make sanitize for the new tests; TestNoGCDependencies with ed25519 linked"
+      - "re-run golang.org/x/mod/sumdb/note (and its tests) and record its status and next blocker (cause, owning plan) in progress/M76 and docs/ecosystem.md"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "NIST curves (0077 decisions 3-5): crypto/internal/fips140/nistec/fiat (generated, P-224/256/384/521) and nistec (points, scalar multiplication, the Once-guarded generator tables, P-256's embedded table decoded at init instead of unsafe), extended constant-time check"
+    deps: [T1]
+    acceptance:
+      - "the packages lower, every change marked GBC (M76); TestLoweredCurrent passes"
+      - "a Go test against Go's nistec on the four curves (TestStdDifferentialNistec): SetBytes/Bytes/BytesCompressed round trips including invalid encodings, Add, Double, ScalarMult, ScalarBaseMult on Go's vectors and pseudo-random scalars: 0 differences"
+      - "TestConstantTimeNoBranches covers the fiat Cmovznz functions, P256Element.Select, P256Point.Select and the table Select functions: PASS"
+      - "performance of ScalarBaseMult and ScalarMult per curve vs Go recorded (informational)"
+      - "make sanitize for the new tests"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "crypto/ecdh and crypto/internal/fips140/ecdh (0077 decision 7): X25519 (over field.Element), P256/P384/P521; curves as Copy values instead of global pointers; PrivateKey.PublicKey as a borrow; GenerateKey, NewPrivateKey, NewPublicKey, ECDH, Bytes, Equal, Curve"
+    deps: [T1, T3]
+    acceptance:
+      - "differential test against Go (TestStdDifferentialECDH): RFC 7748 vectors, Wycheproof-style low-order and invalid points from Go's tests, pseudo-random private keys on all four curves with the shared secrets compared, errors as Go's"
+      - "gocompat run fixture: X25519 and P-256 key agreement between two parties, keys round-tripped through Bytes; output equal to go run"
+      - "fail fixture: keeping priv.PublicKey() after priv is dropped, with the borrow message and the advice to use Bytes"
+      - "make sanitize for the new tests"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "ML-KEM: crypto/internal/fips140/mlkem, crypto/mlkem (768 and 1024: GenerateKey, NewDecapsulationKey, Encapsulate, Decapsulate, Bytes) and crypto/mlkem/mlkemtest; the constant-time check for fieldReduceOnce and compress"
+    deps: []
+    acceptance:
+      - "differential test against Go (TestStdDifferentialMLKEM): Go's accumulated vector test (the SHAKE-128 chain over 10 000 key generations, encapsulations and decapsulations, compared hash), mlkemtest's deterministic Encapsulate, invalid ciphertexts and keys, errors as Go's"
+      - "gocompat run fixture: a 768 key exchange round trip with sizes printed; output equal to go run"
+      - "TestConstantTimeNoBranches covers fieldReduceOnce and compress: PASS"
+      - "make sanitize for the new tests"
+    status: todo
+    evidence: []
+  - id: T6
+    description: "HPKE: x/crypto chacha20, internal/poly1305 and chacha20poly1305 from Go's vendor copy as standard-library internal packages; crypto/hpke (KEMs over ecdh and mlkem including the hybrid ones, KDFs over hkdf/sha3, AEADs over aes-gcm and chacha20poly1305; Sender, Recipient, Seal, Open, Export); 0062 decision 3 for buffers"
+    deps: [T4, T5]
+    acceptance:
+      - "differential test against Go (TestStdDifferentialHPKE): RFC 9180 test vectors from Go's testdata for every supported KEM/KDF/AEAD triple (base and PSK modes as Go supports), the hybrid KEM vectors, ChaCha20-Poly1305 RFC 8439 vectors, wrong-key and tampered Open errors as Go's"
+      - "gocompat run fixture: an HPKE sender/recipient round trip with Export; output equal to go run"
+      - "fail fixture: Seal into its own input (0062 decision 3's message)"
+      - "make sanitize for the new tests"
+    status: todo
+    evidence: []
+  - id: T7
+    description: "testing/cryptotest (SetGlobalRandom over a mutex-guarded hook in crypto/internal/rand; the cryptotest helpers M76's packages use), fuzz targets, fixtures, docs, performance, stdcov, corpus"
+    deps: [T2, T4, T6]
+    acceptance:
+      - "testing/cryptotest lowered; a gbc test using SetGlobalRandom makes ed25519.GenerateKey, ecdh GenerateKey and mlkem GenerateKey768 deterministic within the test, as Go's"
+      - "fuzz targets (ed25519 sign/verify, X25519 and P-256 ECDH, ML-KEM decapsulate, HPKE open) each fuzzing >= 60 s after the build with no difference from Go (commands and counts recorded)"
+      - "gocompat run fixture crypto_pubkey_usage: sign a file's hash, verify, agree on a key with X25519 and derive an AES-GCM key with HKDF"
+      - "docs/limitations.md (every GBC (M76) edit, the rand and PublicKey borrow differences), docs/gbc_vs_go.md, docs/testing.md counts, docs/performance.md (Ed25519 sign/verify, X25519, P-256, ML-KEM-768 per operation vs Go, informational), make stdcov; in the same commit"
+      - "ecosystem: modules importing these packages re-run (x/mod/sumdb/note at least), statuses and next blockers recorded in docs/ecosystem.md and the manifest"
+      - "full make check green, cited in the evidence of every task of the plan"
+    status: todo
+    evidence: []

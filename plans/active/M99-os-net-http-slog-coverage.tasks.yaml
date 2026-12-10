@@ -1,0 +1,161 @@
+plan: M99-os-net-http-slog-coverage
+tasks:
+  - id: T1
+    description: "0078 decision 1: net address values lowered from Go's ip.go, mac.go and parse helpers: IPNet, IPMask, CIDRMask, IPv4Mask, ParseCIDR, IP.Mask/DefaultMask and the predicates (IsPrivate, IsMulticast, IsGlobalUnicast, link-local, interface-local), IP.MarshalText/UnmarshalText/AppendText, IPMask.Size/String, IPNet.Contains/Network/String, HardwareAddr.String, ParseMAC, ParseError, InvalidAddrError, Flags.String, TCPAddr.AddrPort, TCPAddrFromAddrPort, UDPAddr and UnixAddr value types (Network, String, AddrPort, UDPAddrFromAddrPort), ResolveUDPAddr/ResolveUnixAddr/ResolveIPAddr for numeric hosts and localhost"
+    deps: []
+    acceptance:
+      - "the code is Go 1.26.2's with the edits recorded in the package comment, lowered by go run ./stdlib/lower; TestLoweredCurrent passes"
+      - "differential test against Go (internal/driver/stdlib_godiff_net_test.go): ParseCIDR valid and invalid (v4, v6, 4in6, prefix lengths), Contains, Network/String, masks (CIDRMask, IPv4Mask, Size, String, non-canonical masks), IP.Mask, DefaultMask, every predicate over a table of addresses, Marshal/Unmarshal/AppendText round trips, ParseMAC (EUI-48/64, IPoIB, separators, errors), AddrPort conversions, Resolve*Addr numeric forms and their errors"
+      - "a fuzz target running ParseCIDR and ParseMAC on arbitrary strings against Go, at least 60 s (also with GBC_SANITIZE=1)"
+      - "run fixture (gocompat): *net.IP as an encoding.TextUnmarshaler (mapstructure's hook shape) and an IPNet value printed through %v"
+      - "make sanitize for the new tests"
+      - "re-run spf13/pflag and mitchellh/mapstructure (code and tests) and record each one's next blocker (cause, owning plan) in progress/M99 and docs/ecosystem.md"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "0078 decision 2: Interfaces, InterfaceByIndex, InterfaceByName, Interface.Addrs, Interface.MulticastAddrs, InterfaceAddrs over getifaddrs (one extern returning an owned encoded []byte) and /proc/net/igmp{,6}"
+    deps: [T1]
+    acceptance:
+      - "the extern is documented in runtime/gbc_std.h with its ownership contract (no pointer crosses); TestNoGCDependencies passes"
+      - "differential test against Go: interface names, indexes, MTUs, flags (Flags.String), hardware addresses and addresses of the test machine's interfaces (sorted where Go's order is not specified), InterfaceByName/ByIndex of the loopback, errors for an unknown name and index"
+      - "run fixture (gocompat): google/uuid's getHardwareInterface shape (the first interface with a 6-byte hardware address)"
+      - "make sanitize for the new tests"
+      - "re-run google/uuid and record its next blocker in progress/M99 and docs/ecosystem.md"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "0078 decision 3 (C), the human's decision of 2026-12-09: thread-safe owning closures *func(sync, ...) (the owning form of 0048's borrowing func(sync, ...)); http.HandlerFunc is one when its literal is thread-safe and falls back to a per-closure lock otherwise. HandlerFunc and its ServeHTTP, conversions and calls of HandlerFunc values in Go input, HandleFunc under the same rule, StripPrefix, MaxBytesHandler, AllowQuerySemicolons, ServeMux.Handler, TimeoutHandler"
+    deps: []
+    acceptance:
+      - "docs/limitations.md and -explain: a HandlerFunc or HandleFunc closure that is not thread-safe is called under a per-closure lock (its requests serialize); the evidence cites 0078 decision 3 (C)"
+      - "gbcsyntax run and fail fixtures for *func(sync, ...) (a literal capturing an atomic and a Handler accepted and called from several goroutines; literals that write, mut-borrow or take a capture, capture an rc handle or a borrowed local rejected with 0048's reasons; a *func(sync, ...) stored in a field and an interface)"
+      - "run fixture (gocompat, both goroutine runtimes): a logging middleware chain (HandlerFunc wrapping a ServeMux) served to concurrent clients, a HandlerFunc passed where a Handler is expected and called as h(w, r), StripPrefix over a mux, MaxBytesHandler refusing a large body, TimeoutHandler answering 503 for a handler that waits on its context; output equal to go run"
+      - "fail fixtures: a HandlerFunc literal that keeps r in a global, a goroutine started in it that captures w (0050's messages); a *func(sync, ...) written in GBC syntax whose literal writes a captured counter (its message names the capture)"
+      - "run fixture (gocompat): a HandlerFunc literal writing a captured counter is accepted and its calls serialized (the lock fallback); output equal to go run"
+      - "make sanitize and make tsan on the run fixture"
+      - "re-run julienschmidt/httprouter and gorilla/mux and record each one's next blocker in progress/M99 and docs/ecosystem.md"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "0078 decision 4 (first half): os File.Readdir, Readdirnames, ReadFrom, WriteTo, Chdir, Chmod, Chown; Pipe; Expand, ExpandEnv, Clearenv, UserCacheDir, UserConfigDir, SameFile, IsPathSeparator, IsTimeout, NewSyscallError, SyscallError.Timeout"
+    deps: []
+    acceptance:
+      - "each new extern is narrow and documented (integers and ref[string] in, integers or owned values out); TestNoGCDependencies passes"
+      - "differential test against Go: Readdir/Readdirnames with n <= 0 and n > 0 across calls (sorted output where Go's order is unspecified), ReadFrom/WriteTo between files and a pipe, Pipe round trips and EOF after Close, Expand/ExpandEnv (${}, $1, unknown, special names), Clearenv, UserCacheDir/UserConfigDir with XDG variables set and unset, SameFile on links and copies, IsTimeout/NewSyscallError values, Chmod/Chown errors"
+      - "fail fixture: a Pipe end used after it moved into a goroutine (use of moved value)"
+      - "make sanitize for the new tests"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "0078 decision 4 (second half): os Chmod, Chown, Lchown, Chtimes, Link, Symlink, Readlink; DirFS (Open, ReadFile, ReadDir, Stat, Lstat, ReadLink) and CopyFS; io/fs ReadLinkFS, Lstat and ReadLink, which DirFS implements"
+    deps: [T4]
+    acceptance:
+      - "differential test against Go: links, modes and times on files and directories (LinkError texts), Readlink of relative and absolute targets, DirFS with fs.ReadFile/ReadDir/Stat/WalkDir/ReadLink and its errors for invalid paths (fs.ValidPath), CopyFS of a tree with a symbolic link and an existing destination (Go's error)"
+      - "run fixture (gocompat): bmatcuk/doublestar's use of os.DirFS with fs.WalkDir"
+      - "make sanitize for the new tests"
+      - "re-run bmatcuk/doublestar/v4 (code and tests) and record its next blocker in progress/M99 and docs/ecosystem.md"
+    status: todo
+    evidence: []
+  - id: T6
+    description: "0078 decision 5: http file serving from Go's fs.go: FileSystem, File, Dir, FS, FileServer, FileServerFS, ServeFile, ServeFileFS, ServeContent (ranges, multipart byte ranges, conditional requests, directory listings, index.html redirects), ParseTime"
+    deps: [T3, T4, T5]
+    acceptance:
+      - "fs.go lowered with the edits recorded in the package comment; TestLoweredCurrent passes"
+      - "differential test against Go (server on loopback): files, directories with and without index.html, ranges (single, multiple, invalid, suffix), If-Modified-Since/If-None-Match/If-Range, HEAD, content types by extension and by sniffing, path traversal attempts, FileServerFS over os.DirFS, StripPrefix in front of FileServer, ParseTime's three formats"
+      - "run fixture (gocompat): julienschmidt/httprouter's ServeFiles shape (FileServer over a FileSystem, r.URL.Path rewritten before ServeHTTP)"
+      - "docs/limitations.md and docs/performance.md: files are read into memory before they are sent (0050 decision 7)"
+      - "make sanitize and make tsan for the server tests"
+      - "re-run julienschmidt/httprouter and record its next blocker in progress/M99 and docs/ecosystem.md"
+    status: todo
+    evidence: []
+  - id: T7
+    description: "0078 decision 14 (mux): Go 1.22 ServeMux patterns lowered from pattern.go, routing_tree.go and routing_index.go (methods, hosts, {name}, {name...}, {$}, precedence, conflict panics, 405 with Allow, path cleaning redirects); Request.PathValue and SetPathValue; the translator's misleading 'Go pointers into a value's storage' hint on an undefined library method removed"
+    deps: []
+    acceptance:
+      - "differential test against Go: Go's own mux test tables (pattern parsing, matching, precedence, conflicts and their panic texts, 405 Allow headers, redirects for /dir and unclean paths, host patterns), PathValue/SetPathValue"
+      - "a fuzz target parsing patterns against Go, at least 60 s (also with GBC_SANITIZE=1)"
+      - "run fixture (gocompat): a REST-style server with GET /items/{id}, POST /items/, /files/{path...} and {$}, served to concurrent clients"
+      - "translate fail fixture: an undefined method on a borrowed library type reports only 'undefined', without the pointer-storage hint"
+      - "make sanitize and make tsan on the run fixture"
+    status: todo
+    evidence: []
+  - id: T8
+    description: "0078 decision 14 (server): Server.Shutdown(ctx), RegisterOnShutdown, SetKeepAlivesEnabled, ConnState (and String) with the Server.ConnState hook, Protocols and its methods, the Pusher interface"
+    deps: [T3]
+    acceptance:
+      - "differential test against Go: Shutdown with no connections, with idle keep-alive connections (closed at once), with an active request (waits for it; the client gets its answer), with a context that expires first (returns context.DeadlineExceeded); Serve returns ErrServerClosed; RegisterOnShutdown functions run; SetKeepAlivesEnabled(false) closes after each response; ConnState transitions logged in order for one connection; Protocols String and setters"
+      - "fail fixture: a ConnState hook (or RegisterOnShutdown function) that captures a borrowed local"
+      - "make sanitize and make tsan on the server tests"
+      - "docs/limitations.md: Shutdown and Close lines updated; 0050 amended"
+    status: todo
+    evidence: []
+  - id: T9
+    description: "0078 net/http helpers: Request.BasicAuth/SetBasicAuth, Request.WriteProxy, Response.Location, Header.Write/WriteSubset, PostForm and Client.PostForm, NewRequestWithContext, ProtocolError.Is, Client.CloseIdleConnections, Transport.Clone/CloseIdleConnections/CancelRequest (no pool: no-ops), ProxyFromEnvironment, ProxyURL and Transport.Proxy for http:// proxies, NewFileTransport/NewFileTransportFS with Transport.RegisterProtocol, CrossOriginProtection (NewCrossOriginProtection, Check, Handler, AddTrustedOrigin, AddInsecureBypassPattern, SetDenyHandler)"
+    deps: [T6, T7]
+    acceptance:
+      - "differential test against Go: BasicAuth round trips and malformed headers, WriteProxy bytes, Location relative and absolute, Header.Write ordering and WriteSubset exclusions, PostForm bodies, ProxyFromEnvironment over HTTP_PROXY/NO_PROXY tables (Go's httpproxy cases), a request through a loopback proxy, file:// requests through NewFileTransport, CrossOriginProtection over Go's test table (Sec-Fetch-Site, Origin, bypass patterns, trusted origins)"
+      - "make sanitize for the new tests; make tsan for the proxy test"
+    status: todo
+    evidence: []
+  - id: T10
+    description: "0078 decision 7 (a, decided under the delegation 2026-12-09): slog.Value owns its any for KindAny and KindLogValuer; Value.Any, Bool, Duration, Float64, Group, Int64, Uint64, Time, LogValuer, Resolve, Equal; GroupValue, GroupAttrs, Attr.Equal, Attr.String, LogValuer; Level and LevelVar (a handle: arc of an atomic) with MarshalJSON/MarshalText/AppendText/UnmarshalJSON/UnmarshalText/String/Set/Level"
+    deps: []
+    acceptance:
+      - "differential test against Go: every accessor on every kind (and Go's panics for the wrong kind), Resolve of nested LogValuers and Go's cycle limit, Equal across kinds, GroupValue/GroupAttrs, Attr.String, Level/LevelVar text and JSON round trips and errors, a LevelVar changed while a handler uses it"
+      - "fail fixture: a value whose dynamic type is not cloneable copied out of a Value where Go copies (0039's message)"
+      - "run fixture (gocompat): a LogValuer whose LogValue runs only for enabled levels"
+      - "make sanitize for the new tests; make tsan for the LevelVar test"
+    status: todo
+    evidence: []
+  - id: T11
+    description: "0078 decision 6 (a, decided under the delegation 2026-12-09): the slog.Handler interface (shared receivers), Record (NewRecord, Add, AddAttrs, Attrs, NumAttrs, Clone; Source in T12), TextHandler and JSONHandler in owning and borrowing forms (Enabled, Handle, WithAttrs, WithGroup), Logger over either, custom handlers, MultiHandler and NewMultiHandler"
+    deps: [T10]
+    acceptance:
+      - "differential test against Go: text and JSON output of the owning and borrowing forms with WithAttrs/WithGroup chains, empty groups, nested groups, every kind of value; a custom handler (Go's slog handler guide's IndentHandler, its state behind a mutex) and a MultiHandler over two writers"
+      - "run fixture (gocompat, both goroutine runtimes): one owning logger used from several goroutines; a borrowing logger over a local bytes.Buffer read after logging (today's idiom keeps working); output equal to go run"
+      - "fail fixtures: a custom handler whose Handle writes its receiver without a lock (it does not implement slog.Handler), a borrowing TextHandler used as a slog.Handler value, a handler kept past the writer it borrows"
+      - "docs/limitations.md: the stale sentence about Attr values among ...any arguments removed (regression fixture: l.Info(\"hi\", slog.Int(\"n\", 1), \"k\", \"v\")); 0037's T10 note amended"
+      - "make sanitize and make tsan on the run fixture"
+    status: todo
+    evidence: []
+  - id: T12
+    description: "0078 decision 8: Default, SetDefault (log's standard logger routed through the handler, as Go), package-level With, DebugContext/InfoContext/WarnContext/ErrorContext (package and Logger), HandlerOptions.ReplaceAttr (a thread-safe owning closure, or a lock-guarded closure field when its literal is not thread-safe: 0078 decision 3 (C)), HandlerOptions.AddSource with Record.PC, Record.Source and NewRecord's pc from the call-site table"
+    deps: [T3, T11]
+    acceptance:
+      - "M94 T6 (uintptr) and T17 (runtime.Caller call-site table) are done; if not, the AddSource part is split out by a plan change request and the rest proceeds"
+      - "differential test against Go: SetDefault then slog.Info and log.Print (both through the handler), Default().With, the Context variants, ReplaceAttr removing time and rewriting levels and groups, AddSource with Go's source attribute (function, file, line) for the package functions and Logger methods, SetLogLoggerLevel after SetDefault"
+      - "fail fixture: SetDefault of a logger over a borrowed local writer ('a package-level logger cannot hold a borrow ...'); a ReplaceAttr literal that captures a borrowed local"
+      - "make sanitize and make tsan (several goroutines logging through the default logger while one calls SetDefault)"
+    status: todo
+    evidence: []
+  - id: T13
+    description: "0078 decision 15 (process): FindProcess, StartProcess (ProcAttr with Files; Sys must be nil), Process.Wait, Release, ProcessState.Sys/SysUsage/SystemTime/UserTime; syscall.WaitStatus and syscall.Rusage; Process.WithHandle registered out of scope by design"
+    deps: []
+    acceptance:
+      - "differential test against Go: StartProcess of /bin/sh with files and environment, Wait's ProcessState (exit codes, signals, Sys().(syscall.WaitStatus) methods, user/system times non-negative), a second Wait's error, Signal after Wait ('os: process already finished'), FindProcess of the current pid, Release"
+      - "run fixture (gocompat, both runtimes): one goroutine waits on a process while another signals it"
+      - "fail fixture: Process.WithHandle reports the by-design message (0064)"
+      - "make sanitize and make tsan for the new tests"
+    status: todo
+    evidence: []
+  - id: T14
+    description: "0078 decision 15 (root): OpenRoot, OpenInRoot and Root's methods (Chmod, Chown, Chtimes, Close, Create, FS, Lchown, Link, Lstat, Mkdir, MkdirAll, Name, Open, OpenFile, OpenRoot, ReadFile, Readlink, Remove, RemoveAll, Rename, Stat, Symlink, WriteFile) lowered from Go's root_unix.go/root_openat.go over *at externs; Root.FS shares the root's arc"
+    deps: [T5]
+    acceptance:
+      - "each *at extern is narrow and documented; TestNoGCDependencies passes"
+      - "differential test against Go: Go's root test tables (escapes through .., absolute paths and symbolic links inside and outside the root, every method's success and error texts), Root.FS with fs.WalkDir, operations after Close on the Root and on its FS"
+      - "run fixture (gocompat): a Root shared by several goroutines opening files, closed by one of them"
+      - "make sanitize and make tsan for the new tests"
+    status: todo
+    evidence: []
+  - id: T15
+    description: "Close-out: the out-of-scope-by-design members registered (0064 mechanism: File/conn SyscallConn, Process.WithHandle, UnixConn.ReadMsgUnix/WriteMsgUnix, CloseNotifier), docs, stdcov, corpus re-run, Go by Example, full make check"
+    deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14]
+    acceptance:
+      - "each out-of-scope member reports its by-design reason and alternative at the use (fail fixture per member family) and is listed in stdcov's 'Out of scope by design'"
+      - "docs/limitations.md, docs/testing.md, docs/performance.md, 0014/0050/0037/0068 amendments and docs/stdlib-coverage.md (make stdcov) updated; the os, net/http and log/slog counts recorded in progress/M99"
+      - "full corpus re-run (GBC_ECOSYSTEM=1 ... -update-ecosystem): pflag, mapstructure, uuid, httprouter, gorilla/mux, doublestar, x/mod each with its next blocker in docs/ecosystem.md"
+      - "make gobyexample unchanged (no example regresses)"
+      - "make check green, make sanitize and make tsan green for the M99 tests; cited in every task's evidence it covers"
+    status: todo
+    evidence: []

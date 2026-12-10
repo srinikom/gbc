@@ -1,0 +1,51 @@
+plan: M92-reflect-build-then-store
+tasks:
+  - id: T1
+    description: "0075 decision 1 (B), the human 2026-12-09 (library): reflect.MutValue.Take() any (consuming receiver; moves the place's value into a new owned any and leaves a zero value; creatable places only; read-only and through-a-reference places panic with 0057's messages; the pointer view MutValueOf made takes the any's whole value and leaves the variable nil)"
+    deps: []
+    acceptance:
+      - "gbcsyntax run fixture (records the equivalent Go program at its end; golden equal to its go run output): a map of structs, a pointer field and a slice element built with reflect.New/MakeMap/MakeSlice, filled through MutValue and stored with Take at the anchor's Elem, at its pointer view and two levels down through a helper; a Drop/allocation counter shows every built value destroyed exactly once on normal return, on an early return before the store and on a panic before the store (recovered)"
+      - "gbcsyntax fail fixtures, each with its message: a derived MutValue used after the store, the anchor stored twice, a built value stored into its own field, a reborrow held across Take; also a run-time panic fixture: Take of a place of a type with a Drop or a reference field, of an unexported field, of a place through a reference"
+      - "make sanitize green on the new fixtures; make check green (a stdlib change: per task)"
+      - "docs/design/0057 points to 0075 for building and storing; docs/limitations.md (reflect) and docs/testing.md fixture counts updated in the same commit"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "0075 decisions 1 (translator), 4, 5, 6 and 8: each reflect constructor whose result is navigated, set or read gets an owned anchor local; its Go variable becomes the anchor's MutValue (or a Value when it is only read); a store whose argument is a Value of an anchor in the same function becomes src.Take() (decision 1 (B)), hoisted before the target's borrow; a use of a built Value after its store is reported in Go's words; New(t).Interface() as the only use becomes the owned any; Kind/IsNil/Elem of New's own result read through the pointer view; setters other than SetMapIndex on MakeMap/MakeSlice/Zero results reported; mixed settable/read-only declarations split; x = reflect.Append(x, reflect.ValueOf(e) | reflect.Zero(t)) on an anchored variable becomes x.Append"
+    deps: [T1]
+    acceptance:
+      - "run fixture (gocompat, output equal to go run): toml's unifyMap shape (map of structs, keys and values built per iteration), mapstructure's currentKey/currentVal, nilValue (New(t).Elem() stored), addrVal (a MakeMap stored into a New box, filled through it, then stored into a map), a pointer field built and stored, a built slice grown with x = reflect.Append(x, reflect.Zero(t)) then stored, go-querystring's encoder zero value (reflect.New(t).Interface().(Encoder)), toml's reflect.Zero(t).Interface() == v.Interface(), a func(data, rv reflect.Value) with one settable parameter; destructor counter for built values (stored, dropped on an early return, dropped on a recovered panic); leak check clean"
+      - "translate fixtures: .gbc.golden and .report.golden for the run fixture's shapes"
+      - "fail fixtures (Go input, translate/fail with CANNOT at Go positions or fail/ with ERROR): a built pointer used after it is stored, a built value stored twice, a built value stored into its own field, SetInt on a reflect.Zero result and SetLen on a MakeSlice result (Go panics: unaddressable), a store of a built value from another function's parameter keeps today's report; each with its message"
+      - "make sanitize green on the run fixture; go test ./internal/translate ./internal/driver (reflect, translate fixtures) green"
+      - "docs/limitations.md (reflect: built values moved into their target, no use after the store), docs/gbc_vs_go.md and docs/testing.md updated in the same commit"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "0075 decision 2 (B), the human 2026-12-09 (translator): a translated function whose result is a settable reflect.Value returns reflect.MutValue[a] with a the lifetime of its one settable Value parameter, or of its one any/pointer parameter lent mutably; callers that use their argument again pass a reborrow; functions whose settable result may come from two parameters, or from a local, stay reported with the reason"
+    deps: [T2]
+    acceptance:
+      - "run fixture (gocompat, output equal to go run): toml's indirect (allocating nil pointers, recursive) and rvalue(v any), mapstructure's dereferencePtrToStructIfNeeded, a helper result navigated and set by the caller, a helper called on a Value the caller sets again afterwards, toml's rvkey := indirect(reflect.New(keyType)) stored with SetMapIndex (0075 decision 1 (B)); leak check clean"
+      - "fail fixtures: a helper returning a settable Value of a local ('returns a reference to local x'), a helper whose settable result may come from either of two parameters (translate report), a caller using its Value while the helper's result lives (borrow error), each with its message"
+      - "make sanitize on the run fixture; go test ./internal/translate ./internal/driver green; docs/limitations.md and docs/testing.md updated"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "0075 decision 3 (B), the human 2026-12-09 (translator): within one function, a Value variable assigned either the store's target variable or a constructor gets an anchor and a flag; the final self-store becomes if flag { x := v.Take(); target.Set(x) } and the Go self-assignment is not emitted; across functions (mapstructure's decodeMap passing val and valMap) and read-only-or-new variables (decodeBasic) stay reported with the reason"
+    deps: [T2]
+    acceptance:
+      - "run fixture (gocompat, output equal to go run): mapstructure's decodeSlice (nil target and existing target, growing with reflect.Append), decodePtr with an early error return before the store (target left nil, as Go), decodeArray, a ZeroFields-style flag forcing the new value over an existing one; destructor counter shows the anchor dropped on the early return and the old target value destroyed exactly once when replaced"
+      - "fail fixtures: val and valMap (possibly one place) passed to one function (translate report), the in-place-or-new variable used after the store, each with its message"
+      - "make sanitize on the run fixture; go test ./internal/translate ./internal/driver green; docs/limitations.md and docs/testing.md updated"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "Corpus re-run and close-out docs: re-measure BurntSushi/toml (6 packages), mitchellh/mapstructure and google/go-querystring/query; rewrite their manifest statuses; record each package's next blocker (cause, owning plan or 'no plan'); 0075 implemented; docs updated"
+    deps: [T1, T2, T3, T4]
+    acceptance:
+      - "GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/github.com_(BurntSushi_toml|mitchellh_mapstructure|google_go-querystring)$' -count=1 -v run; ecosystem/manifest.txt rewritten for them (-update-ecosystem) and the diff explained"
+      - "docs/ecosystem.md gains an 'M92 re-run' section: per package, before and after status, the reflect-setter errors left (expected: mapstructure's decodeMap and decodeBasic, B7 sites) and the next blocker with its owner (expected: toml M97/M98 then reflect API and Addr (M106); mapstructure MapOf/SliceOf/ArrayOf, MapKeys (M106); go-querystring Values in a slice, Type.Implements (M106))"
+      - "docs/design/0075 Status implemented, 0057 Unresolved questions point to it; docs/limitations.md, docs/gbc_vs_go.md, docs/testing.md current"
+      - "make check green (cited in the evidence of every task of the plan that batched it)"
+    status: todo
+    evidence: []

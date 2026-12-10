@@ -104,7 +104,9 @@ is the human's decision.
 | T19 | dirhash index maps and borrowed `open` (d13; human: design) | x/mod/sumdb/dirhash | T9, T14 |
 | T22 | Writes to once-guarded fields through an exclusive borrow (sumdb's setters; 0072 1d) | T2 |
 | T21 | A deferred closure that rewrites a named error result (x/mod/module) | — |
-| T20 | Corpus re-run, docs, full `make check` | all | T1-T19 |
+| T23 | `return g.err`: a `Peek` read returned as a borrow of the receiver (0072 1e) | x/sync/errgroup | T2 |
+| T24 | sumdb's helpers called in and after `Do` take the group as a `ref[G]` parameter | x/mod/sumdb, gosumcheck | T22 |
+| T20 | Corpus re-run, docs, full `make check` | all | T1-T19, T21-T24 |
 
 ## Plan changes
 | Date | Change | Approved by |
@@ -113,3 +115,5 @@ is the human's decision.
 | 2026-12-09 | T21 added: x/mod/module's deferred closure that rewrites a named error result (`defer func() { if err != nil { err = &E{Err: err} } }()`) | planning, delegated |
 | 2026-12-09 | sumdb's setters that write a once-guarded field before the first `Do` (`SetTileHeight`): a soundness decision for the human; T2 does not cover them | planning, delegated |
 | 2026-12-09 | T22 added: the human chose 0072 1d (writes through an exclusive borrow of the owner, before or after `Do`) | the human |
+| 2026-12-09 | T23 added (T2's request): the human chose 0072 1e, errgroup's `return g.err` read before `Do` allowed as a borrow of the group (the value cannot change once readable) | the human |
+| 2026-12-09 | T24 added (T2's request): sumdb's helpers called from its `Do` function and after `Do` take the group as a `ref[G]` parameter (translator only, no new rule); `initWork`'s `c.tileReader.c = c` self-reference stays out (no plan) | planning, delegated |

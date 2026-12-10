@@ -1,0 +1,73 @@
+plan: M81-html-template-expvar-suffixarray
+tasks:
+  - id: T1
+    description: "0080 decisions 1-2: index/suffixarray lowered from Go 1.26.2: New copies its data, the index owns ints (a wide flag instead of nil tests), SA-IS and lookups over local views, maxData32 a constant; New, Bytes, Lookup, FindAllIndex, Read, Write"
+    deps: []
+    acceptance:
+      - "index/suffixarray is Go's source in stdlib/gosrc with every edit recorded in the package comment, lowered by go run ./stdlib/lower; TestLoweredCurrent passes; listed in stdlib/lower Packages and the translator's stdPkgs"
+      - "TestStdDifferentialSuffixarray: indexes over empty, small, repetitive and random inputs (also binary data); Lookup with n = -1, 0, k; FindAllIndex with literal and non-literal regexps; Write/Read round trips and Go-written indexes read back; output equal to go run's"
+      - "run fixture (gocompat): Lookup offsets used to slice the caller's data after New; leak-checked"
+      - "make sanitize for the new tests; docs/limitations.md: New copies its data"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "0080 decision 7 (first part): text/template's node store and parser moved to the library-only internal package internal/tmpltree; text/template gains ParseFiles, ParseGlob, ParseFS, Clone and DefinedTemplates; the executor gains the library-internal escaper interface (unused by text/template)"
+    deps: []
+    acceptance:
+      - "internal/tmpltree in stdlib/gosrc, imported by text/template; TestLoweredCurrent passes; every existing text/template differential test and fuzz target unchanged and passing"
+      - "TestStdDifferentialTemplate (text/template) extended: ParseFiles/ParseGlob/ParseFS over a temporary directory and an fstest.MapFS-like fs.FS (redefinition rules, the first file's name), Clone then Parse on the copy leaving the original unchanged, DefinedTemplates text; output equal to go run's"
+      - "docs/limitations.md text/template entry updated (the five functions removed from the missing list)"
+      - "make sanitize for the changed tests"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "0080 decision 7: html/template's contexts and escapers (context, transition, html, js, css, url, attr, content types, error) lowered from Go's source with the reflect.TypeFor globals as type switches; jsValEscaper over GBC's encoding/json"
+    deps: [T2]
+    acceptance:
+      - "the files are Go's source with recorded edits, lowered; TestLoweredCurrent passes"
+      - "TestStdDifferentialHTMLEscapers: htmlEscaper, attrEscaper, jsValEscaper (strings, numbers, structs, nil, json.Marshaler), jsStrEscaper, jsRegexpEscaper, cssEscaper, cssValueFilter, urlEscaper, urlNormalizer, urlFilter, srcsetFilterAndEscaper, commentEscaper, htmlNameFilter, and the context transition function over Go's escape_test inputs: output equal to go run's"
+      - "make sanitize for the new tests"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "0080 decisions 5-7: the escaper pass over the node store (escapeTemplate, derived templates, pipeline, template-call and text-node edits) and html/template.Template as one owned set (decision 5 (B), the human, 2026-12-09): New, Must, Parse, ParseFiles, ParseGlob, ParseFS, Execute, ExecuteTemplate (escape once under the write lock, execute under read locks), Delims, Option, Clone, DefinedTemplates, Name, IsTrue, HTMLEscape*/JSEscape*/URLQueryEscaper; the New method, Lookup and Templates are translate errors"
+    deps: [T3]
+    acceptance:
+      - "TestStdDifferentialHTMLTemplate: Go's escape_test and exec cases that need neither Funcs nor parse.Tree (every context: text, attributes, URLs, JS, CSS, RCDATA, comments; {{define}}/{{template}}/{{block}}; branches ending in different contexts and their errors; ErrorCode texts; 'cannot Parse after Execute'): output and errors equal to go run's"
+      - "run fixture (gocompat, both goroutine runtimes): a package-level template set executed from several goroutines (escaping once), plus the #ZgotmplZ and auto-escaping examples of Go's documentation"
+      - "translate fail fixtures: Funcs, Lookup, Templates, the New method, AddParseTree and Tree, each with its message"
+      - "a fuzz target executing random templates over fixed data against Go's html/template, run at least 60 s (also with GBC_SANITIZE=1)"
+      - "make sanitize and make tsan for the new tests"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "0080 decisions 3-4: expvar, with Int, Float, String and Map as arc handles of Sync values through 0076's library-only //gbc:shared arc directive (decision 3 (a), the human, 2026-12-09; needs M80's directive task done) and Map.Get returning another handle; the registry as sync.Map (M94 T7) plus an rwmutex-guarded key list; Publish, Get, Do, Handler and the /debug/vars handler registered in init, cmdline and memstats as concrete Vars; library additions slices.Insert, slices.Delete, http.HandlerFunc/HandleFunc with a named function (if M99 has not provided them), runtime.MemStats/ReadMemStats. expvar.Func stays rejected until T6"
+    deps: []
+    acceptance:
+      - "M94 T7 (sync.Map) and M80's //gbc:shared arc task are done (otherwise the task stays todo with the reason in progress)"
+      - "expvar is Go's source with recorded edits, lowered; TestLoweredCurrent passes; slices.Insert/Delete, http.HandlerFunc, runtime.MemStats/ReadMemStats each in a differential test or listed in docs/limitations.md with GBC's MemStats fields"
+      - "TestStdDifferentialExpvar: NewInt/NewFloat/NewString/NewMap, Add/Set/Value, Map.Add/AddFloat/Set/Get/Delete/Do/Init, Publish of a duplicate (log.Panic text), Get of a missing name, Do order, the JSON of /debug/vars without memstats and with cmdline (served through httptest): equal to go run's"
+      - "run fixture (gocompat, both goroutine runtimes): a counter published from init and incremented by several goroutines while a handler reads it; a Map.Get handle updated by two goroutines"
+      - "fail fixtures, each with its message: a Var whose String mutates"
+      - "make sanitize and make tsan for the new tests"
+    status: todo
+    evidence: []
+  - id: T6
+    description: "expvar.Func over 0081's static function parameters (0081 decision 4 (a), the human, 2026-12-09; after M82's task T4 has implemented them): Func of a named function or a capture-free literal published and served"
+    deps: [T5]
+    acceptance:
+      - "M82 T4 is done (otherwise the task stays todo with the reason in progress)"
+      - "run fixture (gocompat): expvar.Func of a named function and of a capture-free literal published and read through /debug/vars from another goroutine; output equal to go run"
+      - "fail fixture: expvar.Func of a literal that captures a local, with 0081's message"
+      - "make sanitize and make tsan for the new fixture"
+    status: todo
+    evidence: []
+  - id: T7
+    description: "Milestone wrap-up: gocompat fixtures for each package, stdcov, docs/limitations.md, docs/gbc_vs_go.md §10, docs/testing.md counts, docs/stdlib-coverage.md, full make check"
+    deps: [T1, T4, T5, T6]
+    acceptance:
+      - "at least one gocompat run fixture per package (html/template, expvar, index/suffixarray), outputs equal to go run's"
+      - "make stdcov refreshed; docs/limitations.md, docs/gbc_vs_go.md §10, docs/testing.md counts and docs/stdlib-coverage.md updated"
+      - "make sanitize over the new fixtures and differential tests; full make check green, cited in every task's evidence"
+    status: todo
+    evidence: []

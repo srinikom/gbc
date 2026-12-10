@@ -1,0 +1,79 @@
+plan: M98-globals-written-after-start
+tasks:
+  - id: T1
+    description: "0074 decision 1: a `defer m.Unlock()` (or `defer m.RUnlock()`) immediately followed in the same block by `m.Lock()` (`m.RLock()`) on the same mutex is the lock region `m.Lock(); defer m.Unlock()`; 0047 decision 7 still applies"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat, both goroutine runtimes): uuid's NodeInterface/SetNodeID shape with defer-first pairs on a package-level mutex and on a mutex field, used from several goroutines; output equal to go run"
+      - "fail fixture: a statement between the defer and the Lock, a mismatched pair (defer Unlock, RLock), a defer-first pair in a nested block; each keeps its message"
+      - "translate golden (testdata/translate): the defer-first pair lowers to the same guard as Lock; defer Unlock"
+      - "gofmt, go vet ./..., roadmap check, go test ./internal/translate ./internal/driver (affected fixtures)"
+      - "re-run google/uuid on a scratch copy; record its errors (expected: the helper and rander errors of 0074 Motivation) in progress/M98"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "0074 decision 2: //gbc:locked mu on package-level functions for a package-level mutex, inferred for unexported functions used only by direct calls inside lock regions of mu or other locked helpers (greatest fixed point); variables written in locked helpers join mu's guarded set (uuid's interfaces, clockSeq, lasttime, lastV7time)"
+    deps: [T1]
+    acceptance:
+      - "run fixture (gocompat, both goroutine runtimes): uuid's node.go, node_net.go-style lazy cache and time.go shapes reduced (helpers two calls deep, a guarded variable declared in another file than its mutex), with goroutines calling the public functions; deterministic output equal to go run; destructor/allocation counters for a guarded owning value replaced in a helper (normal return, early return, panic in the helper)"
+      - "fail fixture: a locked helper called outside a lock region (new message naming the helper, the variable and the mutex), used as a value, started by go, deferred, locking its own mutex, writing from an RLock region, //gbc:locked on an exported function, //gbc:locked naming a mutex of another package; each with its message"
+      - "translate golden: the inferred helper gets the guard parameter; an explicit //gbc:locked on a package function agrees with the inference (no stale-directive report)"
+      - "make tsan on the run fixture (GBC_SANITIZE=thread, the direct go test command if make's RUN= mangles the pattern)"
+      - "docs/design/0047 amended (decision 5 for package functions) in the same commit; docs/limitations.md updated"
+      - "re-run google/uuid; record its remaining errors (expected: rander only) in progress/M98"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "0074 decision 3 (B), the human 2026-12-09: owned interface types nested in a package-level variable's type (mutex[I], rwmutex[I], []I, map[K]I, structs) are accepted in every package, as in the standard library; borrowed interfaces stay rejected"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat, both goroutine runtimes): xtime with an explicit clockMu (repro r1: SetClock with a FakeClock, Sleep and Now from several goroutines); output equal to go run; destructor counter for the replaced Clock value (dropped once, under the lock)"
+      - "gbcsyntax fail fixture: a global mutex[ref[I]], a bare interface global without a concrete initializer (0013's message unchanged)"
+      - "gbcsyntax run fixture: var g mutex[[]error] written and read from goroutines"
+      - "make sanitize and make tsan on the run fixtures"
+      - "docs/design/0013 amended (Types rule) in the same commit"
+    status: todo
+    evidence: []
+  - id: T4
+    description: "0074 decision 4 (B), the human 2026-12-09: an unexported package-level variable written after initialization only by functions of its package, of a Send type, whose address does not escape and whose borrows do not outlive a statement, becomes a mutex[T] (rwmutex[T] when every non-write use is shared) global with every access outside a lock region locked for the statement (xtime.clock, uuid.rander, function-typed hooks such as uuid's timeNow)"
+    deps: [T2, T3]
+    acceptance:
+      - "run fixture (gocompat, both goroutine runtimes): xtime's SetClock/Now/Sleep without a mutex (repro r2) with readers in several goroutines joined by a WaitGroup; a rander-shaped io.Reader hook replaced and read; a function-typed hook replaced by a capture-free literal and restored by a deferred call (uuid_test's timeNow shape); output equal to go run; destructor counters for replaced hook values (normal return, early exit, panic in a hook call)"
+      - "fail fixture: an exported variable (keeps 'modified after initialization'), a getter returning the non-Copy value, &v returned, a hook method that reaches the same variable again (compile-time error naming the variable), a borrow of the value kept past the statement; each with its message"
+      - "translate golden: the GBC form (mutex[T]/rwmutex[T] global, statement guards)"
+      - "gbc build -explain lists the class 2 difference (calls through the variable hold its lock); docs/limitations.md updated in the same commit"
+      - "make tsan on the run fixture"
+      - "re-run samber/lo/internal/xtime, samber/lo, samber/lo/it and google/uuid; record each one's next blocker (cause, owning plan) in progress/M98"
+    status: todo
+    evidence: []
+  - id: T5
+    description: "0074 decision 5 (a), delegated 2026-12-09: crypto/rand.Reader read where an owned value is needed (a package-level initializer, an assignment) is a fresh equivalent reader; a library annotation names such stateless singletons"
+    deps: []
+    acceptance:
+      - "run fixture (gocompat): var rander = rand.Reader and rander = rand.Reader in a setter (the setter needs T4; without it, an initializer only); 16 random bytes read, only the length and error printed; output equal to go run"
+      - "fail fixture: another package's interface global that is not annotated (keeps 'must be initialized from a concrete value'), a stateful library value"
+      - "differential or unit test that the annotated singleton has no state (the stdlib's reader type is an empty struct)"
+      - "make sanitize on the run fixture (stdlib change)"
+      - "docs/limitations.md: identity comparison with rand.Reader differs"
+    status: todo
+    evidence: []
+  - id: T6
+    description: "0074 decision 7 (bug): 0055 decision 4's 'no other initializer reads the variable' counts only initializers of the variable's own package (yaml.v3's resolveTable/longTags/shortTags rejected when an importing package's global initializer reaches them)"
+    deps: []
+    acceptance:
+      - "pkgs/run module fixture (gocompat): package tables fills a map in init; package main has a global whose initializer stores a named function that reads the map (cobra's RunE shape); output equal to go run"
+      - "fail fixture: the same within one package (an initializer of the same package reading the variable) keeps 0055's message"
+      - "re-run gopkg.in/yaml.v3 (alone and through a corpus package that imports it) and record that resolve.go:36/88/90 no longer report"
+    status: todo
+    evidence: []
+  - id: T7
+    description: "Close the loop: full corpus re-run, ecosystem manifest and docs; full make check"
+    deps: [T1, T2, T3, T4, T5, T6]
+    acceptance:
+      - "GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$' -count=1 -v -update-ecosystem; ecosystem/manifest.txt rewritten; make ecosystem passes against it"
+      - "docs/ecosystem.md 'M98 re-run' section: before/after statuses of samber/lo, lo/internal/xtime, lo/it, google/uuid and any other package that moved; each one's next blocker with its owning plan (expected: x/text for lo and lo/it, no plan; net.Interfaces for uuid, M99)"
+      - "docs/design/0074 Status: implemented; 0013, 0047, 0055 cross-references; docs/limitations.md, docs/testing.md (fixture counts) in step"
+      - "progress/M98: the x/text finding and anything learned for M105 (0074 decision 6, S3) recorded for the close-out"
+      - "make check green (gofmt, go vet ./..., go test ./..., roadmap check), cited in every task's evidence it covers"
+    status: todo
+    evidence: []

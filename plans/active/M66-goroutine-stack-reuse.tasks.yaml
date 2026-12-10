@@ -1,0 +1,37 @@
+plan: M66-goroutine-stack-reuse
+tasks:
+  - id: T1
+    description: "Baseline (0085 Measurement): bench/goexit.go (3 rounds of 30 000 goroutines that block, are released and exit; valid Go and GBC syntax), added to bench/guardvm/run.sh's list; GBC_STATS=1 stacks line (new, warm, cold, released counts; cold and released stay 0 until T2); baseline GBC/Go ratios on the host (mprotect) and in the 6.13+ guest (guard regions) for goexit, manyg 100000 (guest), daisy and the rest of the M25 table, with strace -c on the host for goexit"
+    deps: []
+    acceptance:
+      - "bench/goexit.go builds with gbc (-lang=gbc -gbc-syntax -release) and go; bench/run.sh prints it with output match yes"
+      - "GBC_STATS=1 prints the stacks line after the stackguard line; a TestSched* test checks the line's presence and that new+warm equals the number of goroutines started for a small program"
+      - "baseline recorded in progress/M66: per benchmark the GBC/Go ratio of at least 3 interleaved rounds (bench/guardvm/tm.go, 30 runs per variant) on the host and in the guest, median and range; strace -c of goexit on the host (munmap count and share)"
+      - "make sanitize and make tsan for the scheduler fixtures (RUN pattern for sched_ and conc_ fixtures and TestSchedStackGuard); go test ./internal/driver -run TestSched green"
+    status: todo
+    evidence: []
+  - id: T2
+    description: "0085 decisions 1, 2 and 4: surplus stacks kept with their guard on a global cold list instead of munmap; per-worker release lists flushed in batches (64 stacks, before the worker idles, at exit) with one madvise(MADV_DONTNEED) per merged address range; gbc_galloc takes warm, then cold, then carves; LSan root regions unregistered while a stack is cached and registered on reuse; the exit-time drain covers the cold list"
+    deps: [T1]
+    acceptance:
+      - "run fixture sched_overflow_reuse and its twin sched_overflow_reuse_mprotect (env: GBC_STACKGUARD=mprotect): more goroutines than the warm caches hold exit, then a goroutine started after enough live ones to exhaust the warm caches overflows its stack; the fatal error 'fatal error: goroutine stack overflow (stack size 256 KiB; build with -stack or set GBC_STACK)' and exit status 2 unchanged; GBC_STATS shows cold > 0 (test or fixture)"
+      - "run fixture sched_stack_reuse (gocompat): goroutines fill large local arrays and exit; later goroutines (recycled warm and cold stacks) print their zero-valued locals and sums; output equal to go run; leak check clean"
+      - "goexit, host and guest: median GBC/Go ratio <= 1.25 (0085 bars), range recorded; manyg 100000 in the guest <= 1.25; goexit max RSS <= 1.05 x the T1 baseline; strace -c of goexit on the host shows no per-goroutine munmap"
+      - "MADV_FREE measured as a variant of the flush on goexit (host and guest) and the numbers recorded in progress/M66 Decisions with the choice kept"
+      - "no regression: the rest of the M25 table within 5% of the T1 baseline ratios, daisy on the host within 3%; 200 000 live goroutines still run in the guest; on the host 30 000 run and 40 000 still stop with the existing vm.max_map_count fatal error"
+      - "make sanitize and make tsan for the scheduler fixtures; go test ./internal/driver -run TestSched green; TestSchedStress on 1, 2 and 8 workers; make check green"
+      - "docs: 0017 'Stacks' points to 0085; docs/limitations.md (retained address space and commit charge, the munmap-per-exit note removed); docs/performance.md section with the host and guest tables; docs/testing.md lists the new fixtures"
+    status: todo
+    evidence: []
+  - id: T3
+    description: "0085 decision 3 (decided, delegated 2026-12-09: (a) with (b) as a measured variant, else (c) by plan change): on the guard-region path, install the guards of a new chunk's slots with one vectored process_madvise call when a start-up probe finds it works (else one madvise per stack, as today); measure MADV_POPULATE_WRITE of each slot's top page as a variant; keep each only if daisy improves by at least 3% in the guest"
+    deps: [T2]
+    acceptance:
+      - "the variants kept or removed under 0085 decision 3 (as decided 2026-12-09) recorded in progress/M66 Decisions and in 0085's implementation notes"
+      - "probe result in the guest recorded (process_madvise with MADV_GUARD_INSTALL on the calling process accepted or refused); TestSchedStackGuard extended: GBC_STATS reports the guard path (madvise, madvise-vectored or mprotect) and the overflow fixtures pass on each path the machine has"
+      - "daisy in the guest: median GBC/Go ratio over at least 3 rounds recorded with and without each variant; a variant that gains less than 3% is removed again (its numbers kept in progress/M66); daisy <= 1.05 x Go met, or a plan change request records the measured floor"
+      - "TestNoGCDependencies green; any allow-list addition (process_madvise, pidfd_open) documented there"
+      - "make sanitize and make tsan for the scheduler fixtures; go test ./internal/driver -run TestSched green; make check green"
+      - "docs/performance.md and 0085 updated with the result; docs/limitations.md's daisy note updated"
+    status: todo
+    evidence: []
