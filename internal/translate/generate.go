@@ -385,6 +385,15 @@ var stdBoxed = map[string]bool{
 	"crypto/internal/fips140/ed25519.PrivateKey": true,
 	"crypto/internal/fips140/ed25519.PublicKey":  true,
 	"crypto/ed25519.Options":                     true,
+	// M76 T3: the NIST field elements and points
+	"crypto/internal/fips140/nistec/fiat.P224Element": true,
+	"crypto/internal/fips140/nistec/fiat.P256Element": true,
+	"crypto/internal/fips140/nistec/fiat.P384Element": true,
+	"crypto/internal/fips140/nistec/fiat.P521Element": true,
+	"crypto/internal/fips140/nistec.P224Point":        true,
+	"crypto/internal/fips140/nistec.P256Point":        true,
+	"crypto/internal/fips140/nistec.P384Point":        true,
+	"crypto/internal/fips140/nistec.P521Point":        true,
 }
 
 // isBox reports whether ty is a Go pointer that becomes a GBC box *T.

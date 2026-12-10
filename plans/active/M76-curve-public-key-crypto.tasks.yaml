@@ -48,8 +48,16 @@ tasks:
       - "TestConstantTimeNoBranches covers the fiat Cmovznz functions, P256Element.Select, P256Point.Select and the table Select functions: PASS"
       - "performance of ScalarBaseMult and ScalarMult per curve vs Go recorded (informational)"
       - "make sanitize for the new tests"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane c)"
+    since: 2026-12-10
+    evidence:
+      - "lowering: stdlib/gosrc/crypto/internal/fips140/nistec and nistec/fiat from Go 1.26.2 purego (p256.go and p256_ordinv_noasm.go without build constraints); edits marked GBC (M76), the mechanical ones (chained new(T).M splits, _pNNNB initializers, import spelling) summarised in a GBC (M76) comment at the top of each changed file; generator tables in once[T] cells (generatortable_gbc.go, Go twin generatortable.go), P-256's embedded table decoded on first use (Montgomery limbs, SetBytes then Mul by R^-1); listed in docs/limitations.md and 0077 'Implementation notes' T3; go test ./stdlib/lower (incl. TestLoweredCurrent): ok (TestLoweredCurrent alone 106 s; full package 82 s)"
+      - "TestStdDifferentialNistec (internal/driver/stdlib_godiff_curves_test.go): P-224/256/384/521 generator encodings, infinity, ScalarBaseMult and ScalarMult (of G and of a non-generator point) for scalars 0, 1, all ones, n, n-1 (Go's TestScalarMult edge cases) and pseudo-random ones, Add (self, identity), Double in place, SetBytes round trips (uncompressed, compressed), BytesX, 18 invalid encodings per curve (lengths, prefixes, off-curve, x >= p, compressed x without a square root), short scalar, P256OrdInverse: PASS, 589 lines compared, 0 differences"
+      - "TestConstantTimeNoBranches: pNNNSelectznz (all four), p384/p521CmovznzU64, PNNNElement.Select (all four), p224/p256/p384/p521 table Select and p256AffineTable.Select in the -O2 build, P256Point.Select in the no-inline build: PASS. Checker extended (object globs for split generated files, jumps into the cold section allowed, GCC clones checked as their function; default under the delegation, Progress Decisions)"
+      - "performance (informational) in docs/performance.md 'NIST curve scalar multiplication': gbc -O2 vs go purego, us/op ScalarBaseMult/ScalarMult: P-224 719/2914 vs 209/515, P-256 441/4196 vs 87/552, P-384 2594/11907 vs 490/2577, P-521 7987/37152 vs 1725/5471 (3.4-7.6x)"
+      - "sanitize: GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialNistec$|TestConstantTimeNoBranches$': ok (53 s)"
+      - "checks: make fmt-check ok, go vet ./... ok, genroadmap -check ok; go test ./stdlib/lower ok (82 s); go test ./internal/translate ok (323 s); go test ./internal/driver -run 'TestStdDifferential(Edwards25519|Ed25519|MLKEM|Nistec)$|TestGoCompat/crypto_|TestRunFixtures/crypto_' ok (334 s); full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T4
     description: "crypto/ecdh and crypto/internal/fips140/ecdh (0077 decision 7): X25519 (over field.Element), P256/P384/P521; curves as Copy values instead of global pointers; PrivateKey.PublicKey as a borrow; GenerateKey, NewPrivateKey, NewPublicKey, ECDH, Bytes, Equal, Curve"
     deps: [T1, T3]

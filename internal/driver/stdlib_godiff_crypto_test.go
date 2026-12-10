@@ -192,6 +192,8 @@ func main() {
 			"F_Pcrypto_internal_fips140_mlkem__fieldSub":        false,
 			"F_Pcrypto_internal_fips140_mlkem__compress":        false,
 			"F_Pcrypto_internal_fips140_mlkem__decompress":      false},
+		"std/crypto/internal/fips140/nistec/p256.o": {
+			"M_Pcrypto_internal_fips140_nistec__P256Point__Select": false},
 	}, "cmp $0x1f,%sil", "cmp $0x1f,%cl")
 }
 
@@ -219,6 +221,33 @@ var curveCTFuncs = map[string]map[string]bool{
 	"std/crypto/internal/fips140/mlkem/field.o": {
 		"F_Pcrypto_internal_fips140_mlkem__polyAdd_u005bcrypto_u002finternal_u002ffips140_u002fmlkem_u002eringElement_u005d": true,
 		"F_Pcrypto_internal_fips140_mlkem__polySub_u005bcrypto_u002finternal_u002ffips140_u002fmlkem_u002eringElement_u005d": true},
+	// the NIST curves (M76 T3): fiat's conditional moves (p224's and
+	// p256's CmovznzU64 are inlined into Selectznz), the elements' and
+	// P256Point's Select (static and inlined here: checked in the
+	// build without inlining below), and the table lookups (loops over the table;
+	// their n >= 16 panic check, never taken, reads only the argument;
+	// the nil checks of the template curves' boxed coordinates jump to
+	// the cold section)
+	"std/crypto/internal/fips140/nistec/fiat/p224_fiat64*.o": {
+		"F_Pcrypto_internal_fips140_nistec_fiat__p224Selectznz": false},
+	"std/crypto/internal/fips140/nistec/fiat/p224.o": {"M_Pcrypto_internal_fips140_nistec_fiat__P224Element__Select": false},
+	"std/crypto/internal/fips140/nistec/fiat/p256_fiat64*.o": {
+		"F_Pcrypto_internal_fips140_nistec_fiat__p256Selectznz": false},
+	"std/crypto/internal/fips140/nistec/fiat/p256.o": {"M_Pcrypto_internal_fips140_nistec_fiat__P256Element__Select": false},
+	"std/crypto/internal/fips140/nistec/fiat/p384_fiat64*.o": {
+		"F_Pcrypto_internal_fips140_nistec_fiat__p384Selectznz":  false,
+		"F_Pcrypto_internal_fips140_nistec_fiat__p384CmovznzU64": false},
+	"std/crypto/internal/fips140/nistec/fiat/p384.o": {"M_Pcrypto_internal_fips140_nistec_fiat__P384Element__Select": false},
+	"std/crypto/internal/fips140/nistec/fiat/p521_fiat64*.o": {
+		"F_Pcrypto_internal_fips140_nistec_fiat__p521Selectznz":  false,
+		"F_Pcrypto_internal_fips140_nistec_fiat__p521CmovznzU64": false},
+	"std/crypto/internal/fips140/nistec/fiat/p521.o": {"M_Pcrypto_internal_fips140_nistec_fiat__P521Element__Select": false},
+	"std/crypto/internal/fips140/nistec/p224.o":      {"M_Pcrypto_internal_fips140_nistec__p224Table__Select": true},
+	"std/crypto/internal/fips140/nistec/p384.o":      {"M_Pcrypto_internal_fips140_nistec__p384Table__Select": true},
+	"std/crypto/internal/fips140/nistec/p521.o":      {"M_Pcrypto_internal_fips140_nistec__p521Table__Select": true},
+	"std/crypto/internal/fips140/nistec/p256.o": {
+		"M_Pcrypto_internal_fips140_nistec__p256Table__Select":       true,
+		"M_Pcrypto_internal_fips140_nistec__p256AffineTable__Select": true},
 }
 
 // ctProbe calls the curve code's and ML-KEM's constant-time functions.
@@ -230,6 +259,7 @@ import (
 	"gbc/stdlib/gosrc/crypto/internal/fips140/edwards25519"
 	"gbc/stdlib/gosrc/crypto/internal/fips140/edwards25519/field"
 	"gbc/stdlib/gosrc/crypto/internal/fips140/mlkem"
+	"gbc/stdlib/gosrc/crypto/internal/fips140/nistec"
 )
 
 func Main() {
@@ -257,11 +287,25 @@ func Main() {
 	k, ct := ek.EncapsulateInternal(&d)
 	k2, err := dk.Decapsulate(ct)
 	fmt.Println(len(k), len(k2), err)
+	k32 := make([]byte, 32)
+	p256 := nistec.NewP256Point()
+	p256.ScalarBaseMult(k32)
+	p256.ScalarMult(p256, k32)
+	p224 := nistec.NewP224Point()
+	p224.ScalarBaseMult(make([]byte, 28))
+	p224.ScalarMult(p224, k32)
+	p384 := nistec.NewP384Point()
+	p384.ScalarBaseMult(make([]byte, 48))
+	p384.ScalarMult(p384, k32)
+	p521 := nistec.NewP521Point()
+	p521.ScalarBaseMult(make([]byte, 66))
+	p521.ScalarMult(p521, k32)
+	fmt.Println(len(p256.Bytes()), len(p224.Bytes()), len(p384.Bytes()), len(p521.Bytes()))
 }
 `
 
-// noBranches checks the machine code of funcs (object -> function ->
-// loop) in the build directory work: no conditional jump at all, or in
+// noBranches checks the machine code of funcs (object or object pattern
+// -> function -> loop) in the build directory work: no conditional jump at all, or in
 // a loop, conditional jumps only on registers that never held data
 // loaded from memory.
 //
@@ -272,10 +316,21 @@ func noBranches(t *testing.T, work string, funcs map[string]map[string]bool, pub
 	header := regexp.MustCompile(`^[0-9a-f]+ <([^>]+)>:$`)
 	insn := regexp.MustCompile(`^\s*[0-9a-f]+:\s+(\S+)\s*(.*)$`)
 	reg := regexp.MustCompile(`%([a-z0-9]+)`)
+	clone := regexp.MustCompile(`\.(isra|constprop|part)\.[0-9]+$`)
 	for obj, want := range funcs {
-		out, err := exec.Command("objdump", "-dr", "--no-show-raw-insn", filepath.Join(work, filepath.FromSlash(obj))).Output()
-		if err != nil {
-			t.Fatalf("objdump %s: %v", obj, err)
+		// obj may be a pattern: a large generated file is split into
+		// several objects (p521_fiat64.o, p521_fiat64#2.o, ...)
+		objs, _ := filepath.Glob(filepath.Join(work, filepath.FromSlash(obj)))
+		if len(objs) == 0 {
+			t.Fatalf("%s: no object", obj)
+		}
+		var out []byte
+		for _, o := range objs {
+			b, err := exec.Command("objdump", "-dr", "--no-show-raw-insn", o).Output()
+			if err != nil {
+				t.Fatalf("objdump %s: %v", o, err)
+			}
+			out = append(out, b...)
 		}
 		seen := map[string]bool{}
 		fn := ""
@@ -283,9 +338,28 @@ func noBranches(t *testing.T, work string, funcs map[string]map[string]bool, pub
 		var lastFlags string        // the last flag-setting instruction
 		var lastInsn string         // the last instruction
 		gsRegs := map[string]bool{} // registers holding gbc_curgs (the goroutine state)
-		for _, line := range strings.Split(string(out), "\n") {
+		lines := strings.Split(string(out), "\n")
+		// coldStub: function -> addresses of jumps into its cold section
+		coldStub := map[string]map[string]bool{}
+		addr := regexp.MustCompile(`^\s*([0-9a-f]+):\s+jmp\s`)
+		for li, line := range lines {
 			if m := header.FindStringSubmatch(line); m != nil {
-				fn = strings.TrimSuffix(m[1], ".cold")
+				fn = clone.ReplaceAllString(strings.TrimSuffix(m[1], ".cold"), "")
+				continue
+			}
+			if m := addr.FindStringSubmatch(line); m != nil && li+1 < len(lines) && strings.Contains(lines[li+1], "R_X86_64_PC32\t.text.unlikely.") {
+				if coldStub[fn] == nil {
+					coldStub[fn] = map[string]bool{}
+				}
+				coldStub[fn][m[1]] = true
+			}
+		}
+		fn = ""
+		for li, line := range lines {
+			if m := header.FindStringSubmatch(line); m != nil {
+				// a GCC clone (.isra.0, .constprop.0, .part.0) is checked
+				// as its function
+				fn = clone.ReplaceAllString(strings.TrimSuffix(m[1], ".cold"), "")
 				seen[fn] = true
 				tainted, lastFlags, lastInsn, gsRegs = map[string]bool{}, "", "", map[string]bool{}
 				continue
@@ -316,6 +390,15 @@ func noBranches(t *testing.T, work string, funcs map[string]map[string]bool, pub
 				}
 				if slices.Contains(public, lastFlags) {
 					continue
+				}
+				// a jump to the function's cold section (.text.unlikely:
+				// a nil-box or bounds panic, a landing pad) is taken only
+				// by an operation that does not complete
+				if li+1 < len(lines) && strings.Contains(lines[li+1], "R_X86_64_PC32\t.text.unlikely.") {
+					continue
+				}
+				if f := strings.Fields(args); len(f) > 0 && coldStub[fn][f[0]] {
+					continue // through a jmp into the cold section
 				}
 				if !loop {
 					t.Errorf("%s: conditional jump: %s", fn, strings.TrimSpace(line))

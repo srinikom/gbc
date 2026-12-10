@@ -680,6 +680,21 @@ items: [ROADMAP.md](../ROADMAP.md).
   `SignMessage`'s message and options too: a `crypto.Signer`
   implementation that keeps any of them does not implement the
   interface. `crypto/internal/rand` has only `Reader`.
+  NIST curves (M76 T3): `crypto/internal/fips140/nistec` and its `fiat`
+  package are Go 1.26.2's pure-Go code on every architecture (Go uses
+  assembly for P-256 on amd64, arm64, ppc64le and s390x); scalar
+  multiplication takes 3.4-7.6× the time of Go's pure-Go code (more
+  against Go's assembly, not measured; docs/performance.md). `SetBytes`, `ScalarMult` and `ScalarBaseMult`
+  return their receiver (unchanged; Go callers never read it) with the
+  error where Go returns nil; `Bytes`, `BytesX` and
+  `BytesCompressed` return new slices (same bytes); the curve
+  constants `b` are initializers and the generator tables are built on
+  first use; P-256's embedded table is decoded on first use (Go
+  reinterprets it). Constant time: the fiat conditional moves, the
+  elements' and `P256Point`'s `Select` and the table `Select` loops are
+  checked by `TestConstantTimeNoBranches`; jumps to the cold panic
+  paths (nil boxes, bounds) are allowed there, the rest of the point
+  arithmetic is not checked.
   `math/rand` and `math/rand/v2` have no `Float32` (not provided yet;
   their `ExpFloat64`/`NormFloat64` use Go's float32 rounding) and v2 has no generic `N` (GBC generics cannot convert a
   type parameter to `uint64`); `PCG` and `ChaCha8` cannot be

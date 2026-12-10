@@ -1074,6 +1074,32 @@ program that imports `html` takes about 13 s (cached library, debug
 build) because the entity table is one large initializer; `mime` about
 4 s.
 
+## NIST curve scalar multiplication (M76 T3, 2026-12-10)
+
+`crypto/internal/fips140/nistec`, one fixed scalar per curve, best of
+3 runs of 200 operations, gbc -O2 against `go build -tags purego` of
+the same probe over GOROOT's sources (Go 1.26.2; Go's assembly P-256
+on amd64 is faster still), x86-64 Linux, a machine shared with three
+other builds (load about 20), so the ratios are rough:
+
+| µs/op            | GBC    | Go    | ratio |
+|------------------|--------|-------|-------|
+| P-224 ScalarBaseMult | 719 | 209  | 3.4×  |
+| P-224 ScalarMult | 2 914  | 515   | 5.7×  |
+| P-256 ScalarBaseMult | 441 | 87   | 5.1×  |
+| P-256 ScalarMult | 4 196  | 552   | 7.6×  |
+| P-384 ScalarBaseMult | 2 594 | 490 | 5.3×  |
+| P-384 ScalarMult | 11 907 | 2 577 | 4.6×  |
+| P-521 ScalarBaseMult | 7 987 | 1 725 | 4.6× |
+| P-521 ScalarMult | 37 152 | 5 471 | 6.8×  |
+
+Not profiled. Likely costs: every `new(fiat.PNNNElement)` temporary of
+the point formulas is a heap box (Go's escape analysis keeps them on
+the stack), and calls whose operands alias (`p.Add(p, q)`, the table
+builds) copy a point, cloning its boxed coordinates. The first
+`ScalarBaseMult` per curve also builds its generator table (P-256:
+decodes the 43 embedded tables).
+
 ## Edwards25519 base-point tables (M76 T1, 2026-12-10)
 
 `crypto/internal/fips140/edwards25519` has two base-point tables (32

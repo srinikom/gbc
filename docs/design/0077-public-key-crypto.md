@@ -458,3 +458,61 @@ the DRBG) lowered from Go 1.26.2:
   the program, 64 pseudo-random keys and messages, invalid keys,
   signatures, hashes and contexts, panics); run fixture
   `crypto_ed25519` (gocompat, in `TestNoGCDependencies`).
+
+**T3 (NIST curves; 2026-12-10).** `crypto/internal/fips140/nistec/fiat`
+and `crypto/internal/fips140/nistec` lowered from Go 1.26.2 `purego`
+(`p256.go` and `p256_ordinv_noasm.go` without their build constraint:
+GBC always uses the pure-Go P-256):
+
+* *fiat wrappers.* `Bytes` returns a new slice (Go: an outlined
+  array); `SetBytes` is `//gbc:result borrows(e)` and returns `e`
+  (unchanged) with the error; limb conversions copy values where Go
+  converts pointers; `Select` and `Invert` work through value copies of
+  aliased operands. The generated `*_fiat64.go` files are unchanged.
+* *Points.* Chained `new(T).M(args)` calls are split into statements
+  (decision 3); `SetBytes`, `ScalarMult` and `ScalarBaseMult` return
+  their receiver with the error (`//gbc:result borrows(p)`);
+  `pNNNPolynomial` sets its argument and returns nothing; `Bytes`,
+  `BytesX` and `BytesCompressed` build owned slices; the square-root
+  and table-building code copies operands that Go aliases. The table
+  lookups (`pNNNTable.Select`, `p256Table.Select`) select coordinate by
+  coordinate, so the result point is not copied on each of the 15
+  iterations because it aliases the receiver (same values).
+* *Tables (decision 4, unresolved question 1 answered for nistec).* The
+  `b` constants are package-level initializers (`_pNNNB`, one field
+  element each: no measurable start-up cost). The generator tables are
+  `once[T]` cells built on first use (`generatortable_gbc.go`, Go twin
+  `generatortable.go`), as edwards25519's in T1; 0072 1b does not
+  cover package-level groups. P-256's precomputed table: Go 1.26.2
+  ships it as the string `p256PrecomputedEmbed` (p256_table.go) and
+  reinterprets it with `unsafe`; GBC decodes it on first use: each
+  coordinate is four little-endian Montgomery limbs `l = a·R mod p`,
+  read with `SetBytes` of the big-endian bytes of `l` and multiplied
+  by `R⁻¹ = 2⁻²⁵⁶ mod p` (fiat's `Mul` is Montgomery multiplication,
+  so `SetBytes(l)` then `Mul` by the `SetBytes` of `R⁻¹` yields the
+  element Go reinterprets). All 2 752 coordinates were checked `< p`.
+* *Translator.* `stdBoxed` += the four fiat element types and the four
+  point types (other packages, e.g. T4's ecdh, pass `*PNNNPoint`).
+* *Constant time.* `TestConstantTimeNoBranches` checks each curve's
+  `pNNNSelectznz` (P-384's and P-521's `CmovznzU64` are separate
+  functions; P-224's and P-256's are inlined), the elements' `Select`,
+  `P256Point.Select` (inlined at -O2: checked in the build without
+  inlining) and the four table `Select` loops. Two checker changes: a
+  conditional jump into the function's cold section (`.text.unlikely`:
+  a nil-box or bounds panic, never taken by a completed operation) is
+  allowed, directly or through a `jmp` stub, as the checks of the
+  template curves' boxed coordinates are such jumps on pointers, not
+  data; a GCC clone (`.isra.0`, `.constprop.0`, `.part.0`) is checked
+  as its function. Default taken under the human's delegation of
+  2026-12-10 (pending review).
+* Tests: `TestStdDifferentialNistec` (four curves: generator
+  encodings, the point at infinity, `ScalarBaseMult`/`ScalarMult` of
+  the generator and of a non-generator point for scalars 0, 1, all
+  ones, the order n, n−1 (whose multiple of G has G's x, as Go's
+  `TestScalarMult` edge cases) and pseudo-random scalars, `Add` with
+  itself and the identity, `Double` in place, `SetBytes` round trips of
+  uncompressed and compressed encodings, `BytesX`, 18 invalid encodings
+  per curve (lengths, prefixes, off-curve, x ≥ p, compressed x without
+  a square root), a short scalar, `P256OrdInverse`; 589 lines, 0
+  differences). Performance (informational, docs/performance.md): 3.4-7.6×
+  Go's pure-Go code.

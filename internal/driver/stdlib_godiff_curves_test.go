@@ -139,6 +139,20 @@ func ConstantTimeCompare(x, y []byte) int { return subtle.ConstantTimeCompare(x,
 func ConstantTimeLessOrEq(x, y int) int   { return subtle.ConstantTimeLessOrEq(x, y) }
 func ConstantTimeCopy(v int, x, y []byte) { subtle.ConstantTimeCopy(v, x, y) }
 func XORBytes(dst, x, y []byte) int       { return subtle.XORBytes(dst, x, y) }
+
+// ConstantTimeLessOrEqBytes: 1 if x <= y as big-endian numbers of equal
+// length (not constant time: the Go side only computes values)
+func ConstantTimeLessOrEqBytes(x, y []byte) int {
+	for i := range x {
+		if x[i] != y[i] {
+			if x[i] < y[i] {
+				return 1
+			}
+			return 0
+		}
+	}
+	return 1
+}
 `
 	shimConstanttime = `package constanttime
 
@@ -737,3 +751,182 @@ func main() {
 }
 `, filepath.Join(runtime.GOROOT(), "src", "crypto", "ed25519", "testdata", "sign.input.gz"))
 }
+
+// TestStdDifferentialNistec (M76 T3): the lowered
+// crypto/internal/fips140/nistec and its fiat package against Go's on
+// P-224, P-256, P-384 and P-521: the generator's encodings, the point
+// at infinity, ScalarBaseMult and ScalarMult (also of a non-generator
+// point) on pseudo-random and edge scalars (0, 1, all ones, the order n
+// and n-1, whose multiple of G has G's x), Add (also of a point and
+// itself, and with the identity), Double, Negate-free checks of
+// SetBytes/Bytes/BytesCompressed/BytesX round trips, invalid encodings
+// (lengths, prefixes, off-curve points, coordinates >= p, compressed x
+// without a square root) and the errors.
+func TestStdDifferentialNistec(t *testing.T) {
+	var probe strings.Builder
+	probe.WriteString(nistecProbeHead)
+	for _, c := range []struct{ name, size, order string }{
+		{"P224", "28", "ffffffffffffffffffffffffffff16a2e0b8f03e13dd29455c5c2a3d"},
+		{"P256", "32", "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551"},
+		{"P384", "48", "ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973"},
+		{"P521", "66", "01fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffa51868783bf2f966b7fcc0148f709a5d03bb5c9b8899c47aebb6fb71e91386409"},
+	} {
+		probe.WriteString(strings.NewReplacer("PXXX", c.name, "SIZE", c.size, "ORDER", c.order).Replace(nistecProbeCurve))
+	}
+	probe.WriteString(nistecProbeMain)
+	goDiffInternal(t, "nistecprobe", probe.String(),
+		[]string{"crypto/internal/fips140/nistec", "crypto/internal/fips140/nistec/fiat"},
+		map[string]string{
+			"crypto/internal/fips140deps/byteorder": shimByteorder,
+			"crypto/internal/fips140/subtle":        shimSubtle,
+			"crypto/internal/constanttime":          shimConstanttime,
+			"crypto/internal/fips140deps/cpu":       "package cpu\n\nconst BigEndian = false\n",
+		})
+}
+
+const nistecProbeHead = `package nistecprobe
+
+import (
+	"encoding/hex"
+	"fmt"
+
+	"gbc/stdlib/gosrc/crypto/internal/fips140/nistec"
+)
+
+type rng struct{ s uint64 }
+
+func (r *rng) next() uint64 {
+	r.s ^= r.s << 13
+	r.s ^= r.s >> 7
+	r.s ^= r.s << 17
+	return r.s
+}
+
+func (r *rng) bytes(n int) []byte {
+	b := make([]byte, n)
+	for i := range b {
+		b[i] = byte(r.next())
+	}
+	return b
+}
+
+func show(name string, b []byte) {
+	fmt.Println(name, hex.EncodeToString(b))
+}
+`
+
+const nistecProbeCurve = `
+func runPXXX(r *rng) {
+	g := nistec.NewPXXXPoint()
+	g.SetGenerator()
+	show("PXXX G", g.Bytes())
+	show("PXXX Gc", g.BytesCompressed())
+	gx, err := g.BytesX()
+	fmt.Println("PXXX Gx", hex.EncodeToString(gx), err)
+	inf := nistec.NewPXXXPoint()
+	show("PXXX inf", inf.Bytes())
+	show("PXXX infc", inf.BytesCompressed())
+	_, err = inf.BytesX()
+	fmt.Println("PXXX infX", err)
+
+	edge := [][]byte{make([]byte, SIZE), make([]byte, SIZE), make([]byte, SIZE)}
+	edge[1][SIZE-1] = 1
+	for i := range edge[2] {
+		edge[2][i] = 0xff
+	}
+	order, _ := hex.DecodeString("ORDER")
+	orderMinus1, _ := hex.DecodeString("ORDER")
+	orderMinus1[SIZE-1]--
+	nm1 := nistec.NewPXXXPoint()
+	nm1.ScalarBaseMult(orderMinus1)
+	nm1x, _ := nm1.BytesX()
+	fmt.Println("PXXX (n-1)G has G's x:", hex.EncodeToString(nm1x) == hex.EncodeToString(gx))
+	edge = append(edge, order, orderMinus1)
+	scalars := edge
+	for i := 0; i < 6; i++ {
+		scalars = append(scalars, r.bytes(SIZE))
+	}
+	for i, k := range scalars {
+		p := nistec.NewPXXXPoint()
+		if _, err := p.ScalarBaseMult(k); err != nil {
+			fmt.Println("PXXX base", i, err)
+		}
+		show("PXXX kG", p.Bytes())
+		q := nistec.NewPXXXPoint()
+		if _, err := q.ScalarMult(g, k); err != nil {
+			fmt.Println("PXXX mult", i, err)
+		}
+		show("PXXX kG'", q.Bytes())
+		k2 := r.bytes(SIZE)
+		q2 := nistec.NewPXXXPoint()
+		if _, err := q2.ScalarMult(p, k2); err != nil {
+			fmt.Println("PXXX mult2", i, err)
+		}
+		show("PXXX k2kG", q2.Bytes())
+		s := nistec.NewPXXXPoint()
+		s.Add(p, q2)
+		show("PXXX add", s.Bytes())
+		s.Add(s, s)
+		show("PXXX add self", s.Bytes())
+		s.Add(s, inf)
+		show("PXXX add inf", s.Bytes())
+		d := nistec.NewPXXXPoint()
+		d.Double(p)
+		show("PXXX dbl", d.Bytes())
+		d.Double(d)
+		show("PXXX dbl self", d.Bytes())
+
+		u := nistec.NewPXXXPoint()
+		_, err := u.SetBytes(q2.Bytes())
+		fmt.Println("PXXX rt", hex.EncodeToString(u.Bytes()), err)
+		c := nistec.NewPXXXPoint()
+		_, err = c.SetBytes(q2.BytesCompressed())
+		fmt.Println("PXXX rtc", hex.EncodeToString(c.Bytes()), err)
+		x, err := q2.BytesX()
+		fmt.Println("PXXX x", hex.EncodeToString(x), err)
+	}
+
+	gb := g.Bytes()
+	offCurve := make([]byte, len(gb))
+	copy(offCurve, gb)
+	offCurve[len(offCurve)-1] ^= 1
+	bigX := make([]byte, len(gb))
+	copy(bigX, gb)
+	for i := 1; i <= SIZE; i++ {
+		bigX[i] = 0xff
+	}
+	badPrefix := make([]byte, len(gb))
+	copy(badPrefix, gb)
+	badPrefix[0] = 5
+	short := make([]byte, len(gb)-1)
+	copy(short, gb)
+	shortc := make([]byte, SIZE)
+	copy(shortc, g.BytesCompressed())
+	bad := [][]byte{{}, {0}, {4}, {2}, {1}, short, offCurve, bigX, badPrefix, shortc}
+	for i := 0; i < 8; i++ {
+		cx := r.bytes(SIZE + 1)
+		cx[0] = 2 + cx[0]&1
+		bad = append(bad, cx)
+	}
+	for _, b := range bad {
+		p := nistec.NewPXXXPoint()
+		_, err := p.SetBytes(b)
+		fmt.Println("PXXX set", len(b), hex.EncodeToString(p.Bytes()), err)
+	}
+	p := nistec.NewPXXXPoint()
+	_, err = p.ScalarBaseMult(make([]byte, SIZE-1))
+	fmt.Println("PXXX short scalar", err)
+}
+`
+
+const nistecProbeMain = `
+func Main() {
+	r := &rng{s: 0x9e3779b97f4a7c15}
+	runP224(r)
+	runP256(r)
+	runP384(r)
+	runP521(r)
+	_, err := nistec.P256OrdInverse(make([]byte, 32))
+	fmt.Println("P256OrdInverse", err)
+}
+`
