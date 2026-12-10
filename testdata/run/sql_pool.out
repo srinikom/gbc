@@ -1,0 +1,6 @@
+bad argument: ADD wants an integer
+totals: 20400 25500 rows: 400 errors: 0
+max open: 2 open <= 2: true in use: 0
+opened <= 2: true
+close: <nil> all closed: true
+after close: sql: database is closed

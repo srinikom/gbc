@@ -406,6 +406,9 @@ func (t *translator) placeEffect(start ast.Expr, id *ast.Ident) effect {
 						if _, g := t.parent[call].(*ast.GoStmt); g && !proj && t.goHandleMethod(p) {
 							return effEscape // go h.M(...) on an arc handle (countingwg.go)
 						}
+						if fn, _ := sel.Obj().(*types.Func); fn != nil && !proj && t.rcElem(t.typeOf(p.X)) != nil && t.handleMethod(fn) != "" {
+							return effEscape // the handle passes to a handle method (M80 T4)
+						}
 						return t.inGo(id, t.methodEffect(p, sel, indirect || isPointer(t.typeOf(p.X))))
 					}
 					return effEscape
@@ -763,6 +766,9 @@ func (t *translator) ctxEffect(n ast.Expr, proj, indirect bool) effect {
 	case *ast.BinaryExpr:
 		if p.Op == token.EQL || p.Op == token.NEQ {
 			if isNilExpr(t, p.X) || isNilExpr(t, p.Y) {
+				if proj && t.rcElem(t.typeOf(n)) != nil {
+					return effRead // a handle field tested for nil, not the variable (M80 T4)
+				}
 				return effRead | effNil
 			}
 		}
@@ -1271,6 +1277,25 @@ func (t *translator) unifyMethods() bool {
 				changed = true
 			}
 		}
+		// database/sql/driver implementations take the parameter modes
+		// the interfaces pin (strings and contexts borrowed, argument
+		// lists owned, Next's dest a mutable view; M80 T4)
+		if sig := sqlDriverImplSig(fn); sig != nil && len(sig.params) == len(ps) {
+			for k, v := range ps {
+				if v == nil {
+					continue
+				}
+				if _, ok := t.modes[v]; !ok {
+					continue // passed by value
+				}
+				want := sig.params[k]
+				if p, ok := t.pins[v]; !ok || p != want {
+					t.pins[v] = want
+					t.modes[v] = want
+					changed = true
+				}
+			}
+		}
 		// http.Handler implementations: ServeHTTP borrows the writer and
 		// the request mutably (0050 decision 5, M34)
 		if fn.Name() == "ServeHTTP" && len(ps) == 2 && ps[0] != nil && ps[1] != nil && isHTTPHandlerParams(ps[0].Type(), ps[1].Type()) {
@@ -1284,6 +1309,45 @@ func (t *translator) unifyMethods() bool {
 		}
 	}
 	return changed
+}
+
+// sqlDriverImplSig returns the GBC signature of the method of a
+// database/sql/driver interface that method fn implements (its receiver
+// type implements the interface, which fn's package imports), or nil.
+func sqlDriverImplSig(fn *types.Func) *stdSig {
+	if fn.Pkg() == nil {
+		return nil
+	}
+	for _, p := range fn.Pkg().Imports() {
+		if p.Path() != "database/sql/driver" {
+			continue
+		}
+		recv := fn.Type().(*types.Signature).Recv().Type()
+		if ptr, ok := recv.(*types.Pointer); ok {
+			recv = ptr.Elem()
+		}
+		for _, name := range p.Scope().Names() { // sorted
+			tn, ok := p.Scope().Lookup(name).(*types.TypeName)
+			if !ok {
+				continue
+			}
+			it, ok := tn.Type().Underlying().(*types.Interface)
+			if !ok {
+				continue
+			}
+			declared := false
+			for i := 0; i < it.NumExplicitMethods(); i++ {
+				declared = declared || it.ExplicitMethod(i).Name() == fn.Name()
+			}
+			if !declared || !(types.Implements(recv, it) || types.Implements(types.NewPointer(recv), it)) {
+				continue
+			}
+			if s := stdSigFor("database/sql/driver." + name + "." + fn.Name()); s != nil {
+				return s
+			}
+		}
+	}
+	return nil
 }
 
 // implementsHeap reports whether method fn's receiver type implements

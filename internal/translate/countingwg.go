@@ -253,8 +253,8 @@ func (t *translator) goHandleMethod(se *ast.SelectorExpr) bool {
 		return false
 	}
 	fn, _ := sel.Obj().(*types.Func)
-	if fn == nil || t.funcs[fn] == nil {
-		return false
+	if fn == nil || t.funcs[fn] == nil || t.handleMethod(fn) != "" {
+		return false // a handle method takes the handle itself: go T_M(h, ...) (M80 T4)
 	}
 	_, ptr := fn.Type().(*types.Signature).Recv().Type().(*types.Pointer)
 	return ptr

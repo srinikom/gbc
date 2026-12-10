@@ -141,10 +141,16 @@ func (t *translator) ownFieldWritten(lhs ast.Expr, own map[*types.Var]bool) *typ
 			x = e.X
 			continue
 		case *ast.IndexExpr:
+			if t.throughHandle(e.X) {
+				return nil
+			}
 			x = e.X // an element of a field's slice, map or array
 			continue
 		case *ast.SelectorExpr:
 			if sel := t.info.Selections[e]; sel != nil && sel.Kind() == types.FieldVal {
+				if t.throughHandle(e.X) {
+					return nil
+				}
 				if v, ok := sel.Obj().(*types.Var); ok && own[v] {
 					found = v // the outermost own field wins
 				}
@@ -154,6 +160,17 @@ func (t *translator) ownFieldWritten(lhs ast.Expr, own map[*types.Var]bool) *typ
 		}
 		return found
 	}
+}
+
+// throughHandle: x, a field or an element (not a variable), holds a
+// handle to another shared object (rc, arc), so a write through it
+// changes that object, which its own type guards, not the field (M80
+// T4: db.p.closed = true under db.p.mu).
+func (t *translator) throughHandle(x ast.Expr) bool {
+	if _, ok := ast.Unparen(x).(*ast.Ident); ok {
+		return false
+	}
+	return t.rcElem(t.typeOf(x)) != nil
 }
 
 // pkgIndexOf returns the index in t.srcPkgs of a translated package.

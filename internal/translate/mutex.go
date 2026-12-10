@@ -248,14 +248,20 @@ func (t *translator) inRegion(p *mutexPlan, pos token.Pos) *muRegion {
 			plans = append(plans, q)
 		}
 	}
+	// the innermost region: a region that starts after an early unlock
+	// of an enclosing one (mu.Unlock() in a branch, then mu.Lock() again
+	// in a select case: M80 T4) holds pos
+	var best *muRegion
 	for _, q := range plans {
 		for _, r := range q.regions {
 			if r.from <= pos && pos < r.to && t.fileIndex(r.from) == t.fileIndex(pos) {
-				return r
+				if best == nil || r.from > best.from {
+					best = r
+				}
 			}
 		}
 	}
-	return nil
+	return best
 }
 
 func (t *translator) planGuarded(p *mutexPlan) {
@@ -740,7 +746,7 @@ func (t *translator) genMutexStruct(p *mutexPlan, fi int) {
 				continue
 			}
 			for _, nm := range fl.Names {
-				fields = append(fields, "\t"+nm.Name+" "+t.srcOf(fl.Type))
+				fields = append(fields, "\t"+nm.Name+" "+t.guardedFieldType(fl.Type))
 			}
 			t.replaceNode(fl, "")
 		}
@@ -896,4 +902,24 @@ func (t *translator) isFuncBody(n ast.Node) bool {
 		return true
 	}
 	return false
+}
+
+// guardedFieldType is the GBC text of the type of a field that moves
+// into a guarded struct: its source text or, when it mentions a pointer
+// to a shared type (rc, arc), its rendering, since the field leaves the
+// edited text (M80 T4: a pool's []*driverConn under its mutex).
+func (t *translator) guardedFieldType(e ast.Expr) string {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		if s, ok := n.(*ast.StarExpr); ok {
+			if tv, ok := t.info.Types[s]; ok && tv.IsType() && t.rcElem(tv.Type) != nil {
+				found = true
+			}
+		}
+		return !found
+	})
+	if found {
+		return t.gbcType(t.typeOf(e))
+	}
+	return t.srcOf(e)
 }

@@ -73,6 +73,11 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 				continue // //gbc:move: the move stands, moving out is an error
 			}
 			e = t.outermostPlaceAt(pos)
+			if m := capMoveRe.FindStringSubmatch(d.msg); m != nil && (e == nil || !placeMatches(t.srcOf(e), m[1])) {
+				// the diagnostic is at the statement (use(db)): the
+				// variable it names
+				e = t.matchPlace(pos, m[1])
+			}
 		case strings.HasPrefix(d.msg, "cannot copy value of non-copyable type"):
 			e = t.outermostPlaceAt(t.goPos(outs, d.file, d.off))
 		case refAsValue(d.msg):
@@ -408,7 +413,11 @@ func (t *translator) goCapture(e ast.Expr) (*ast.GoStmt, string) {
 	for n := t.parent[ast.Node(id)]; n != nil; n = t.parent[n] {
 		if fl, ok := n.(*ast.FuncLit); ok {
 			if call, ok := t.parent[fl].(*ast.CallExpr); ok && call.Fun == ast.Expr(fl) {
-				if g, ok := t.parent[call].(*ast.GoStmt); ok && !(fl.Pos() <= v.Pos() && v.Pos() < fl.End()) {
+				// not one rewritten to wg.Go(func() {...}) (patterns.go):
+				// that closure borrows its captures until wg.Wait, so a
+				// copy declared before it would not live long enough;
+				// a use moving a capture is copied there instead
+				if g, ok := t.parent[call].(*ast.GoStmt); ok && !(fl.Pos() <= v.Pos() && v.Pos() < fl.End()) && !t.isWGGo(call) {
 					return g, id.Name
 				}
 			}
@@ -421,6 +430,8 @@ func (t *translator) goCapture(e ast.Expr) (*ast.GoStmt, string) {
 }
 
 var derefRe = regexp.MustCompile(`\(\*(\w+)\)`)
+
+var capMoveRe = regexp.MustCompile(`^cannot move captured variable (\S+) out of`)
 
 var moveOutRe = regexp.MustCompile(`^cannot move out of (?:element |map entry |field )?(\S+?)(?:,| of | because|;|:|$)`)
 
@@ -500,6 +511,13 @@ func (t *translator) matchPlace(pos token.Pos, name string) ast.Expr {
 // the mutex rewrite introduced (_g.f, mutex.go): //gbc:clone and
 // //gbc:take apply to it (0063 decision 4).
 func (t *translator) guardedPlace(e ast.Expr, name string) bool {
+	if ix, ok := e.(*ast.IndexExpr); ok && strings.HasSuffix(name, "]") {
+		// an element of a guarded slice (p.free[n-1], GBC's _g.free[_];
+		// M80 T4)
+		if i := strings.LastIndex(name, "["); i > 0 {
+			return t.guardedPlace(ix.X, name[:i])
+		}
+	}
 	se, ok := e.(*ast.SelectorExpr)
 	if !ok {
 		return false

@@ -67,8 +67,17 @@ tasks:
       - "the per-DB opener goroutine replaced by short-lived goroutines per pending open request (0076 decision 3), so a DB whose last handle drops is destroyed"
       - "run fixture (gocompat, both goroutine runtimes): 8 goroutines sharing one *sql.DB with MaxOpenConns 2, results summed; leak check clean; a DB dropped without Close is closed by its destructor (counter)"
       - "make sanitize and make tsan on the test and the fixture"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent (lane b)
+    since: 2026-12-10
+    evidence:
+      - "database/sql (sql.go, convert.go, ctxutil.go) lowered from stdlib/gosrc/database/sql (go run ./stdlib/lower), 63 GBC (M80) edits, listed in docs/limitations.md (database/sql core, M80 T4); go test ./stdlib/lower (TestLoweredCurrent) ok"
+      - "TestStdDifferentialSQL (internal/driver/stdlib_godiff_sql_test.go, part 1, over stdlib/gosrc/database/sql/internal/fakedb built by both toolchains): Register twice/nil, open, ping, create/insert with every argument kind, Exec results, SetMaxOpenConns/SetMaxIdleConns/SetConnMaxLifetime/SetConnMaxIdleTime with Stats at each step, canceled contexts, BadExecs retries, FailOpens, OpenDB with a Connector, a closed DB's errors; output equal to go run: ok (fakedb has no UPDATE/DELETE: compared as Go's error; Conn.Close twice is not compared, docs/limitations.md)"
+      - "opener goroutine replaced by short-lived goroutines per pending open request (runPending, 0076 decision 3); TestRunFixtures/sql_db_drop: a DB dropped without Close (also after goroutines shared it, an early return, a panic) closes its connections (counter), golden equal to go run of the program with defer db.Close()"
+      - "run fixture testdata/run/sql_pool.go (gocompat): 8 goroutines sharing one *sql.DB with MaxOpenConns 2, totals summed; TestRunFixtures/sql_pool (both goroutine runtimes, leak check) and TestGoCompat/sql_pool ok"
+      - "make sanitize RUN='TestStdDifferentialSQL$|TestRunFixtures/sql_(pool|db_drop)$' ok; make tsan RUN= the same ok"
+      - "translator: std summaries parse comments (//gbc:shared arc of std types reached importers' parameters as ref instead of arc), a capture moved inside a wg.Go closure is cloned at the use (repair.go); go test ./internal/translate ok; gofmt, go vet ./..., genroadmap -check ok"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T5
     description: "Rows, Row and Scan (0076 decisions 1 and 5): Rows (Next, NextResultSet, Err, Close as destructor, Columns, ColumnTypes), Row.Scan, convertAssign as a GBC twin over T2's ...mut[any] destinations (basic kinds, []byte, RawBytes copied, any, time.Time, Null* types and sql.Null[T], Scanner with src borrowed, the reflect fallback through reflect.MutValue)"
     deps: [T2, T4]

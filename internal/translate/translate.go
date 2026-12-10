@@ -383,6 +383,7 @@ type translator struct {
 	weakFields     map[*types.Var]*types.Named     // //gbc:weak fields and their element types (weak.go)
 	syncTypes      map[*types.TypeName]bool        // //gbc:shared sync types: arc[mutex[T]] (shared.go)
 	arcTypes       map[*types.TypeName]bool        // sync.WaitGroup and structs holding one: arc[T] (countingwg.go)
+	handleVisiting map[*types.Var]bool             // receivers whose handle-method status is being decided (handlemethods.go)
 	sharedArc      map[*types.TypeName]int         // //gbc:shared arc types: arc[T], by directive index (sharedarc.go)
 	arcLocals      map[*types.Var]bool             // local WaitGroups whose address is taken: arc handles
 	relock         *relockGraph                    // re-lock check of sync types (relock.go)

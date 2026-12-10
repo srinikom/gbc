@@ -53,7 +53,7 @@ func stdSummary(path string) *Summary {
 	recvDeps := map[string][]string{}
 	var hidden []FuncSummary // unexported methods (recvResult only)
 	for _, n := range names {
-		f, err := parser.ParseFile(fset, n, files[n], parser.SkipObjectResolution)
+		f, err := parser.ParseFile(fset, n, files[n], parser.SkipObjectResolution|parser.ParseComments) // comments: //gbc:shared arc (sharedArcDoc)
 		if err != nil {
 			continue
 		}
@@ -146,6 +146,12 @@ func ifaceMethodSummaries(name string, it *ast.InterfaceType) []FuncSummary {
 			if id, ok := params[0].Type.(*ast.Ident); ok && id.Name == "mut" {
 				recv, params = "mut", params[1:] // Close(mut), Log(_ mut, args ...any)
 			}
+		} else if len(params) > 0 && params[0].Names[0].Name == "mut" {
+			// Exec(mut, ctx C, q string): Go's parser groups the
+			// marker with the first parameter's name (M80 T4)
+			first := *params[0]
+			first.Names = first.Names[1:]
+			recv, params = "mut", append([]*ast.Field{&first}, params[1:]...)
 		}
 		fd := &ast.FuncDecl{Name: f.Names[0], Type: &ast.FuncType{Params: &ast.FieldList{List: params}, Results: ft.Results}}
 		ps, _ := declModes(fd)

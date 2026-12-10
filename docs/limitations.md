@@ -1055,6 +1055,41 @@ items: [ROADMAP.md](../ROADMAP.md).
   `*time.Time` moved in becomes a copy of the `time.Time` (as Go's).
   A `decimalDecompose` behind a pointer is returned as the pointer
   (Go: the pointee).
+* `database/sql` core (M80 T4) is Go 1.26.2's `sql.go`, `convert.go`
+  (the argument conversions; `Scan`'s are T5) and `ctxutil.go`, without
+  `Stmt`, `Tx` and `Scan` (T5, T6), with these `GBC (M80)` edits.
+  Sharing: `*DB` and `*Conn` are `//gbc:shared arc` handles of their
+  state (`dbState`, `connState`); a connection (`driverConn`), a
+  registered driver (`sharedDriver`) and a driver statement
+  (`driverStmt`) are arc handles too; `driverConn` has no `db` field
+  (a cycle), its `inUse` and `dbmuClosed` are atomics and `returnedAt`
+  has its own mutex; the connector is behind a read-write lock
+  (`cmu`). Destructors: `DB.Close`, `Conn.Close` and `Rows.Close` are
+  `//gbc:closer`, so a `DB`, `Conn` or `Rows` the program forgets to
+  close is closed when its last handle drops (Go leaks it); a second
+  `Close` returns nil without running, as Go's `DB.Close` and
+  `Rows.Close` do (Go's `Conn.Close` returns `sql.ErrConnDone`). Goroutines:
+  Go's per-DB opener goroutine is replaced by one short-lived goroutine
+  per pending open request (0076 decision 3), and goroutines that code
+  holding the pool's mutex asks for (an opener, the cleaner) are
+  started once it is released (`runPending`); `OpenDB` starts none.
+  Lock hand-offs: the select that unlocks in a case is a `ctxDone` test,
+  the wait for a connection is `waitConn`, the cleaner reads its
+  channel under the lock and waits outside it, `connRequestSet` finds an
+  element by the number `Add` gave it. Values: `Driver()` returns a
+  handle of the driver (a value of an unexported type calling its
+  `Open`), not the driver; the arguments of `Exec` and `Query` move into
+  the call and each attempt (a retry after `driver.ErrBadConn`, the
+  statement after `driver.ErrSkip`) converts them again from a borrow
+  (basic kinds, `[]byte`, `time.Time` and `NamedArg` of those copied
+  exactly); an error kept for a second call is returned as a new error
+  with the same message, or the same sentinel; a `releaser` value
+  replaces Go's `releaseConn` function values and the column checkers
+  are constants instead of function values; `nowFunc` is a function. No
+  `Rows` is closed by its context yet (`awaitDone`, T6). The test
+  driver `fakedb` (`stdlib/gosrc/database/sql/internal/fakedb`, not
+  embedded) is Go's `fakedb_test.go` adapted: no transactions, the test
+  hooks are counters, stored values are copied.
 * I/O (M13.3): only the functions listed in
   `docs/design/0015-stdlib-io.md`; no directories, `os.Stat`, `exec`,
   signals, `io.Copy`/`MultiWriter`/pipes, `bufio.ReadWriter`. Timers

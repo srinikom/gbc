@@ -1,0 +1,7 @@
+open while in use: 1
+after forgotten: all closed: true
+after shared: all closed: true
+stopped early
+after early: all closed: true
+recovered: in the middle
+after panic: all closed: true true

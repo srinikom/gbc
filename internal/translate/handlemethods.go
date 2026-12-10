@@ -26,6 +26,17 @@ func (t *translator) handleRecv(v *types.Var) bool {
 	if !ok || !t.rcTypes[n.Obj()] || !t.isReceiver(v) {
 		return false
 	}
+	// a receiver passed to a handle method makes its method one (M80
+	// T4); in a cycle of such calls, a method being decided is not one
+	// yet (the least fixpoint)
+	if t.handleVisiting[v] {
+		return false
+	}
+	if t.handleVisiting == nil {
+		t.handleVisiting = map[*types.Var]bool{}
+	}
+	t.handleVisiting[v] = true
+	defer delete(t.handleVisiting, v)
 	return t.effects(v)&(effEscape|effNil|effReassign) != 0
 }
 

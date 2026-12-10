@@ -94,7 +94,8 @@ type Driver interface {
 	//
 	// The returned connection is only used by one goroutine at a
 	// time.
-	Open(name string) (Conn, error)
+	//gbc:param name=ref
+	Open(name ref[string]) (Conn, error)
 }
 
 // If a [Driver] implements DriverContext, then [database/sql.DB] will call
@@ -106,7 +107,8 @@ type Driver interface {
 type DriverContext interface {
 	// OpenConnector must parse the name in the same format that Driver.Open
 	// parses the name parameter.
-	OpenConnector(name string) (Connector, error)
+	//gbc:param name=ref
+	OpenConnector(name ref[string]) (Connector, error)
 }
 
 // A Connector represents a driver in a fixed configuration
@@ -135,7 +137,10 @@ type Connector interface {
 	//
 	// The returned connection is only used by one goroutine at a
 	// time.
-	Connect(context.Context) (Conn, error)
+	// GBC (M80): the parameter is named for the directive.
+	//
+	//gbc:param ctx=ref
+	Connect(ctx ref[context.Context]) (Conn, error)
 
 	// Driver returns the underlying Driver of the Connector,
 	// mainly to maintain compatibility with the Driver method
@@ -172,7 +177,8 @@ var ErrBadConn = errors.New("driver: bad connection")
 // If Conn.Ping returns [ErrBadConn], [database/sql.DB.Ping] and [database/sql.DB.PingContext] will remove
 // the [Conn] from pool.
 type Pinger interface {
-	Ping(ctx context.Context) error
+	//gbc:param ctx=ref
+	Ping(ctx ref[context.Context]) error
 }
 
 // Execer is an optional interface that may be implemented by a [Conn].
@@ -186,7 +192,8 @@ type Pinger interface {
 // Deprecated: Drivers should implement [ExecerContext] instead.
 type Execer interface {
 	//gbc:mut
-	Exec(mut, query string, args []Value) (Result, error)
+	//gbc:param query=ref args=own
+	Exec(mut, query ref[string], args []Value) (Result, error)
 }
 
 // ExecerContext is an optional interface that may be implemented by a [Conn].
@@ -201,7 +208,8 @@ type Execer interface {
 // ExecContext must honor the context timeout and return when the context is canceled.
 type ExecerContext interface {
 	//gbc:mut
-	ExecContext(mut, ctx context.Context, query string, args []NamedValue) (Result, error)
+	//gbc:param ctx=ref query=ref args=own
+	ExecContext(mut, ctx ref[context.Context], query ref[string], args []NamedValue) (Result, error)
 }
 
 // Queryer is an optional interface that may be implemented by a [Conn].
@@ -215,7 +223,8 @@ type ExecerContext interface {
 // Deprecated: Drivers should implement [QueryerContext] instead.
 type Queryer interface {
 	//gbc:mut
-	Query(mut, query string, args []Value) (Rows, error)
+	//gbc:param query=ref args=own
+	Query(mut, query ref[string], args []Value) (Rows, error)
 }
 
 // QueryerContext is an optional interface that may be implemented by a [Conn].
@@ -230,7 +239,8 @@ type Queryer interface {
 // QueryContext must honor the context timeout and return when the context is canceled.
 type QueryerContext interface {
 	//gbc:mut
-	QueryContext(mut, ctx context.Context, query string, args []NamedValue) (Rows, error)
+	//gbc:param ctx=ref query=ref args=own
+	QueryContext(mut, ctx ref[context.Context], query ref[string], args []NamedValue) (Rows, error)
 }
 
 // Conn is a connection to a database. It is not used concurrently
@@ -240,7 +250,8 @@ type QueryerContext interface {
 type Conn interface {
 	// Prepare returns a prepared statement, bound to this connection.
 	//gbc:mut
-	Prepare(mut, query string) (Stmt, error)
+	//gbc:param query=ref
+	Prepare(mut, query ref[string]) (Stmt, error)
 
 	// Close invalidates and potentially stops any current
 	// prepared statements and transactions, marking this
@@ -269,7 +280,8 @@ type ConnPrepareContext interface {
 	// context is for the preparation of the statement,
 	// it must not store the context within the statement itself.
 	//gbc:mut
-	PrepareContext(mut, ctx context.Context, query string) (Stmt, error)
+	//gbc:param ctx=ref query=ref
+	PrepareContext(mut, ctx ref[context.Context], query ref[string]) (Stmt, error)
 }
 
 // IsolationLevel is the transaction isolation level stored in [TxOptions].
@@ -301,7 +313,8 @@ type ConnBeginTx interface {
 	// value is true to either set the read-only transaction property if supported
 	// or return an error if it is not supported.
 	//gbc:mut
-	BeginTx(mut, ctx context.Context, opts TxOptions) (Tx, error)
+	//gbc:param ctx=ref
+	BeginTx(mut, ctx ref[context.Context], opts TxOptions) (Tx, error)
 }
 
 // SessionResetter may be implemented by [Conn] to allow drivers to reset the
@@ -311,7 +324,8 @@ type SessionResetter interface {
 	// if the connection has been used before. If the driver returns ErrBadConn
 	// the connection is discarded.
 	//gbc:mut
-	ResetSession(mut, ctx context.Context) error
+	//gbc:param ctx=ref
+	ResetSession(mut, ctx ref[context.Context]) error
 }
 
 // Validator may be implemented by [Conn] to allow drivers to
@@ -367,6 +381,7 @@ type Stmt interface {
 	//
 	// Deprecated: Drivers should implement StmtExecContext instead (or additionally).
 	//gbc:mut
+	//gbc:param args=own
 	Exec(mut, args []Value) (Result, error)
 
 	// Query executes a query that may return rows, such as a
@@ -374,6 +389,7 @@ type Stmt interface {
 	//
 	// Deprecated: Drivers should implement StmtQueryContext instead (or additionally).
 	//gbc:mut
+	//gbc:param args=own
 	Query(mut, args []Value) (Rows, error)
 }
 
@@ -384,7 +400,8 @@ type StmtExecContext interface {
 	//
 	// ExecContext must honor the context timeout and return when it is canceled.
 	//gbc:mut
-	ExecContext(mut, ctx context.Context, args []NamedValue) (Result, error)
+	//gbc:param ctx=ref args=own
+	ExecContext(mut, ctx ref[context.Context], args []NamedValue) (Result, error)
 }
 
 // StmtQueryContext enhances the [Stmt] interface by providing Query with context.
@@ -394,7 +411,8 @@ type StmtQueryContext interface {
 	//
 	// QueryContext must honor the context timeout and return when it is canceled.
 	//gbc:mut
-	QueryContext(mut, ctx context.Context, args []NamedValue) (Rows, error)
+	//gbc:param ctx=ref args=own
+	QueryContext(mut, ctx ref[context.Context], args []NamedValue) (Rows, error)
 }
 
 // ErrRemoveArgument may be returned from [NamedValueChecker] to instruct the
@@ -422,7 +440,12 @@ type NamedValueChecker interface {
 	// CheckNamedValue is called before passing arguments to the driver
 	// and is called in place of any ColumnConverter. CheckNamedValue must do type
 	// validation and conversion as appropriate for the driver.
-	CheckNamedValue(*NamedValue) error
+	//
+	// GBC (M80): the argument is lent mutably for the call (nv names it
+	// for the directive).
+	//
+	//gbc:param nv=mut
+	CheckNamedValue(nv mut[NamedValue]) error
 }
 
 // ColumnConverter may be optionally implemented by [Stmt] if the
@@ -459,8 +482,13 @@ type Rows interface {
 	// The dest should not be written to outside of Next. Care
 	// should be taken when closing Rows not to modify
 	// a buffer held in dest.
+	//
+	// GBC (M80): dest is lent for the call (a mutable view), so that
+	// database/sql keeps the row's values.
+	//
 	//gbc:mut
-	Next(mut, dest []Value) error
+	//gbc:param dest=mutview
+	Next(mut, dest mutview[Value]) error
 }
 
 // RowsNextResultSet extends the [Rows] interface by providing a way to signal
