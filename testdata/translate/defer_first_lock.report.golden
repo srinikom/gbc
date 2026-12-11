@@ -1,0 +1,14 @@
+GBC decisions:
+  defer_first_lock.go:14: type nodeMuGuarded struct { ifname string; nodeID [6]byte }
+  defer_first_lock.go:20: func NodeInterface() string
+  defer_first_lock.go:26: func SetNodeID(id view[byte]) bool
+  defer_first_lock.go:37: func NodeID() [6]byte
+  defer_first_lock.go:48: func Label() string
+  defer_first_lock.go:54: func SetLabel(s ref[string])
+  defer_first_lock.go:60: type Counter struct { mu rwmutex[CounterGuarded] }
+  defer_first_lock.go:63: type CounterGuarded struct { n map[string]int }
+  defer_first_lock.go:65: func (c ref[Counter]) Add(k ref[string])
+  defer_first_lock.go:71: func (c ref[Counter]) Get(k ref[string]) int
+  defer_first_lock.go:77: func main()
+
+ok: translates with no directives needed

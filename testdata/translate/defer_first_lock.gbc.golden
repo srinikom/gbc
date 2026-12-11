@@ -1,0 +1,94 @@
+package main
+
+// A deferred Unlock written just before its Lock (google/uuid's
+// NodeInterface, SetNodeID and ClockSequence shapes) is the lock region
+// Lock; defer Unlock (docs/design/0074-globals-written-after-start.md
+// decision 1): on a package-level mutex, on a mutex field and with an
+// RWMutex reader, called from several goroutines.
+
+import (
+	"fmt"
+	"sync"
+)
+
+type nodeMuGuarded struct {
+	ifname string
+	nodeID [6]byte
+}
+
+var nodeMu = mutex(nodeMuGuarded{})
+
+func NodeInterface() string {
+	_g := nodeMu.Lock()
+	return clone(_g.ifname)
+}
+
+func SetNodeID(id view[byte]) bool {
+	if len(id) < 6 {
+		return false
+	}
+	_g2 := nodeMu.Lock()
+	copy(mut(_g2.nodeID[:]), id)
+	_g2.ifname = "user"
+	return true
+}
+
+func NodeID() [6]byte {
+	_g3 := nodeMu.Lock()
+	return _g3.nodeID
+}
+
+var (
+	label = mutex("none")
+)
+
+func Label() string {
+	_g4 := label.Lock()
+	return clone((*_g4))
+}
+
+func SetLabel(s ref[string]) {
+	_g5 := label.Lock()
+	(*_g5) = clone(*s)
+}
+
+type Counter struct {
+	mu rwmutex[CounterGuarded]
+}
+
+type CounterGuarded struct {
+	n map[string]int
+}
+
+func (c ref[Counter]) Add(k ref[string]) {
+	_g6 := c.mu.Lock()
+	_g6.n[clone(*k)]++
+}
+
+func (c ref[Counter]) Get(k ref[string]) int {
+	_g7 := c.mu.RLock()
+	return _g7.n[(*k)]
+}
+
+func main() {
+	fmt.Printf("%q\n", NodeInterface())
+	fmt.Println(SetNodeID([]byte{1, 2}[:]), Label())
+	c := &Counter{mu: rwmutex(CounterGuarded{n: map[string]int{}})}
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Go(func() {
+			i := i
+			SetNodeID([]byte{byte(i), 2, 3, 4, 5, 6}[:])
+			_t1 := fmt.Sprint("worker", i%1)
+			SetLabel(&_t1)
+			for j := 0; j < 100; j++ {
+				c.Add(&"hits")
+			}
+			_ = c.Get(&"hits")
+		})
+	}
+	wg.Wait()
+	id := NodeID()
+	fmt.Println(id[1:], NodeInterface())
+	fmt.Println(c.Get(&"hits"), Label())
+}

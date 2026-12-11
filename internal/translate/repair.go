@@ -572,6 +572,20 @@ func (t *translator) guardedPlace(e ast.Expr, name string) bool {
 			return t.guardedPlace(ix.X, name[:i])
 		}
 	}
+	if id, ok := e.(*ast.Ident); ok {
+		// a guarded package-level variable: _g.v, or *_g when the
+		// mutex guards only it (mutex.go)
+		v, _ := t.info.Uses[id].(*types.Var)
+		p := t.guardedBy[v]
+		if v == nil || p == nil || p.kind == muField {
+			return false
+		}
+		if p.tname == "" {
+			return strings.HasPrefix(name, "*") && !strings.ContainsAny(name[1:], ".[")
+		}
+		i := strings.LastIndex(name, ".")
+		return i > 0 && name[i+1:] == id.Name && !strings.ContainsAny(name[:i], ".[")
+	}
 	se, ok := e.(*ast.SelectorExpr)
 	if !ok {
 		return false

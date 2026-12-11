@@ -149,7 +149,20 @@ func (t *translator) planMutexes() {
 				if r.read {
 					want = "RUnlock"
 				}
-				for j := i + 1; j < len(list); j++ {
+				// defer m.Unlock() immediately followed by m.Lock() is the
+				// region m.Lock(); defer m.Unlock() (0074 decision 1)
+				if i > 0 && !paired[list[i-1]] {
+					if mu0, recv0, name0, def0 := t.muCall(list[i-1]); mu0 == mu && recv0 == recv && name0 == want && def0 {
+						r.unlock, r.deferred = list[i-1], true
+						paired[list[i-1]] = true
+						r.from, r.to = s.End(), end
+						if !t.isFuncBody(n) {
+							m := t.srcOf(list[i-1].(*ast.DeferStmt).Call.Fun.(*ast.SelectorExpr).X)
+							t.errorf(list[i-1].Pos(), "defer %s.%s() in a nested block holds %s until the function returns in Go, but GBC's lock ends with the block: lock in the function's top-level block, or call %s.%s() at the end of this block", m, want, m, m, want)
+						}
+					}
+				}
+				for j := i + 1; r.unlock == nil && j < len(list); j++ {
 					mu2, recv2, name2, def2 := t.muCall(list[j])
 					if mu2 != mu || recv2 != recv {
 						continue

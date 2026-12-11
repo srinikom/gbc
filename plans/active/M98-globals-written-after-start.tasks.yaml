@@ -9,8 +9,17 @@ tasks:
       - "translate golden (testdata/translate): the defer-first pair lowers to the same guard as Lock; defer Unlock"
       - "gofmt, go vet ./..., roadmap check, go test ./internal/translate ./internal/driver (affected fixtures)"
       - "re-run google/uuid on a scratch copy; record its errors (expected: the helper and rander errors of 0074 Motivation) in progress/M98"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane f)"
+    since: 2026-12-11
+    evidence:
+      - "internal/translate/mutex.go: planMutexes pairs a Lock with a deferred Unlock (RLock with RUnlock) of the same mutex and receiver immediately before it in the same block; the region and its lowering are those of Lock; defer Unlock; 0047 decision 7's nested-block message applies to the pair. repair.go guardedPlace: a guarded package-level variable named through its guard (_g.v, *_g) is the Go identifier, so a returned guarded string is copied exactly as a guarded field already was (uuid's NodeInterface returns ifname; it failed with 'cannot move out of ifname, which is behind a lock guard' in either order)"
+      - "testdata/run/defer_first_lock.go (gocompat; uuid NodeInterface/SetNodeID/NodeID on a package-level mutex of two variables, a one-variable mutex, an RWMutex field with defer-first Unlock/RUnlock pairs; 8 goroutines): go test ./internal/driver -run 'TestRunFixtures/defer_first_lock$|TestGoCompat/defer_first_lock$' ok on both runtimes, output equal to go run; GBC_SANITIZE=1 ok; GBC_SANITIZE=thread ok"
+      - "testdata/fail/defer_first_lock_bad.go (statement between defer and Lock, defer Unlock + RLock, a pair in a nested block; 5 annotations, messages unchanged): TestFailFixtures/defer_first_lock_bad ok"
+      - "testdata/translate/defer_first_lock.go + .gbc.golden (_g := nodeMu.Lock() where the pair was, the defer removed; return clone(_g.ifname)) and .report.golden"
+      - "make fmt-check, go vet ./..., genroadmap -check: ok; go test ./internal/translate -parallel 6 -timeout 60m: ok except the new fixture's then-missing goldens (report, corpus .out), regenerated and re-run ok; go test ./stdlib/lower ./internal/gotest: ok"
+      - "google/uuid v1.6.0 scratch copy (tests removed), gbc check: 7 errors, all of 0074 Motivation's helper/rander kind: node.go:36, node.go:64, version1.go:38, version6.go:50 (nodeMu is locked here and this call may lock it again), node_net.go:22 interfaces, time.go:63 clockSeq, uuid.go:321 rander (modified after initialization); the defer-first errors are gone"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T2
     description: "0074 decision 2: //gbc:locked mu on package-level functions for a package-level mutex, inferred for unexported functions used only by direct calls inside lock regions of mu or other locked helpers (greatest fixed point); variables written in locked helpers join mu's guarded set (uuid's interfaces, clockSeq, lasttime, lastV7time)"
     deps: [T1]
