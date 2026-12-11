@@ -1045,7 +1045,9 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 			fix = Fix{File: t.fset.Position(pos).Filename, Line: t.fset.Position(pos).Line, Directive: "//gbc:clone"}
 			msg += "; a sub-slice borrows its slice in GBC (" + fix.add(t.fset.Position(pos)) + " to copy it, which changes behavior if either is modified afterwards)"
 		}
-	} else if d.cat != "send" && (strings.Contains(d.msg, "(type ref[") || strings.Contains(d.msg, "(type mut[")) {
+	} else if d.cat != "send" && (strings.Contains(d.msg, "(type ref[") || strings.Contains(d.msg, "(type mut[")) && !strings.Contains(d.msg, "has no field or method") {
+		// (an undefined field or method of a borrowed value is not
+		// about lifetimes: "undefined" stands alone)
 		// (a send diagnostic about a borrow is about goroutines, not
 		// lifetimes: GBC's message stands, 0051)
 		if r := t.tempRecvAt(pos); r != "" {

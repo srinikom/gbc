@@ -64,8 +64,54 @@ type Request struct {
 	// the body (GBC reads bodies whole; Go fills it at the body's EOF).
 	Trailer Header
 
+	// Pattern is the ServeMux pattern that matched the request. It is
+	// empty if the request was not matched against a pattern.
+	Pattern string
+
 	ctx     context.Context // nil: context.Background() (WithContext, Clone)
 	mpState int             // mpNone, mpByReader or mpByParse (wire.go)
+
+	// the matched pattern's wildcard names and their values (Go keeps
+	// the pattern itself), and the values SetPathValue set for other
+	// names
+	pathNames   []string
+	matches     []string
+	otherValues map[string]string
+}
+
+// PathValue returns the value for the named path wildcard in the
+// ServeMux pattern that matched the request. It returns the empty
+// string if the request was not matched against a pattern or there is
+// no such wildcard in the pattern.
+func (r ref[Request]) PathValue(name ref[string]) string {
+	if i := r.patIndex(name); i >= 0 {
+		return clone(r.matches[i])
+	}
+	return clone(r.otherValues[(*name)])
+}
+
+// SetPathValue sets name to value, so that subsequent calls to
+// r.PathValue(name) return value.
+func (r mut[Request]) SetPathValue(name ref[string], value ref[string]) {
+	if i := r.patIndex(name); i >= 0 {
+		r.matches[i] = clone(*value)
+	} else {
+		if r.otherValues == nil {
+			r.otherValues = map[string]string{}
+		}
+		r.otherValues[clone(*name)] = clone(*value)
+	}
+}
+
+// patIndex returns the index of name in the matched pattern's
+// wildcards, or -1.
+func (r ref[Request]) patIndex(name ref[string]) int {
+	for i := range r.pathNames {
+		if r.pathNames[i] == (*name) {
+			return i
+		}
+	}
+	return -1
 }
 
 // body is a request or response body: the bytes, read once into
@@ -225,8 +271,8 @@ func (r ref[Request]) parsePostForm() (url.Values, error) {
 	if i := strings.IndexByte(&ct, ';'); i >= 0 {
 		ct = ct[:i]
 	}
-	_t13 := strings.TrimSpace(&ct)
-	ct = strings.ToLower(&_t13)
+	_t25 := strings.TrimSpace(&ct)
+	ct = strings.ToLower(&_t25)
 	if ct != "application/x-www-form-urlencoded" {
 		return nil, nil
 	}
@@ -234,8 +280,8 @@ func (r ref[Request]) parsePostForm() (url.Values, error) {
 	if err != nil {
 		return nil, err
 	}
-	_t14 := string(b)
-	return url.ParseQuery(&_t14)
+	_t26 := string(b)
+	return url.ParseQuery(&_t26)
 }
 
 // FormValue returns the first value for the named component of the
@@ -422,8 +468,8 @@ func (cr mut[connReader]) readHeader(c func(n int) ([]byte, error)) (Header, err
 				return nil, errInvalidHeaderName
 			}
 		}
-		_t15 := strings.Trim(&v, &" \t")
-		h.Add(&k, &_t15)
+		_t27 := strings.Trim(&v, &" \t")
+		h.Add(&k, &_t27)
 	}
 }
 
@@ -441,16 +487,16 @@ func (cr mut[connReader]) readBody(c func(n int) ([]byte, error), h ref[Header],
 		return b, -1, trailer, err
 	}
 	if cl := h.Values(&"Content-Length"); len(cl) > 0 {
-		_t16 := cl[1:]
-		for _i11 := range _t16 {
-			v := &_t16[_i11]
+		_t28 := cl[1:]
+		for _i11 := range _t28 {
+			v := &_t28[_i11]
 			if (*v) != cl[0] {
-				_t17 := strings.Join(cl[:], &", ")
-				return nil, 0, nil, errors.New("http: message cannot contain multiple Content-Length headers; got " + strconv.Quote(&_t17))
+				_t29 := strings.Join(cl[:], &", ")
+				return nil, 0, nil, errors.New("http: message cannot contain multiple Content-Length headers; got " + strconv.Quote(&_t29))
 			}
 		}
-		_t18 := strings.TrimSpace(&cl[0])
-		n, err := strconv.ParseUint(&_t18, 10, 63)
+		_t30 := strings.TrimSpace(&cl[0])
+		n, err := strconv.ParseUint(&_t30, 10, 63)
 		if err != nil {
 			return nil, 0, nil, errors.New("bad Content-Length " + strconv.Quote(&cl[0]))
 		}
@@ -539,13 +585,13 @@ func ParseHTTPVersion(vers ref[string]) (major, minor int, ok bool) {
 	if vers[6] != '.' {
 		return 0, 0, false
 	}
-	_t19 := (*vers)[5:6]
-	maj, err := strconv.ParseUint(&_t19, 10, 0)
+	_t31 := (*vers)[5:6]
+	maj, err := strconv.ParseUint(&_t31, 10, 0)
 	if err != nil {
 		return 0, 0, false
 	}
-	_t20 := (*vers)[7:8]
-	min, err := strconv.ParseUint(&_t20, 10, 0)
+	_t32 := (*vers)[7:8]
+	min, err := strconv.ParseUint(&_t32, 10, 0)
 	if err != nil {
 		return 0, 0, false
 	}
@@ -648,8 +694,8 @@ func readRequest(cr mut[connReader], c func(n int) ([]byte, error)) (*Request, e
 // shouldClose reports whether the connection closes after this
 // message (Connection: close, or HTTP/1.0 without keep-alive).
 func shouldClose(major, minor int, h ref[Header]) bool {
-	_t21 := h.Get(&"Connection")
-	conn := strings.ToLower(&_t21)
+	_t33 := h.Get(&"Connection")
+	conn := strings.ToLower(&_t33)
 	if major < 1 || major == 1 && minor == 0 {
 		return !strings.Contains(&conn, &"keep-alive")
 	}

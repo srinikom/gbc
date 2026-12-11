@@ -62,8 +62,54 @@ type Request struct {
 	// the body (GBC reads bodies whole; Go fills it at the body's EOF).
 	Trailer Header
 
+	// Pattern is the ServeMux pattern that matched the request. It is
+	// empty if the request was not matched against a pattern.
+	Pattern string
+
 	ctx     context.Context // nil: context.Background() (WithContext, Clone)
 	mpState int             // mpNone, mpByReader or mpByParse (wire.go)
+
+	// the matched pattern's wildcard names and their values (Go keeps
+	// the pattern itself), and the values SetPathValue set for other
+	// names
+	pathNames   []string
+	matches     []string
+	otherValues map[string]string
+}
+
+// PathValue returns the value for the named path wildcard in the
+// ServeMux pattern that matched the request. It returns the empty
+// string if the request was not matched against a pattern or there is
+// no such wildcard in the pattern.
+func (r *Request) PathValue(name string) string {
+	if i := r.patIndex(name); i >= 0 {
+		return r.matches[i]
+	}
+	return r.otherValues[name]
+}
+
+// SetPathValue sets name to value, so that subsequent calls to
+// r.PathValue(name) return value.
+func (r *Request) SetPathValue(name, value string) {
+	if i := r.patIndex(name); i >= 0 {
+		r.matches[i] = value
+	} else {
+		if r.otherValues == nil {
+			r.otherValues = map[string]string{}
+		}
+		r.otherValues[name] = value
+	}
+}
+
+// patIndex returns the index of name in the matched pattern's
+// wildcards, or -1.
+func (r *Request) patIndex(name string) int {
+	for i := range r.pathNames {
+		if r.pathNames[i] == name {
+			return i
+		}
+	}
+	return -1
 }
 
 // body is a request or response body: the bytes, read once into

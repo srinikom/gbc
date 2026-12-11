@@ -1,0 +1,14 @@
+[201 created 201 created 201 created 201 created 201 created 201 created 201 created 201 created]
+[200 item 1 200 item 2 200 item 3 200 item 4 200 item 5 200 item 6 200 item 7 200 item 8]
+POST /items/ -> 201 created 9 allow="" loc=""
+GET /items/9 -> 200 item 9 = solo (GET /items/{id}) allow="" loc=""
+DELETE /items/3 -> 200 deleted 3 allow="" loc=""
+GET /items/3 -> 404 404 page not found allow="" loc=""
+DELETE /items/3 -> 404 404 page not found allow="" loc=""
+PUT /items/1 -> 405 Method Not Allowed allow="DELETE, GET, HEAD, POST" loc=""
+GET /items -> 405 Method Not Allowed allow="POST" loc=""
+GET /files/a/b/c.txt -> 200 file "a/b/c.txt" allow="" loc=""
+GET /files/ -> 200 file "" allow="" loc=""
+GET / -> 200 root allow="" loc=""
+GET /nothing -> 404 404 page not found allow="" loc=""
+HEAD /items/1 -> 200  allow="" loc=""

@@ -137,61 +137,16 @@ func htmlEscape(s ref[string]) string {
 	return string(b)
 }
 
-// parsePattern splits a mux pattern "[METHOD ]PATH" (0050 decision
-// 10); the error text is empty when the pattern is valid.
-func parsePattern(pattern ref[string]) (string, string, string) {
-	if (*pattern) == "" {
-		return "", "", "empty pattern"
-	}
-	method := ""
-	p := clone(*pattern)
-	if i := strings.IndexAny(pattern, &" \t"); i >= 0 {
-		method = (*pattern)[:i]
-		_t10 := (*pattern)[i+1:]
-		p = strings.TrimLeft(&_t10, &" \t")
-		if !validMethod(&method) {
-			return "", "", "invalid method " + strconv.Quote(&method)
-		}
-	}
-	if p == "" || p[0] != '/' {
-		return "", "", "host/path missing /"
-	}
-	if strings.ContainsAny(&p, &"{}") {
-		return "", "", "wildcards are not supported by GBC's ServeMux"
-	}
-	return method, p, ""
-}
-
-// pathMatches reports whether a pattern's path matches the request
-// path: exactly, or as a subtree when it ends in a slash.
-func pathMatches(pattern ref[string], p ref[string]) bool {
-	if strings.HasSuffix(pattern, &"/") {
-		return strings.HasPrefix(p, pattern)
-	}
-	return (*pattern) == (*p)
-}
-
-// addAllow adds method (and HEAD for GET) to the Allow list.
-func addAllow(allow []string, method ref[string]) []string {
-	if !contains(allow[:], method) {
-		allow = append(allow, clone(*method))
-	}
-	if (*method) == "GET" && !contains(allow[:], &"HEAD") {
-		allow = append(allow, "HEAD")
-	}
-	return allow
-}
-
 func sortStrings(s mutview[string]) { sort.Strings(s) }
 
 // hasToken reports whether token is one of the comma-separated values
 // of v, ignoring case.
 func hasToken(v ref[string], token ref[string]) bool {
-	_t11 := strings.Split(v, &",")
-	for _i8 := range _t11 {
-		t := &_t11[_i8]
-		_t12 := strings.TrimSpace(t)
-		if strings.EqualFold(&_t12, token) {
+	_t10 := strings.Split(v, &",")
+	for _i8 := range _t10 {
+		t := &_t10[_i8]
+		_t11 := strings.TrimSpace(t)
+		if strings.EqualFold(&_t11, token) {
 			return true
 		}
 	}

@@ -656,6 +656,28 @@ sent one at a time (`Reserve`/`Release` count them), owned by the
   cleaning redirects; `Request.PathValue`/`SetPathValue` (the request
   owns its matches). `GODEBUG=httpmuxgo121` is not read.
 
+**Implemented (M99 T7, 2026-12-10): the mux.** `pattern.go` is Go's
+(parsing, `conflictsWith`, `describeConflict`, `commonPath`,
+`differencePath`), with errors as strings. Default taken under the
+human's delegation of 2026-12-10 (pending review): `routing_tree.go`
+and `routing_index.go` are not lowered; the mux keeps its routes in a
+list behind its read-write lock and checks conflicts against every
+route (Go's index only narrows the candidates), and `matchPath` ranks
+each pattern's match as the tree's depth-first search orders it (per
+segment a literal, then `{name}` — with an empty literal segment, which
+Go's tree stores in the same child —, then `{name...}`), after Go's
+host and method order (the request's host before none, the method
+before GET for HEAD before none), so the mux picks the pattern Go's
+tree finds (`TestStdDifferentialHTTPMux` over Go's tables,
+`FuzzHTTPMuxPattern`). Cost: linear in the routes per request
+(docs/performance.md is unaffected: no benchmark covers the mux).
+Conflict panics name "registered at unknown location". `Request`
+gains `Pattern` and keeps the wildcard names, values and
+`SetPathValue`'s other values (copied by `WithContext`/`Clone`). The
+translator no longer adds the lifetime hint ("Go pointers into a
+value's storage ...") to an undefined field or method of a borrowed
+value.
+
 ### 15. `os.Process` and `os.Root` — Decided (delegated)
 
 * `FindProcess` (never fails on Unix, as Go), `StartProcess`

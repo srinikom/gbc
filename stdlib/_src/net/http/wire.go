@@ -200,8 +200,8 @@ func (r mut[Response]) Write(w ref[io.Writer]) error {
 			text = "status code " + strconv.Itoa(r.StatusCode)
 		}
 	} else {
-		_t23 := strconv.Itoa(r.StatusCode) + " "
-		text = strings.TrimPrefix(&text, &_t23)
+		_t35 := strconv.Itoa(r.StatusCode) + " "
+		text = strings.TrimPrefix(&text, &_t35)
 	}
 	b := []byte(fmt.Sprintf("HTTP/%d.%d %03d %s\r\n", r.ProtoMajor, r.ProtoMinor, r.StatusCode, text))
 	var body []byte
@@ -223,9 +223,9 @@ func (r mut[Response]) Write(w ref[io.Writer]) error {
 	}
 	_c2 := closing
 	if _c2 {
-		_t25 := r.Header.Get(&"Connection")
-		_t24 := strings.ToLower(&_t25)
-		_c2 = !strings.Contains(&_t24, &"close")
+		_t37 := r.Header.Get(&"Connection")
+		_t36 := strings.ToLower(&_t37)
+		_c2 = !strings.Contains(&_t36, &"close")
 	}
 	if _c2 {
 		b = append(b, "Connection: close\r\n"...)
@@ -300,6 +300,16 @@ func (r mut[Request]) copyWith(ctx context.Context) *Request {
 	if r.PostForm != nil {
 		r2.PostForm = cloneValues(&r.PostForm)
 	}
+	r2.Pattern = r.Pattern + ""
+	r2.pathNames = append([]string(nil), clone(r.pathNames)...)
+	r2.matches = append([]string(nil), clone(r.matches)...)
+	if r.otherValues != nil {
+		r2.otherValues = map[string]string{}
+		for k, v := range r.otherValues {
+			v := clone(*v)
+			r2.otherValues[clone(*k)] = v
+		}
+	}
 	if r.Body != nil {
 		//gbc:take
 		b := take(r.Body)
@@ -325,11 +335,11 @@ func cloneURL(u ref[*url.URL]) *url.URL {
 	if u.User != nil {
 		p, ok := u.User.Password()
 		if ok {
-			_t26 := u.User.Username()
-			u2.User = url.UserPassword(&_t26, &p)
+			_t38 := u.User.Username()
+			u2.User = url.UserPassword(&_t38, &p)
 		} else {
-			_t27 := u.User.Username()
-			u2.User = url.User(&_t27)
+			_t39 := u.User.Username()
+			u2.User = url.User(&_t39)
 		}
 	}
 	return u2

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -144,21 +145,22 @@ func Redirect(w mut[ResponseWriter], r mut[Request], url ref[string], code int) 
 	}
 }
 
-// A ServeMux matches the URL of each request against its patterns and
-// calls the handler of the closest match (0050 decision 10): "/path"
-// exactly, "/dir/" a subtree (the longest wins), "METHOD /path" for
-// one method (GET also matches HEAD). Its routes are behind a
+// A ServeMux matches each request against its patterns (Go 1.22's
+// syntax, pattern.go: [METHOD ][HOST]/[PATH] with {name}, {name...} and
+// {$}) and calls the handler of the most specific one (0078 decision
+// 14): a host pattern before one without, the request's method before
+// GET for HEAD before any method, then per segment a literal before
+// {name} before {name...} (Go's routing tree). Its routes are behind a
 // read-write lock, so registering takes a shared receiver and the
-// package-level DefaultServeMux works (0050 decision 9).
+// package-level DefaultServeMux works (0050 decision 9). Patterns are
+// matched one by one (Go indexes them in a tree).
 type ServeMux struct {
 	routes rwmutex[[]muxEntry]
 }
 
 type muxEntry struct {
-	pattern string
-	method  string
-	path    string
-	h       arc[Handler]
+	pat *pattern
+	h   arc[Handler]
 }
 
 // NewServeMux allocates and returns a new ServeMux.
@@ -168,8 +170,11 @@ func NewServeMux() *ServeMux { return new(ServeMux{routes: rwmutex([]muxEntry{})
 var DefaultServeMux *ServeMux = new(ServeMux{routes: rwmutex([]muxEntry{})})
 
 // Handle registers the handler for the given pattern. It panics if the
-// pattern is invalid or already registered.
+// pattern is invalid or conflicts with a registered one.
 func (mux ref[ServeMux]) Handle(pattern ref[string], handler Handler) {
+	if *pattern == "" {
+		panic("http: invalid pattern")
+	}
 	if handler == nil {
 		panic("http: nil handler")
 	}
@@ -179,6 +184,9 @@ func (mux ref[ServeMux]) Handle(pattern ref[string], handler Handler) {
 // HandleFunc registers the handler function for the given pattern.
 // GBC: a HandlerFunc (thread-safe, or LockedHandlerFunc's).
 func (mux ref[ServeMux]) HandleFunc(pattern ref[string], handler HandlerFunc) {
+	if *pattern == "" {
+		panic("http: invalid pattern")
+	}
 	if handler == nil {
 		panic("http: nil handler")
 	}
@@ -187,17 +195,20 @@ func (mux ref[ServeMux]) HandleFunc(pattern ref[string], handler HandlerFunc) {
 }
 
 func (mux ref[ServeMux]) register(pattern ref[string], h arc[Handler]) {
-	method, path, err := parsePattern(pattern)
+	pat, err := parsePattern(pattern)
 	if err != "" {
-		panic("parsing \"" + *pattern + "\": " + err)
+		panic("parsing " + strconv.Quote(pattern) + ": " + err)
 	}
 	g := mux.routes.Lock()
 	for i := range *g {
-		if (*g)[i].method == method && (*g)[i].path == path {
-			panic("pattern \"" + *pattern + "\" conflicts with pattern \"" + (*g)[i].pattern + "\":\n" + *pattern + " matches the same requests as " + (*g)[i].pattern)
+		e := &(*g)[i]
+		if pat.conflictsWith(&*e.pat) {
+			msg := "pattern " + strconv.Quote(&pat.str) + " (registered at unknown location) conflicts with pattern " + strconv.Quote(&e.pat.str) + " (registered at unknown location):\n" + describeConflict(&*pat, &*e.pat)
+			g.Unlock()
+			panic(msg)
 		}
 	}
-	*g = append(*g, muxEntry{pattern: clone(*pattern), method: method, path: path, h: h})
+	*g = append(*g, muxEntry{pat: pat, h: h})
 }
 
 // Handle registers the handler for the given pattern in
@@ -213,7 +224,8 @@ func HandleFunc(pattern ref[string], handler HandlerFunc) {
 }
 
 // ServeHTTP dispatches the request to the handler whose pattern most
-// closely matches the request URL.
+// closely matches the request URL, setting r.Pattern and the values
+// PathValue returns.
 func (mux ref[ServeMux]) ServeHTTP(w mut[ResponseWriter], r mut[Request]) {
 	if r.RequestURI == "*" {
 		if r.ProtoAtLeast(1, 1) {
@@ -222,67 +234,164 @@ func (mux ref[ServeMux]) ServeHTTP(w mut[ResponseWriter], r mut[Request]) {
 		w.WriteHeader(StatusBadRequest)
 		return
 	}
-	h, _ := mux.Handler(r)
+	h, pattern, names, matches := mux.find(r)
+	r.Pattern = pattern
+	r.pathNames = names
+	r.matches = matches
 	h.ServeHTTP(w, r)
 }
 
 // Handler returns the handler to use for the given request, consulting
-// r.Method and r.URL.Path, and the pattern that matched it (empty for a
-// redirect, a 405 or a 404 handler). GBC: a route's handler is shared
-// with the mux, handed out behind a reference count.
+// r.Method, r.Host and r.URL.Path, and the pattern that matched it (for
+// a redirect, the pattern the redirected path matches; empty for a 405
+// or a 404). GBC: a route's handler is shared with the mux, handed out
+// behind a reference count.
 func (mux ref[ServeMux]) Handler(r ref[Request]) (Handler, string) {
-	path := clone(r.URL.Path)
-	g := mux.routes.RLock()
+	h, pattern, _, _ := mux.find(r)
+	return h, pattern
+}
+
+// muxMatch is Go's routingNode.match over the routes: the index of the
+// pattern Go's tree finds for host, method and path (-1 if none) and
+// its wildcard values. A pattern of the request's host comes before one
+// without a host, the request's method before GET (for HEAD) before
+// none, then the smaller rank (pattern.matchPath).
+func muxMatch(es ref[[]muxEntry], host ref[string], method ref[string], path ref[string]) (int, []string) {
 	best := -1
-	methodMismatch := false
-	var allow []string
-	for i := range *g {
-		e := &(*g)[i]
-		if !pathMatches(&e.path, &path) {
+	bestKey := 0
+	bestRank := ""
+	var bestMatches []string
+	for i := range *es {
+		e := &(*es)[i]
+		hk := 0
+		if e.pat.host == "" {
+			hk = 1
+		} else if e.pat.host != *host {
 			continue
 		}
-		if e.method != "" && e.method != r.Method && !(e.method == "GET" && r.Method == "HEAD") {
-			methodMismatch = true
-			allow = addAllow(allow, &e.method)
+		mk := 0
+		if e.pat.method == *method {
+		} else if e.pat.method == "GET" && *method == "HEAD" {
+			mk = 1
+		} else if e.pat.method == "" {
+			mk = 2
+		} else {
 			continue
 		}
-		if best < 0 || moreSpecific(e, &(*g)[best]) {
+		ok, rank, ms := e.pat.matchPath(path)
+		if !ok {
+			continue
+		}
+		key := hk*3 + mk
+		if best < 0 || key < bestKey || key == bestKey && rank < bestRank {
 			best = i
+			bestKey = key
+			bestRank = rank
+			bestMatches = ms
 		}
 	}
-	if (best < 0 || (*g)[best].path != path) && !strings.HasSuffix(&path, &"/") {
-		// a subtree registered as /dir/ redirects /dir
-		for i := range *g {
-			e := &(*g)[i]
-			if e.path == path+"/" && (e.method == "" || e.method == r.Method || e.method == "GET" && r.Method == "HEAD") {
-				u := path + "/"
-				if r.URL.RawQuery != "" {
-					u += "?" + r.URL.RawQuery
-				}
-				g.RUnlock()
-				return RedirectHandler(&u, StatusTemporaryRedirect), ""
+	return best, bestMatches
+}
+
+// muxExact reports whether route n matches path exactly (Go's
+// exactMatch); false for no route.
+func muxExact(es ref[[]muxEntry], n int, path ref[string]) bool {
+	return n >= 0 && (*es)[n].pat.exactMatch(path)
+}
+
+// muxMethods returns the sorted methods of the patterns matching path,
+// or path with a slash added (Go's matchingMethods): those Allow lists.
+func muxMethods(es ref[[]muxEntry], host ref[string], path ref[string]) []string {
+	var ms []string
+	slashed := *path + "/"
+	trySlash := !strings.HasSuffix(path, &"/")
+	for i := range *es {
+		e := &(*es)[i]
+		if e.pat.method == "" || e.pat.host != "" && e.pat.host != *host {
+			continue
+		}
+		ok, _, _ := e.pat.matchPath(path)
+		if !ok && trySlash {
+			ok, _, _ = e.pat.matchPath(&slashed)
+		}
+		if ok && !contains(ms[:], &e.pat.method) {
+			ms = append(ms, clone(e.pat.method))
+		}
+	}
+	if contains(ms[:], &"GET") && !contains(ms[:], &"HEAD") {
+		ms = append(ms, "HEAD")
+	}
+	sortStrings(mut(ms))
+	return ms
+}
+
+// slashRedirect is the URL Go redirects to when path+"/" names a
+// subtree: the request's path cleaned, a slash, its query.
+func slashRedirect(u ref[url.URL]) string {
+	v := url.URL{Path: cleanPath(clone(u.Path)) + "/", RawQuery: clone(u.RawQuery)}
+	return v.String()
+}
+
+// find is Go's findHandler: the handler, the pattern, the pattern's
+// wildcard names and their values.
+func (mux ref[ServeMux]) find(r ref[Request]) (Handler, string, []string, []string) {
+	escapedPath := r.URL.EscapedPath()
+	host := ""
+	path := ""
+	redirect := ""
+	redirectPattern := ""
+	if r.Method == "CONNECT" {
+		// CONNECT requests are not canonicalized; a redirect for a
+		// subtree uses the URL's host
+		host = clone(r.URL.Host)
+		path = clone(escapedPath)
+	} else {
+		host = stripHostPort(&r.Host)
+		path = cleanPath(clone(escapedPath))
+	}
+	g := mux.routes.RLock()
+	n, matches := muxMatch(&*g, &host, &r.Method, &path)
+	if !muxExact(&*g, n, &path) && path != "" && !strings.HasSuffix(&path, &"/") {
+		slashed := path + "/"
+		n2, _ := muxMatch(&*g, &host, &r.Method, &slashed)
+		if muxExact(&*g, n2, &slashed) {
+			redirect = slashRedirect(&*r.URL)
+			if r.Method == "CONNECT" {
+				redirectPattern = cleanPath(clone(r.URL.Path)) + "/"
+			} else {
+				redirectPattern = clone((*g)[n2].pat.str)
 			}
 		}
 	}
-	if best < 0 {
-		g.RUnlock()
-		if methodMismatch {
-			sortStrings(mut(allow))
-			return new(methodNotAllowed{allow: strings.Join(allow[:], &", ")}), ""
+	if r.Method == "CONNECT" && redirect == "" {
+		host = clone(r.Host)
+		n, matches = muxMatch(&*g, &host, &r.Method, &path)
+	}
+	if r.Method != "CONNECT" && redirect == "" && path != escapedPath {
+		if n >= 0 {
+			redirectPattern = clone((*g)[n].pat.str)
 		}
-		return NotFoundHandler(), ""
+		v := url.URL{Path: clone(path), RawQuery: clone(r.URL.RawQuery)}
+		redirect = v.String()
 	}
-	h := clone((*g)[best].h)
-	pattern := clone((*g)[best].pattern)
+	if redirect != "" {
+		g.RUnlock()
+		return RedirectHandler(&redirect, StatusTemporaryRedirect), redirectPattern, nil, nil
+	}
+	if n < 0 {
+		allow := muxMethods(&*g, &host, &path)
+		g.RUnlock()
+		if len(allow) > 0 {
+			return new(methodNotAllowed{allow: strings.Join(allow[:], &", ")}), "", nil, nil
+		}
+		return NotFoundHandler(), "", nil, nil
+	}
+	e := &(*g)[n]
+	h := clone(e.h)
+	pattern := clone(e.pat.str)
+	names := e.pat.wildNames()
 	g.RUnlock()
-	return new(sharedHandler{h: h}), pattern
-}
-
-func moreSpecific(a ref[muxEntry], b ref[muxEntry]) bool {
-	if len(a.path) != len(b.path) {
-		return len(a.path) > len(b.path)
-	}
-	return a.method != "" && b.method == ""
+	return new(sharedHandler{h: h}), pattern, names, matches
 }
 
 // A Server defines parameters for running an HTTP server. The zero

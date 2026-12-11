@@ -1,7 +1,7 @@
 # Progress: M99-os-net-http-slog-coverage
 
 ## Current State  (rewritten each session)
-T1-T4 done (2026-12-10, lane b). T4: os `File.Readdir`/`Readdirnames`/`ReadFrom`/`WriteTo`/`Chdir`/`Chmod`/`Chown`, `Pipe`, `Expand`/`ExpandEnv`, `Clearenv`, `UserCacheDir`/`UserConfigDir`, `SameFile`, `IsPathSeparator` (+ separators, `DevNull`), `IsTimeout`, `NewSyscallError`, `SyscallError.Timeout`; pipe writes return EPIPE instead of SIGPIPE. Ready next: T5 (after T4), T7, T8, T10, T13. T12's `AddSource` part needs M94 T6 and T17.
+T1-T4 and T7 done (2026-12-10, lane b). T7: Go 1.22 ServeMux patterns (pattern.go lowered, per-pattern ranking instead of Go's tree), `Request.Pattern`/`PathValue`/`SetPathValue`, the translator's lifetime hint dropped for undefined members. Ready next: T5 (after T4), T8, T10, T13. T12's `AddSource` part needs M94 T6 and T17. T9 needs T6.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (the human, soundness): 0078 decision 3 (C): `http.HandlerFunc` and `HandleFunc` are thread-safe owning closures `*func(sync, ...)` (the owning form of 0048's borrowing `func(sync, ...)`: captures moved in, only read, all thread-safe; calls are shared uses); a closure that is not thread-safe falls back to a per-closure lock (listed by -explain and docs/limitations.md).
@@ -22,6 +22,9 @@ T1-T4 done (2026-12-10, lane b). T4: os `File.Readdir`/`Readdirnames`/`ReadFrom`
 - 2026-12-10 (T4, default taken under the human's delegation of 2026-12-10, pending review): writes to a non-regular descriptor other than 1 and 2 block SIGPIPE on the writing thread for the call and take back a SIGPIPE the write raised (sigtimedwait, zero timeout), so `os.Pipe` (and FIFOs, sockets as `os.File`s) return EPIPE as Go does; a thread that already blocks SIGPIPE is left alone. Alternative not taken: ignoring SIGPIPE process-wide (children spawned by os/exec would inherit SIG_IGN).
 - 2026-12-10 (T4): `ExpandEnv` passes a literal calling `Getenv` (a function value made the lowerer change `Getenv` to take an owned string). `os.Errno` gains `Timeout` (EAGAIN, ETIMEDOUT). Found, not fixed (pre-existing, no plan): `errors.Is(x, syscall.ETIMEDOUT)` is false even for `x = syscall.ETIMEDOUT`: the prelude's `__gbc_errorsIs` compares interface references by identity, not Go's `==` on comparable dynamic values; os errors also wrap `os.Errno`, not `syscall.Errno` (docs/limitations.md).
 
+- 2026-12-10 (T7, default taken under the human's delegation of 2026-12-10, pending review): Go's `routing_tree.go`/`routing_index.go` are not lowered; the mux keeps a list of routes (behind its rwmutex) and `pattern.matchPath` ranks each match as the tree's depth-first search orders it (host, then method, then per segment literal < {name} < {name...}), an empty literal segment ranked with {name} as Go's tree stores it; conflicts are checked against every route. Same results (differential test over Go's tables, fuzz), linear cost per request. Conflict panics say "registered at unknown location".
+- 2026-12-10 (maintenance, found at T4): `errors.Is`/`==` on errors compare as Go's `==` of interfaces; `os.Errno` = `syscall.Errno`; `net` errors are `*os.SyscallError` wrapping `syscall.Errno` (progress/maintenance.md).
+
 ## Blockers
 - (none)
 
@@ -34,6 +37,9 @@ T1-T4 done (2026-12-10, lane b). T4: os `File.Readdir`/`Readdirnames`/`ReadFrom`
 - 2026-12-10 (lane b): maintenance: T2's claim above about named-to-unnamed slice assignability was wrong: it translates already (fixture `named_slice_unnamed`, c1173e4e); uuid's `node_net.go:29` blocker is the move out of the package-level cache (needs `//gbc:clone`). The reported `case Counter:` non-match over `mut[any]` was not reproduced (22673d25).
 - 2026-12-10 (lane b): T3 done. Checker `*func(sync, ...)`, borrow `syncOwnEnvWhy`, IR shared calls and moved conversions; net/http `HandlerFunc`, `LockedHandlerFunc`, handlers_gbc.go; translator `stdOwnFnTypes`, lockedhandlers.go, divergence notes. Fixtures: gbcsyntax run `sync_owning_funcs`, fail `sync_owning_funcs`/`sync_owning_funcs_types`; run `http_handlerfunc`, `http_handlerfunc_locked`; translate/fail `http_handlerfunc`. Corpus: httprouter and gorilla/mux have no HandlerFunc error left; next blockers in docs/ecosystem.md (context values, request replacement, receiver-writing `ServeHTTP`, middleware chains, `FileServer` T8).
 - 2026-12-10 (lane b): T4 done. New: stdlib/gosrc/os/{filemore,env}.go; externs sysPipe, sysFchdir, sysFchmod, sysFchown, sysClearenv; stat buffer dev/ino; SIGPIPE mask in gbc_std_os_writeAll. Tests `TestStdDifferentialOsFiles`, `TestStdDifferentialOsEnv`; run fixture `os_pipe_dirnames` (in TestNoGCDependencies); fail fixture `os_pipe_moved`. Divergences in docs/limitations.md (io.Copy loop; closed-source error wording; errors.Is with syscall.Errno).
+
+- 2026-12-10 (lane b): maintenance: the errors.Is/syscall.Errno item found at T4 fixed (139adb26, b8e3e19f; also fixed `fail/errors_as_forward`, red on main since c6744211).
+- 2026-12-10 (lane b): T7 done. New: stdlib/gosrc/net/http/pattern.go, the ServeMux in server_gbc.go, Request.Pattern/PathValue/SetPathValue; `TestStdDifferentialHTTPMux`, `FuzzHTTPMuxPattern`, run fixture `http_mux_patterns`, translate fail `undefined_lib_method` with `TestTranslateUndefinedNoHint`. Corpus not re-run (T7 names none; gorilla/mux and httprouter use their own routers).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

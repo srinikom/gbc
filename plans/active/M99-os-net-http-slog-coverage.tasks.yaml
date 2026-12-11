@@ -115,8 +115,18 @@ tasks:
       - "run fixture (gocompat): a REST-style server with GET /items/{id}, POST /items/, /files/{path...} and {$}, served to concurrent clients"
       - "translate fail fixture: an undefined method on a borrowed library type reports only 'undefined', without the pointer-storage hint"
       - "make sanitize and make tsan on the run fixture"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent (lane b)
+    since: 2026-12-10
+    evidence:
+      - "stdlib/gosrc/net/http/pattern.go (Go 1.26's pattern.go: parsing, conflictsWith, describeConflict, commonPath, differencePath; errors as strings) and the ServeMux in server_gbc.go; routing_tree.go/routing_index.go not lowered: per-pattern ranking matching the tree's search order (default taken under the human's delegation of 2026-12-10, pending review; 0078 decision 14 Implemented); Request.Pattern, PathValue, SetPathValue (copied by WithContext/Clone); go test ./stdlib/lower ok"
+      - "TestStdDifferentialHTTPMux (internal/driver/stdlib_godiff_mux_test.go) PASS: Go's tables for parse errors (28 patterns), conflicts (43 pairs both ways, describeConflict texts with 'registered at' cut), routing-tree matches and precedence, {$}/{name}/{name...}, escaped paths and patterns, 405 Allow lists, host patterns, redirects (/dir, queries, unclean paths, CONNECT), Pattern/PathValue/SetPathValue/Clone, DefaultServeMux"
+      - "FuzzHTTPMuxPattern: go test ./internal/driver -run '^$' -fuzz FuzzHTTPMuxPattern -fuzztime 70s PASS, and with GBC_SANITIZE=1 PASS; one earlier finding (an empty literal segment, //{A...}, which Go's tree stores with {name}) fixed in matchPath and kept as testdata/fuzz/FuzzHTTPMuxPattern/c45114e84a5d3310"
+      - "run fixture testdata/run/http_mux_patterns.go (gocompat, //go:debug httpmuxgo121=0): GET /items/{id}, POST /items/, DELETE /items/{id}, /files/{path...}, /{$}, 8 concurrent clients; TestRunFixtures/http_mux_patterns and TestGoCompat/http_mux_patterns ok"
+      - "translate fail fixture testdata/translate/fail/undefined_lib_method.go ((*regexp.Regexp).MatchReader) and TestTranslateUndefinedNoHint: the message ends at 'has no field or method MatchReader)'; internal/translate/translate.go skips the lifetime hint for 'has no field or method'"
+      - "make sanitize RUN='TestRunFixtures/http_mux_patterns$|TestStdDifferentialHTTPMux$' ok; make tsan RUN='TestRunFixtures/http_mux_patterns$' ok"
+      - "checks: make fmt-check, go vet ./..., genroadmap -check ok; go test ./internal/translate ./stdlib/lower ./internal/gotest ok; go test ./internal/driver -run 'TestRunFixtures/(http_.*|net_.*)$|TestGoCompat/(http_.*)$|TestStdDifferentialHTTP.*|TestTranslateRun/.*http.*|TestFailFixtures/.*http.*|TestPkg.*[Hh]ttp.*' ok; go run ./scripts/stdcov"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T8
     description: "0078 decision 14 (server): Server.Shutdown(ctx), RegisterOnShutdown, SetKeepAlivesEnabled, ConnState (and String) with the Server.ConnState hook, Protocols and its methods, the Pusher interface"
     deps: [T3]

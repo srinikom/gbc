@@ -291,6 +291,15 @@ func (r *Request) copyWith(ctx context.Context) *Request {
 	if r.PostForm != nil {
 		r2.PostForm = cloneValues(r.PostForm)
 	}
+	r2.Pattern = r.Pattern + ""
+	r2.pathNames = append([]string(nil), r.pathNames...)
+	r2.matches = append([]string(nil), r.matches...)
+	if r.otherValues != nil {
+		r2.otherValues = map[string]string{}
+		for k, v := range r.otherValues {
+			r2.otherValues[k] = v
+		}
+	}
 	if r.Body != nil {
 		//gbc:take
 		b := r.Body

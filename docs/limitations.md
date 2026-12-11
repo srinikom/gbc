@@ -1689,9 +1689,14 @@ items: [ROADMAP.md](../ROADMAP.md).
   running): a handler that ignores its context delays the 503; its
   writes after the limit fail with `ErrHandlerTimeout`, as Go's.
   `ServeMux.Handler` hands out a route's handler behind a reference
-  count; a redirect, 405 or 404 handler has an empty pattern. Patterns are
-  paths, subtrees (`/dir/`) and an optional method (`GET /x`); no
-  hosts, `{wildcards}`, `PathValue` or path cleaning redirects. When
+  count; a 405 or 404 handler has an empty pattern. Patterns are Go
+  1.22's (M99 T7: methods, hosts, `{name}`, `{name...}`, `{$}`, Go's
+  precedence, conflict panics, 405 with `Allow`, path cleaning
+  redirects, `Request.Pattern`, `PathValue`/`SetPathValue`), matched
+  one route at a time (Go walks a tree indexed by host, method and
+  segment: registration and matching cost grow with the number of
+  routes); conflict panics say "registered at unknown location" (GBC
+  records no caller); `GODEBUG=httpmuxgo121` is not read. When
   `Serve`'s listener fails it closes the server's connections and
   waits for them (Go keeps serving them); `Close` closes them, as Go's
   does. The client opens one connection per request, follows no

@@ -125,7 +125,9 @@ in translator-friendly Go with single owners.
     restricts the method (405 otherwise). A request for `/dir` when only
     `/dir/` is registered is redirected (307 Temporary Redirect, as Go
     1.22+'s mux; 301 before). Host patterns,
-    `{name}` wildcards and `PathValue` are not provided.
+    `{name}` wildcards and `PathValue` are not provided. (Amended by
+    0078 decision 14, M99 T7: Go 1.22's patterns, precedence, conflicts,
+    405s and redirects, `PathValue`/`SetPathValue`.)
 11. **Client.** `http.Get`, `http.Head`, `http.Post`,
     `http.NewRequest`, `Client.Do`/`Get` and `DefaultClient` open one
     connection per request, send it (with Go's `User-Agent:
