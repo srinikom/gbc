@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-package template
+package tmpltree
 
 import (
 	"strconv"
@@ -13,145 +13,145 @@ import (
 
 // nodeString returns the template source text of node n (Go's
 // Node.String).
-func (p *parser) nodeString(n int) string {
+func (p *Parser) nodeString(n int) string {
 	var sb strings.Builder
-	writeNode(&sb, p.nodes, n)
+	WriteNode(&sb, p.Nodes, n)
 	return sb.String()
 }
 
-// writeNode writes the source text of nodes[n] to sb.
-func writeNode(sb *strings.Builder, nodes []node, n int) {
-	switch nodes[n].typ {
-	case nodeText:
-		sb.WriteString(nodes[n].text)
-	case nodeComment:
+// WriteNode writes the source text of nodes[n] to sb.
+func WriteNode(sb *strings.Builder, nodes []Node, n int) {
+	switch nodes[n].Typ {
+	case NodeText:
+		sb.WriteString(nodes[n].Text)
+	case NodeComment:
 		sb.WriteString("{{")
-		sb.WriteString(nodes[n].text)
+		sb.WriteString(nodes[n].Text)
 		sb.WriteString("}}")
-	case nodeList:
-		for _, k := range nodes[n].kids {
-			writeNode(sb, nodes, k)
+	case NodeList:
+		for _, k := range nodes[n].Kids {
+			WriteNode(sb, nodes, k)
 		}
-	case nodePipe:
-		decl := nodes[n].decl
+	case NodePipe:
+		decl := nodes[n].Decl
 		if len(decl) > 0 {
 			for i, v := range decl {
 				if i > 0 {
 					sb.WriteString(", ")
 				}
-				writeNode(sb, nodes, v)
+				WriteNode(sb, nodes, v)
 			}
-			if nodes[n].assign {
+			if nodes[n].Assign {
 				sb.WriteString(" = ")
 			} else {
 				sb.WriteString(" := ")
 			}
 		}
-		for i, c := range nodes[n].kids {
+		for i, c := range nodes[n].Kids {
 			if i > 0 {
 				sb.WriteString(" | ")
 			}
-			writeNode(sb, nodes, c)
+			WriteNode(sb, nodes, c)
 		}
-	case nodeAction:
+	case NodeAction:
 		sb.WriteString("{{")
-		writeNode(sb, nodes, nodes[n].pipe)
+		WriteNode(sb, nodes, nodes[n].Pipe)
 		sb.WriteString("}}")
-	case nodeCommand:
-		for i, arg := range nodes[n].kids {
+	case NodeCommand:
+		for i, arg := range nodes[n].Kids {
 			if i > 0 {
 				sb.WriteByte(' ')
 			}
-			if nodes[arg].typ == nodePipe {
+			if nodes[arg].Typ == NodePipe {
 				sb.WriteByte('(')
-				writeNode(sb, nodes, arg)
+				WriteNode(sb, nodes, arg)
 				sb.WriteByte(')')
 				continue
 			}
-			writeNode(sb, nodes, arg)
+			WriteNode(sb, nodes, arg)
 		}
-	case nodeIdentifier, nodeNumber:
-		sb.WriteString(nodes[n].text)
-	case nodeString:
-		sb.WriteString(nodes[n].quoted)
-	case nodeVariable:
-		for i, id := range nodes[n].ident {
+	case NodeIdentifier, NodeNumber:
+		sb.WriteString(nodes[n].Text)
+	case NodeString:
+		sb.WriteString(nodes[n].Quoted)
+	case NodeVariable:
+		for i, id := range nodes[n].Ident {
 			if i > 0 {
 				sb.WriteByte('.')
 			}
 			sb.WriteString(id)
 		}
-	case nodeDot:
+	case NodeDot:
 		sb.WriteString(".")
-	case nodeNil:
+	case NodeNil:
 		sb.WriteString("nil")
-	case nodeField:
-		for _, id := range nodes[n].ident {
+	case NodeField:
+		for _, id := range nodes[n].Ident {
 			sb.WriteByte('.')
 			sb.WriteString(id)
 		}
-	case nodeChain:
-		sub := nodes[n].sub
-		if nodes[sub].typ == nodePipe {
+	case NodeChain:
+		sub := nodes[n].Sub
+		if nodes[sub].Typ == NodePipe {
 			sb.WriteByte('(')
-			writeNode(sb, nodes, sub)
+			WriteNode(sb, nodes, sub)
 			sb.WriteByte(')')
 		} else {
-			writeNode(sb, nodes, sub)
+			WriteNode(sb, nodes, sub)
 		}
-		for _, field := range nodes[n].ident {
+		for _, field := range nodes[n].Ident {
 			sb.WriteByte('.')
 			sb.WriteString(field)
 		}
-	case nodeBool:
-		if nodes[n].truth {
+	case NodeBool:
+		if nodes[n].Truth {
 			sb.WriteString("true")
 		} else {
 			sb.WriteString("false")
 		}
-	case nodeEnd:
+	case NodeEnd:
 		sb.WriteString("{{end}}")
-	case nodeElse:
+	case NodeElse:
 		sb.WriteString("{{else}}")
-	case nodeBreak:
+	case NodeBreak:
 		sb.WriteString("{{break}}")
-	case nodeContinue:
+	case NodeContinue:
 		sb.WriteString("{{continue}}")
-	case nodeIf, nodeRange, nodeWith:
+	case NodeIf, NodeRange, NodeWith:
 		sb.WriteString("{{")
-		switch nodes[n].typ {
-		case nodeIf:
+		switch nodes[n].Typ {
+		case NodeIf:
 			sb.WriteString("if")
-		case nodeRange:
+		case NodeRange:
 			sb.WriteString("range")
 		default:
 			sb.WriteString("with")
 		}
 		sb.WriteByte(' ')
-		writeNode(sb, nodes, nodes[n].pipe)
+		WriteNode(sb, nodes, nodes[n].Pipe)
 		sb.WriteString("}}")
-		writeNode(sb, nodes, nodes[n].list)
-		if nodes[n].elseL >= 0 {
+		WriteNode(sb, nodes, nodes[n].List)
+		if nodes[n].ElseL >= 0 {
 			sb.WriteString("{{else}}")
-			writeNode(sb, nodes, nodes[n].elseL)
+			WriteNode(sb, nodes, nodes[n].ElseL)
 		}
 		sb.WriteString("{{end}}")
-	case nodeTemplate:
+	case NodeTemplate:
 		sb.WriteString("{{template ")
-		sb.WriteString(strconv.Quote(nodes[n].text))
-		if nodes[n].pipe >= 0 {
+		sb.WriteString(strconv.Quote(nodes[n].Text))
+		if nodes[n].Pipe >= 0 {
 			sb.WriteByte(' ')
-			writeNode(sb, nodes, nodes[n].pipe)
+			WriteNode(sb, nodes, nodes[n].Pipe)
 		}
 		sb.WriteString("}}")
 	}
 }
 
-// errorContext returns a textual representation of the location of the
+// ErrorContext returns a textual representation of the location of the
 // node in the source text (name:line:col) and the node's text (Go's
 // Tree.ErrorContext).
-func errorContext(nodes []node, srcName, srcText string, n int) (location, context string) {
-	pos := nodes[n].pos
+func ErrorContext(nodes []Node, srcName, srcText string, n int) (location, context string) {
+	pos := nodes[n].Pos
 	text := srcText[:pos]
 	byteNum := strings.LastIndex(text, "\n")
 	if byteNum == -1 {
@@ -162,7 +162,7 @@ func errorContext(nodes []node, srcName, srcText string, n int) (location, conte
 	}
 	lineNum := 1 + strings.Count(text, "\n")
 	var sb strings.Builder
-	writeNode(&sb, nodes, n)
+	WriteNode(&sb, nodes, n)
 	return srcName + ":" + strconv.Itoa(lineNum) + ":" + strconv.Itoa(byteNum), sb.String()
 }
 

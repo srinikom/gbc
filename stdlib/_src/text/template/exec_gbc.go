@@ -10,10 +10,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
+
+	"internal/tmpltree"
 )
 
 // The executor (Go's exec.go and funcs.go) over GBC's read-only reflect
@@ -58,30 +65,19 @@ type holder struct {
 	v any
 }
 
-// arena holds the nodes parsed from one text.
-type arena struct {
-	nodes []node
-	name  string // the name of the template the text was parsed for
-	text  string
-}
-
-// named is a template of the set: the root list of its body.
-type named struct {
-	name  string
-	arena int
-	root  int
-}
-
 // Template is the representation of a parsed template: its body and the
 // templates it defines (GBC: one value; Go's associated Templates that
 // share the set are not provided).
 type Template struct {
 	name       string
-	arenas     []arena
-	tmpl       []named
+	arenas     []tmpltree.Arena
+	tmpl       []tmpltree.Named
 	leftDelim  string
 	rightDelim string
 	missingKey int
+	// esc: html/template's escaping functions (nil in text/template;
+	// 0080 decision 7)
+	esc tmpltree.Escaper
 }
 
 // missingkey options
@@ -154,41 +150,260 @@ func (t Template) Option(opt ...string) *Template {
 // template's body. GBC: consumes the template and returns it (nil on an
 // error, as Go).
 func (t Template) Parse(text ref[string]) (*Template, error) {
-	var p parser
-	p.name = clone(t.name)
-	p.parseText(text, &t.leftDelim, &t.rightDelim)
-	if p.err != "" {
-		return nil, errors.New(take(p.err))
+	name := clone(t.name)
+	if err := t.parse(&name, text); err != nil {
+		return nil, err
+	}
+	return t.box(), nil
+}
+
+// parse parses text as the body of the template name of the set and the
+// templates it defines (Go's t.New(name).Parse(text) for a name other
+// than t's).
+func (t mut[Template]) parse(name ref[string], text ref[string]) error {
+	var p tmpltree.Parser
+	p.Name = clone(*name)
+	p.ParseText(text, &t.leftDelim, &t.rightDelim)
+	if p.Err != "" {
+		return errors.New(take(p.Err))
 	}
 	ai := len(t.arenas)
-	for i := range p.trees {
-		empty := p.trees[i].root < 0 || p.isEmptyTree(p.trees[i].root)
-		t.associate(&p.trees[i].name, ai, p.trees[i].root, empty)
+	for i := range p.Trees {
+		empty := p.Trees[i].Root < 0 || p.IsEmptyTree(p.Trees[i].Root)
+		t.associate(&p.Trees[i].Name, ai, p.Trees[i].Root, empty)
 	}
-	t.arenas = append(t.arenas, arena{nodes: take(p.nodes), name: clone(t.name), text: clone(*text)})
+	t.arenas = append(t.arenas, tmpltree.Arena{Nodes: take(p.Nodes), Name: clone(*name), Text: clone(*text)})
+	return nil
+}
+
+// ParseFiles creates a new Template and parses the template definitions
+// from the named files. The returned template's name will have the base
+// name and parsed contents of the first file. There must be at least
+// one file. If an error occurs, parsing stops and the returned *Template
+// is nil.
+//
+// When parsing multiple files with the same name in different
+// directories, the last one mentioned will be the one that results.
+func ParseFiles(filenames ...string) (*Template, error) {
+	var t Template
+	if err := t.parseFiles(false, filenames[:]); err != nil {
+		return nil, err
+	}
 	return t.box(), nil
+}
+
+// ParseFiles parses the named files and associates the resulting
+// templates with t. If an error occurs, parsing stops and the returned
+// template is nil; otherwise it is t. There must be at least one file.
+// A file whose base name is not t's name defines a template of that
+// name in t's set. GBC: consumes the template and returns it.
+func (t Template) ParseFiles(filenames ...string) (*Template, error) {
+	if err := t.parseFiles(true, filenames[:]); err != nil {
+		return nil, err
+	}
+	return t.box(), nil
+}
+
+// parseFiles is the helper for the method and function (Go's
+// parseFiles with readFileOS). named: t has its name (Go's t != nil).
+func (t mut[Template]) parseFiles(named bool, filenames view[string]) error {
+	if len(filenames) == 0 {
+		return errors.New("template: no files named in call to ParseFiles")
+	}
+	for i := range filenames {
+		b, err := os.ReadFile(&filenames[i])
+		if err != nil {
+			return err
+		}
+		name := filepath.Base(&filenames[i])
+		if err := t.parseFile(mut(named), &name, b); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// parseFile parses the contents of the file name as the template name
+// (the first file names an unnamed set).
+func (t mut[Template]) parseFile(named mut[bool], name ref[string], b []byte) error {
+	if !*named {
+		t.name = clone(*name)
+		*named = true
+	}
+	text := string(b)
+	return t.parse(name, &text)
+}
+
+// ParseGlob creates a new Template and parses the template definitions
+// from the files identified by the pattern. The files are matched
+// according to the semantics of filepath.Match, and the pattern must
+// match at least one file. The returned template will have the
+// (base) name and (parsed) contents of the first file matched by the
+// pattern. ParseGlob is equivalent to calling ParseFiles with the list
+// of files matched by the pattern.
+func ParseGlob(pattern ref[string]) (*Template, error) {
+	var t Template
+	if err := t.parseGlob(false, pattern); err != nil {
+		return nil, err
+	}
+	return t.box(), nil
+}
+
+// ParseGlob parses the template definitions in the files identified by
+// the pattern and associates the resulting templates with t. GBC:
+// consumes the template and returns it (nil on an error).
+func (t Template) ParseGlob(pattern ref[string]) (*Template, error) {
+	if err := t.parseGlob(true, pattern); err != nil {
+		return nil, err
+	}
+	return t.box(), nil
+}
+
+func (t mut[Template]) parseGlob(named bool, pattern ref[string]) error {
+	filenames, err := filepath.Glob(pattern)
+	if err != nil {
+		return err
+	}
+	if len(filenames) == 0 {
+		return errors.New("template: pattern matches no files: " + backquote(pattern))
+	}
+	return t.parseFiles(named, filenames[:])
+}
+
+// backquote is fmt's %#q of a string.
+func backquote(s ref[string]) string {
+	if canBackquote(s) {
+		return "`" + *s + "`"
+	}
+	return strconv.Quote(s)
+}
+
+// canBackquote is strconv.CanBackquote: s has no control characters
+// other than tab, no backquote and no invalid UTF-8 or BOM.
+func canBackquote(s ref[string]) bool {
+	for i := 0; i < len(s); {
+		rest := (*s)[i:]
+		r, w := utf8.DecodeRuneInString(&rest)
+		i += w
+		if w > 1 {
+			if r == '\uFEFF' {
+				return false
+			}
+			continue
+		}
+		if r == utf8.RuneError {
+			return false
+		}
+		if (r < ' ' && r != '\t') || r == '`' || r == 0x7F {
+			return false
+		}
+	}
+	return true
+}
+
+// ParseFS is like ParseFiles or ParseGlob but reads from the file system
+// fsys instead of the host operating system's file system. It accepts a
+// list of glob patterns (see path.Match). (Note that most file names
+// serve as glob patterns matching only themselves.)
+func ParseFS(fsys ref[fs.FS], patterns ...string) (*Template, error) {
+	var t Template
+	if err := t.parseFS(false, fsys, patterns[:]); err != nil {
+		return nil, err
+	}
+	return t.box(), nil
+}
+
+// ParseFS is like ParseFiles or ParseGlob but reads from the file system
+// fsys. GBC: consumes the template and returns it (nil on an error).
+func (t Template) ParseFS(fsys ref[fs.FS], patterns ...string) (*Template, error) {
+	if err := t.parseFS(true, fsys, patterns[:]); err != nil {
+		return nil, err
+	}
+	return t.box(), nil
+}
+
+func (t mut[Template]) parseFS(named bool, fsys ref[fs.FS], patterns view[string]) error {
+	var filenames []string
+	for i := range patterns {
+		list, err := fs.Glob(fsys, &patterns[i])
+		if err != nil {
+			return err
+		}
+		if len(list) == 0 {
+			return errors.New("template: pattern matches no files: " + backquote(&patterns[i]))
+		}
+		for j := range list {
+			filenames = append(filenames, take(list[j]))
+		}
+	}
+	if len(filenames) == 0 {
+		return errors.New("template: no files named in call to ParseFiles")
+	}
+	for i := range filenames {
+		b, err := fs.ReadFile(fsys, &filenames[i])
+		if err != nil {
+			return err
+		}
+		name := path.Base(&filenames[i])
+		if err := t.parseFile(mut(named), &name, b); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Clone returns a duplicate of the template, including all associated
+// templates. Further calls to Parse in the copy will add templates to
+// the copy but not to the original. Clone can be used to prepare common
+// templates and use them with variant definitions for other templates
+// by adding the variants after the clone is made. GBC: the copy is a
+// deep copy of the set (Go shares the parse trees, which are not
+// changed after parsing); an escaper is not copied.
+func (t ref[Template]) Clone() (*Template, error) {
+	return &Template{name: clone(t.name), arenas: clone(t.arenas), tmpl: clone(t.tmpl), leftDelim: clone(t.leftDelim), rightDelim: clone(t.rightDelim), missingKey: t.missingKey}, nil
+}
+
+// DefinedTemplates returns a string listing the defined templates,
+// prefixed by the string "; defined templates are: ". If there are none,
+// it returns the empty string. For generating an error message here
+// and in html/template. GBC: in the order of definition (Go: map order).
+func (t ref[Template]) DefinedTemplates() string {
+	var b strings.Builder
+	for i := range t.tmpl {
+		if t.tmpl[i].Root < 0 {
+			continue
+		}
+		if b.Len() == 0 {
+			b.WriteString(&"; defined templates are: ")
+		} else {
+			b.WriteString(&", ")
+		}
+		q := strconv.Quote(&t.tmpl[i].Name)
+		b.WriteString(&q)
+	}
+	return b.String()
 }
 
 // associate installs the template name with the body root of arena ai
 // (Go's Template.associate: an empty body does not replace a template).
 func (t mut[Template]) associate(name ref[string], ai, root int, empty bool) {
 	for i := range t.tmpl {
-		if t.tmpl[i].name == *name {
-			if empty && t.tmpl[i].root >= 0 {
+		if t.tmpl[i].Name == *name {
+			if empty && t.tmpl[i].Root >= 0 {
 				return
 			}
-			t.tmpl[i].arena = ai
-			t.tmpl[i].root = root
+			t.tmpl[i].Arena = ai
+			t.tmpl[i].Root = root
 			return
 		}
 	}
-	t.tmpl = append(t.tmpl, named{name: clone(*name), arena: ai, root: root})
+	t.tmpl = append(t.tmpl, tmpltree.Named{Name: clone(*name), Arena: ai, Root: root})
 }
 
 // find returns the index of the template name (-1 if none).
 func (t ref[Template]) find(name ref[string]) int {
 	for i := range t.tmpl {
-		if t.tmpl[i].name == *name {
+		if t.tmpl[i].Name == *name {
 			return i
 		}
 	}
@@ -196,8 +411,8 @@ func (t ref[Template]) find(name ref[string]) int {
 }
 
 // nd returns node n of arena ar.
-func (t ref[Template]) nd(ar, n int) ref[node] {
-	return &t.arenas[ar].nodes[n]
+func (t ref[Template]) nd(ar, n int) ref[tmpltree.Node] {
+	return &t.arenas[ar].Nodes[n]
 }
 
 // Execute applies a parsed template to the specified data object,
@@ -352,14 +567,14 @@ func execute[a lifetime](t ref[Template, a], wr ref[io.Writer, a], name ref[stri
 	s := state[a]{t: t, wr: wr, data: data, tmpl: clone(*name), node: -1, dataPtr: goPointer(data)}
 	s.vars = append(s.vars, variable{name: "$", v: tval{root: rootData}})
 	i := t.find(name)
-	if i < 0 || t.tmpl[i].root < 0 {
+	if i < 0 || t.tmpl[i].Root < 0 {
 		msg := strconv.Quote(name) + " is an incomplete or empty template"
 		s.errorf(&msg)
 		return take(s.err)
 	}
-	s.arena = t.tmpl[i].arena
+	s.arena = t.tmpl[i].Arena
 	dot := tval{root: rootData}
-	s.walk(&dot, t.tmpl[i].root)
+	s.walk(&dot, t.tmpl[i].Root)
 	return take(s.err)
 }
 
@@ -368,10 +583,10 @@ func (s mut[state[a]]) at(n int) { s.node = n }
 // tm returns the template, borrowed for the whole execution (not from s).
 func (s ref[state[a]]) tm() ref[Template, a] { return s.t }
 
-// nodeString returns the source text of node n of the current arena.
+// tmpltree.NodeString returns the source text of node n of the current arena.
 func (s ref[state[a]]) nodeString(n int) string {
 	var sb strings.Builder
-	writeNode(mut(sb), s.tm().arenas[s.arena].nodes[:], n)
+	tmpltree.WriteNode(mut(sb), s.tm().arenas[s.arena].Nodes[:], n)
 	return sb.String()
 }
 
@@ -385,7 +600,7 @@ func (s mut[state[a]]) errorf(msg ref[string]) {
 		return
 	}
 	ar := &s.tm().arenas[s.arena]
-	location, context := errorContext(ar.nodes[:], &ar.name, &ar.text, s.node)
+	location, context := tmpltree.ErrorContext(ar.Nodes[:], &ar.Name, &ar.Text, s.node)
 	s.err = &ExecError{Name: clone(s.tmpl), Err: errors.New("template: " + location + ": executing " + strconv.Quote(&s.tmpl) + " at <" + context + ">: " + *msg)}
 }
 
@@ -531,39 +746,39 @@ func (s mut[state[a]]) walk(dot ref[tval], n int) {
 	}
 	s.at(n)
 	nd := s.tm().nd(s.arena, n)
-	switch nd.typ {
-	case nodeAction:
+	switch nd.Typ {
+	case tmpltree.NodeAction:
 		// Do not pop variables so they persist until next end.
 		// Also, if the action declares variables, don't print the result.
-		val := s.evalPipeline(dot, nd.pipe)
-		if s.err == nil && len(s.tm().nd(s.arena, nd.pipe).decl) == 0 {
+		val := s.evalPipeline(dot, nd.Pipe)
+		if s.err == nil && len(s.tm().nd(s.arena, nd.Pipe).Decl) == 0 {
 			s.printValue(n, &val)
 		}
-	case nodeBreak:
+	case tmpltree.NodeBreak:
 		s.brk = 1
-	case nodeContinue:
+	case tmpltree.NodeContinue:
 		s.brk = 2
-	case nodeIf, nodeWith:
-		s.walkIfOrWith(nd.typ, dot, nd.pipe, nd.list, nd.elseL)
-	case nodeList:
-		for _, k := range nd.kids {
+	case tmpltree.NodeIf, tmpltree.NodeWith:
+		s.walkIfOrWith(nd.Typ, dot, nd.Pipe, nd.List, nd.ElseL)
+	case tmpltree.NodeList:
+		for _, k := range nd.Kids {
 			s.walk(dot, k)
 			if s.err != nil || s.brk != 0 {
 				return
 			}
 		}
-	case nodeRange:
+	case tmpltree.NodeRange:
 		s.walkRange(dot, n)
-	case nodeTemplate:
+	case tmpltree.NodeTemplate:
 		s.walkTemplate(dot, n)
-	case nodeText:
-		s.write(&nd.text)
+	case tmpltree.NodeText:
+		s.write(&nd.Text)
 	}
 }
 
 // walkIfOrWith walks an 'if' or 'with' node. The two control structures
 // are identical in behavior except that 'with' sets dot.
-func (s mut[state[a]]) walkIfOrWith(typ nodeType, dot ref[tval], pipe, list, elseList int) {
+func (s mut[state[a]]) walkIfOrWith(typ tmpltree.NodeType, dot ref[tval], pipe, list, elseList int) {
 	mark := len(s.vars)
 	val := s.evalPipeline(dot, pipe)
 	if s.err == nil {
@@ -572,7 +787,7 @@ func (s mut[state[a]]) walkIfOrWith(typ nodeType, dot ref[tval], pipe, list, els
 		if !ok {
 			s.fail("if/with can't use " + s.valueString(&val))
 		} else if truth {
-			if typ == nodeWith {
+			if typ == tmpltree.NodeWith {
 				s.walk(&val, list)
 			} else {
 				s.walk(dot, list)
@@ -594,7 +809,7 @@ func (s mut[state[a]]) walkRange(dot ref[tval], n int) {
 	s.at(n)
 	nd := s.tm().nd(s.arena, n)
 	mark0 := len(s.vars)
-	pv := s.evalPipeline(dot, nd.pipe)
+	pv := s.evalPipeline(dot, nd.Pipe)
 	if s.err != nil {
 		s.popVars(mark0)
 		return
@@ -606,7 +821,7 @@ func (s mut[state[a]]) walkRange(dot ref[tval], n int) {
 	switch s.kind(&val) {
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
 		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
-		if len(s.tm().nd(s.arena, nd.pipe).decl) > 1 {
+		if len(s.tm().nd(s.arena, nd.Pipe).Decl) > 1 {
 			s.fail("can't use " + s.valueString(&val) + " to iterate over more than one variable")
 			break
 		}
@@ -653,8 +868,8 @@ func (s mut[state[a]]) walkRange(dot ref[tval], n int) {
 	default:
 		s.fail("range can't iterate over " + s.valueString(&val))
 	}
-	if s.err == nil && !ran && nd.elseL >= 0 {
-		s.walk(dot, nd.elseL)
+	if s.err == nil && !ran && nd.ElseL >= 0 {
+		s.walk(dot, nd.ElseL)
 	}
 	s.popVars(mark0)
 }
@@ -663,30 +878,30 @@ func (s mut[state[a]]) walkRange(dot ref[tval], n int) {
 // an error).
 func (s mut[state[a]]) oneIteration(n, mark int, index, elem ref[tval]) bool {
 	nd := s.tm().nd(s.arena, n)
-	pipe := s.tm().nd(s.arena, nd.pipe)
+	pipe := s.tm().nd(s.arena, nd.Pipe)
 	// Set top var (lexically the second if there are two) to the element.
-	if len(pipe.decl) > 0 {
-		if pipe.assign {
+	if len(pipe.Decl) > 0 {
+		if pipe.Assign {
 			// With two variables, index comes first.
 			// With one, we use the element.
-			if len(pipe.decl) > 1 {
-				s.setVar(&s.tm().nd(s.arena, pipe.decl[0]).ident[0], index)
+			if len(pipe.Decl) > 1 {
+				s.setVar(&s.tm().nd(s.arena, pipe.Decl[0]).Ident[0], index)
 			} else {
-				s.setVar(&s.tm().nd(s.arena, pipe.decl[0]).ident[0], elem)
+				s.setVar(&s.tm().nd(s.arena, pipe.Decl[0]).Ident[0], elem)
 			}
 		} else {
 			s.vars[len(s.vars)-1].v = clone(*elem)
 		}
 	}
 	// Set next var (lexically the first if there are two) to the index.
-	if len(pipe.decl) > 1 {
-		if pipe.assign {
-			s.setVar(&s.tm().nd(s.arena, pipe.decl[1]).ident[0], elem)
+	if len(pipe.Decl) > 1 {
+		if pipe.Assign {
+			s.setVar(&s.tm().nd(s.arena, pipe.Decl[1]).Ident[0], elem)
 		} else {
 			s.vars[len(s.vars)-2].v = clone(*index)
 		}
 	}
-	s.walk(elem, nd.list)
+	s.walk(elem, nd.List)
 	s.popVars(mark)
 	if s.brk == 2 {
 		s.brk = 0
@@ -741,13 +956,13 @@ func keyLess(kx, ky ref[any]) bool {
 func (s mut[state[a]]) walkTemplate(dot ref[tval], n int) {
 	s.at(n)
 	nd := s.tm().nd(s.arena, n)
-	i := s.tm().find(&nd.text)
+	i := s.tm().find(&nd.Text)
 	if i < 0 {
-		s.fail("template " + strconv.Quote(&nd.text) + " not defined")
+		s.fail("template " + strconv.Quote(&nd.Text) + " not defined")
 		return
 	}
-	if s.tm().tmpl[i].root < 0 {
-		s.fail("template " + strconv.Quote(&nd.text) + " not defined")
+	if s.tm().tmpl[i].Root < 0 {
+		s.fail("template " + strconv.Quote(&nd.Text) + " not defined")
 		return
 	}
 	if s.depth == maxExecDepth {
@@ -755,7 +970,7 @@ func (s mut[state[a]]) walkTemplate(dot ref[tval], n int) {
 		return
 	}
 	// Variables declared by the pipeline persist.
-	newDot := s.evalPipeline(dot, nd.pipe)
+	newDot := s.evalPipeline(dot, nd.Pipe)
 	if s.err != nil {
 		return
 	}
@@ -763,10 +978,10 @@ func (s mut[state[a]]) walkTemplate(dot ref[tval], n int) {
 	tmpl := take(s.tmpl)
 	arena := s.arena
 	s.vars = append(s.vars, variable{name: "$", v: clone(newDot)})
-	s.tmpl = clone(nd.text)
-	s.arena = s.tm().tmpl[i].arena
+	s.tmpl = clone(nd.Text)
+	s.arena = s.tm().tmpl[i].Arena
 	s.depth++
-	s.walk(&newDot, s.tm().tmpl[i].root)
+	s.walk(&newDot, s.tm().tmpl[i].Root)
 	s.depth--
 	s.vars = vars
 	s.tmpl = tmpl
@@ -784,7 +999,7 @@ func (s mut[state[a]]) evalPipeline(dot ref[tval], pipe int) tval {
 	s.at(pipe)
 	nd := s.tm().nd(s.arena, pipe)
 	value := missing()
-	for _, cmd := range nd.kids {
+	for _, cmd := range nd.Kids {
 		value = s.evalCommand(dot, cmd, &value) // previous value is this one's final arg.
 		if s.err != nil {
 			return invalid()
@@ -794,9 +1009,9 @@ func (s mut[state[a]]) evalPipeline(dot ref[tval], pipe int) tval {
 			value = s.indirectInterface(&value)
 		}
 	}
-	for _, d := range nd.decl {
-		name := &s.tm().nd(s.arena, d).ident[0]
-		if nd.assign {
+	for _, d := range nd.Decl {
+		name := &s.tm().nd(s.arena, d).Ident[0]
+		if nd.Assign {
 			s.setVar(name, &value)
 		} else {
 			s.vars = append(s.vars, variable{name: clone(*name), v: clone(value)})
@@ -830,35 +1045,35 @@ func (s ref[state[a]]) nargs(cmd int) int {
 	if cmd < 0 {
 		return 0
 	}
-	return len(s.tm().nd(s.arena, cmd).kids) - 1
+	return len(s.tm().nd(s.arena, cmd).Kids) - 1
 }
 
 func (s mut[state[a]]) notAFunction(cmd int, final ref[tval]) {
 	if s.nargs(cmd) > 0 || final.root != rootMissing {
-		s.fail("can't give argument to non-function " + s.nodeString(s.tm().nd(s.arena, cmd).kids[0]))
+		s.fail("can't give argument to non-function " + s.nodeString(s.tm().nd(s.arena, cmd).Kids[0]))
 	}
 }
 
 func (s mut[state[a]]) evalCommand(dot ref[tval], cmd int, final ref[tval]) tval {
-	first := s.tm().nd(s.arena, cmd).kids[0]
+	first := s.tm().nd(s.arena, cmd).Kids[0]
 	fn := s.tm().nd(s.arena, first)
-	switch fn.typ {
-	case nodeField:
+	switch fn.Typ {
+	case tmpltree.NodeField:
 		s.at(first)
-		return s.evalFieldChain(dot, dot, first, fn.ident[:], cmd, final)
-	case nodeChain:
+		return s.evalFieldChain(dot, dot, first, fn.Ident[:], cmd, final)
+	case tmpltree.NodeChain:
 		return s.evalChainNode(dot, first, cmd, final)
-	case nodeIdentifier:
+	case tmpltree.NodeIdentifier:
 		// Must be a function.
 		return s.evalFunction(dot, first, cmd, final)
-	case nodePipe:
+	case tmpltree.NodePipe:
 		// Parenthesized pipeline. The arguments are all inside the pipeline; final must be absent.
 		s.notAFunction(cmd, final)
 		if s.err != nil {
 			return invalid()
 		}
 		return s.evalPipeline(dot, first)
-	case nodeVariable:
+	case tmpltree.NodeVariable:
 		return s.evalVariableNode(dot, first, cmd, final)
 	}
 	s.at(first)
@@ -866,17 +1081,17 @@ func (s mut[state[a]]) evalCommand(dot ref[tval], cmd int, final ref[tval]) tval
 	if s.err != nil {
 		return invalid()
 	}
-	switch fn.typ {
-	case nodeBool:
-		return s.own(fn.truth)
-	case nodeDot:
+	switch fn.Typ {
+	case tmpltree.NodeBool:
+		return s.own(fn.Truth)
+	case tmpltree.NodeDot:
 		return clone(*dot)
-	case nodeNil:
+	case tmpltree.NodeNil:
 		return s.fail("nil is not a command")
-	case nodeNumber:
+	case tmpltree.NodeNumber:
 		return s.idealConstant(first)
-	case nodeString:
-		return s.own(clone(fn.text))
+	case tmpltree.NodeString:
+		return s.own(clone(fn.Text))
 	}
 	text := s.nodeString(first)
 	return s.fail("can't evaluate command " + strconv.Quote(&text))
@@ -891,12 +1106,12 @@ func (s mut[state[a]]) idealConstant(n int) tval {
 	s.at(n)
 	c := s.tm().nd(s.arena, n)
 	switch {
-	case c.isFloat && !isHexInt(&c.text) && !isRuneInt(&c.text) && strings.ContainsAny(&c.text, &".eEpP"):
-		return s.own(c.f64)
-	case c.isInt:
-		return s.own(int(c.i64))
-	case c.isUint:
-		return s.fail(c.text + " overflows int")
+	case c.IsFloat && !isHexInt(&c.Text) && !isRuneInt(&c.Text) && strings.ContainsAny(&c.Text, &".eEpP"):
+		return s.own(c.F64)
+	case c.IsInt:
+		return s.own(int(c.I64))
+	case c.IsUint:
+		return s.fail(c.Text + " overflows int")
 	}
 	return invalid()
 }
@@ -912,30 +1127,30 @@ func isHexInt(s ref[string]) bool {
 func (s mut[state[a]]) evalChainNode(dot ref[tval], chain, cmd int, final ref[tval]) tval {
 	s.at(chain)
 	nd := s.tm().nd(s.arena, chain)
-	if s.tm().nd(s.arena, nd.sub).typ == nodeNil {
+	if s.tm().nd(s.arena, nd.Sub).Typ == tmpltree.NodeNil {
 		return s.fail("indirection through explicit nil in " + s.nodeString(chain))
 	}
 	// (pipe).Field1.Field2 has pipe as .Node, fields as .Field. Eval the pipeline, then the fields.
-	pipe := s.evalArg(dot, nd.sub)
+	pipe := s.evalArg(dot, nd.Sub)
 	if s.err != nil {
 		return invalid()
 	}
-	return s.evalFieldChain(dot, &pipe, chain, nd.ident[:], cmd, final)
+	return s.evalFieldChain(dot, &pipe, chain, nd.Ident[:], cmd, final)
 }
 
 func (s mut[state[a]]) evalVariableNode(dot ref[tval], variable, cmd int, final ref[tval]) tval {
 	// $x.Field has $x as the first ident, Field as the second. Eval the var, then the fields.
 	s.at(variable)
 	nd := s.tm().nd(s.arena, variable)
-	value := s.varValue(&nd.ident[0])
+	value := s.varValue(&nd.Ident[0])
 	if s.err != nil {
 		return invalid()
 	}
-	if len(nd.ident) == 1 {
+	if len(nd.Ident) == 1 {
 		s.notAFunction(cmd, final)
 		return value
 	}
-	return s.evalFieldChain(dot, &value, variable, nd.ident[1:], cmd, final)
+	return s.evalFieldChain(dot, &value, variable, nd.Ident[1:], cmd, final)
 }
 
 // evalFieldChain evaluates .X.Y.Z possibly followed by arguments.
@@ -957,7 +1172,7 @@ func (s mut[state[a]]) evalFieldChain(dot, receiver ref[tval], node int, ident v
 
 func (s mut[state[a]]) evalFunction(dot ref[tval], node, cmd int, final ref[tval]) tval {
 	s.at(node)
-	name := &s.tm().nd(s.arena, node).text
+	name := &s.tm().nd(s.arena, node).Text
 	return s.evalBuiltin(dot, name, node, cmd, final)
 }
 
@@ -1178,27 +1393,27 @@ func (s mut[state[a]]) evalArg(dot ref[tval], n int) tval {
 	s.at(n)
 	nd := s.tm().nd(s.arena, n)
 	none := missing()
-	switch nd.typ {
-	case nodeDot:
+	switch nd.Typ {
+	case tmpltree.NodeDot:
 		return clone(*dot)
-	case nodeNil:
+	case tmpltree.NodeNil:
 		return invalid()
-	case nodeField:
-		return s.evalFieldChain(dot, dot, n, nd.ident[:], -1, &none)
-	case nodeVariable:
+	case tmpltree.NodeField:
+		return s.evalFieldChain(dot, dot, n, nd.Ident[:], -1, &none)
+	case tmpltree.NodeVariable:
 		return s.evalVariableNode(dot, n, -1, &none)
-	case nodePipe:
+	case tmpltree.NodePipe:
 		return s.evalPipeline(dot, n)
-	case nodeIdentifier:
+	case tmpltree.NodeIdentifier:
 		return s.evalFunction(dot, n, -1, &none)
-	case nodeChain:
+	case tmpltree.NodeChain:
 		return s.evalChainNode(dot, n, -1, &none)
-	case nodeBool:
-		return s.own(nd.truth)
-	case nodeNumber:
+	case tmpltree.NodeBool:
+		return s.own(nd.Truth)
+	case tmpltree.NodeNumber:
 		return s.idealConstant(n)
-	case nodeString:
-		return s.own(clone(nd.text))
+	case tmpltree.NodeString:
+		return s.own(clone(nd.Text))
 	}
 	return s.fail("can't handle " + s.nodeString(n) + " for arg")
 }
@@ -1208,7 +1423,7 @@ func (s mut[state[a]]) evalArg(dot ref[tval], n int) tval {
 func (s mut[state[a]]) evalArgs(dot ref[tval], cmd int, final ref[tval]) []tval {
 	var args []tval
 	if cmd >= 0 {
-		kids := s.tm().nd(s.arena, cmd).kids[:]
+		kids := s.tm().nd(s.arena, cmd).Kids[:]
 		for i := 1; i < len(kids); i++ {
 			args = append(args, s.evalArg(dot, kids[i]))
 			if s.err != nil {
@@ -1231,6 +1446,9 @@ func wrongArgs(name ref[string], want, got int, atLeast bool) string {
 
 // evalBuiltin calls the predefined function name.
 func (s mut[state[a]]) evalBuiltin(dot ref[tval], name ref[string], node, cmd int, final ref[tval]) tval {
+	if s.tm().esc != nil && s.tm().esc.Escapes(name) {
+		return s.evalEscaper(dot, name, cmd, final)
+	}
 	numIn := s.nargs(cmd)
 	if final.root != rootMissing {
 		numIn++
@@ -1242,7 +1460,7 @@ func (s mut[state[a]]) evalBuiltin(dot ref[tval], name ref[string], node, cmd in
 		}
 		v := invalid()
 		if cmd >= 0 {
-			kids := s.tm().nd(s.arena, cmd).kids[:]
+			kids := s.tm().nd(s.arena, cmd).Kids[:]
 			for i := 1; i < len(kids); i++ {
 				v = s.evalArg(dot, kids[i])
 				if s.err != nil {
@@ -1308,17 +1526,17 @@ func (s mut[state[a]]) evalBuiltin(dot ref[tval], name ref[string], node, cmd in
 			// at the format argument, or the function for a format
 			// from the pipeline (Go's evalArg and validateType)
 			f := -1
-			if cmd >= 0 && len(s.tm().nd(s.arena, cmd).kids) > 1 {
-				f = s.tm().nd(s.arena, cmd).kids[1]
+			if cmd >= 0 && len(s.tm().nd(s.arena, cmd).Kids) > 1 {
+				f = s.tm().nd(s.arena, cmd).Kids[1]
 				s.at(f)
 			} else {
 				s.at(node)
 			}
 			if f >= 0 {
-				switch s.tm().nd(s.arena, f).typ {
-				case nodeNil:
+				switch s.tm().nd(s.arena, f).Typ {
+				case tmpltree.NodeNil:
 					return s.fail("cannot assign nil to string")
-				case nodeBool, nodeNumber:
+				case tmpltree.NodeBool, tmpltree.NodeNumber:
 					return s.fail("expected string; found " + s.nodeString(f))
 				}
 			}
@@ -1357,6 +1575,29 @@ func (s mut[state[a]]) evalBuiltin(dot ref[tval], name ref[string], node, cmd in
 		return s.fail("error calling " + *name + ": " + msg)
 	}
 	return res
+}
+
+// evalEscaper calls the set's escaper function name (0080 decision 7)
+// with the arguments of command cmd and final, one at a time; an invalid
+// value is passed as nil (Go's validateType for an any parameter).
+func (s mut[state[a]]) evalEscaper(dot ref[tval], name ref[string], cmd int, final ref[tval]) tval {
+	args := s.evalArgs(dot, cmd, final)
+	if s.err != nil {
+		return invalid()
+	}
+	var st tmpltree.EscapeState
+	var none any
+	for i := range args {
+		if args[i].valid() {
+			s.tm().esc.Escape(name, reach(s.data, &s.owned, &args[i]), i, len(args), mut(st))
+		} else {
+			s.tm().esc.Escape(name, &none, i, len(args), mut(st))
+		}
+	}
+	if st.Err != "" {
+		return s.fail("error calling " + *name + ": " + st.Err)
+	}
+	return s.own(take(st.Out))
 }
 
 func (s mut[state[a]]) length(v ref[tval]) (tval, string) {

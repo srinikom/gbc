@@ -444,7 +444,9 @@ README.md §Testing and `make help`. Fixture conventions:
   appended across calls, created boxes, TextUnmarshaler, innerxml,
   name spaces, number errors and every tokenizer syntax error), under
   the leak check.
-  `TestStdDifferentialTemplate` (M42 T8): text/template over one
+  `TestStdDifferentialTemplate` (M42 T8; M81 T2 adds ParseFiles,
+  ParseGlob, ParseFS over a temporary directory and an fstest.MapFS,
+  Clone and DefinedTemplates): text/template over one
   program of templates × data (fields through embedded structs, boxes,
   maps and interfaces; value and pointer methods with `(T, error)`
   results; range over slices, sorted maps, integers and nil with

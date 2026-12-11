@@ -270,6 +270,24 @@ GBC's store already holds every node kind html/template walks
   are added to `text/template` too (same code), removing those
   limitations there.
 
+Implemented (M81 T2): `stdlib/gosrc/internal/tmpltree` holds M42's
+lexer and parser (Go source, its node fields exported: `Node`,
+`NodeType`, `Parser`, `Tree`, `WriteNode`, `ErrorContext`) and the
+set's store (`Arena`: the nodes of one parsed text; `Named`: a
+template's arena and root); text/template's `Template` keeps
+`[]tmpltree.Arena` and `[]tmpltree.Named` and an `esc tmpltree.Escaper`
+field, nil in text/template. The executor calls a function name it
+does not provide through `esc` when `esc.Escapes(name)`: one
+`Escape(name, arg ref[any], i, n, st mut[EscapeState])` per argument
+(an invalid value passed as a nil `any`, Go's `validateType`), the
+result in `st.Out` or an error text in `st.Err` ("error calling
+name: ..."). `ParseFiles` and friends parse each file as the template
+of its base name in the set (Go's `t.New(name).Parse`); `io/fs` gains
+Go's `Glob` and `GlobFS` for `ParseFS`. `DefinedTemplates` lists in
+definition order (Go: map order); `Clone` deep-copies the store and
+not the escaper. The store split and the Escaper protocol are defaults
+taken under the human's delegation of 2026-12-10 (pending review).
+
 ### 8. `Funcs` (out of scope, Decided (delegated, 2026-12-09))
 
 `Funcs(template.FuncMap{...})` needs calls of arbitrary function values

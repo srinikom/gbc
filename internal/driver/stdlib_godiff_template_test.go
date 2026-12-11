@@ -19,7 +19,11 @@ import (
 // define/template/block and redefinition, trim markers and comments,
 // constants, nil, map and slice data, missingkey=error/zero, Delims,
 // ExecuteTemplate, HTMLEscapeString/JSEscapeString, printing of
-// composites, and Go's parse and execution error texts.
+// composites, Go's parse and execution error texts, and (M81 T2)
+// ParseFiles, ParseGlob and ParseFS (functions and methods, over a
+// temporary directory and an fstest.MapFS: redefinition, the first
+// file's name, error texts), Clone then Parse on the copy, and
+// DefinedTemplates.
 func TestStdDifferentialTemplate(t *testing.T) {
 	goDiffRun(t, templateProg)
 }
@@ -31,6 +35,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"testing/fstest"
 	"text/template"
 )
 
@@ -177,6 +182,129 @@ func main() {
 	t7.Execute(os.Stdout, nil)
 	t7.Execute(os.Stdout, o.Items[1])
 	fmt.Println(template.HTMLEscapeString("<x & 'y'>"), template.JSEscapeString("a'b\n"))
+	files()
+}
+
+// ok prints a parse error; true: none.
+func ok(label string, err error) bool {
+	if err != nil {
+		fmt.Println(label, "error:", err)
+		return false
+	}
+	return true
+}
+
+// show executes the template name of t's set with 7.
+func show(label string, t *template.Template, name string) {
+	fmt.Print(label, " ", t.Name(), ": ")
+	if err := t.ExecuteTemplate(os.Stdout, name, 7); err != nil {
+		fmt.Print("exec error: ", err)
+	}
+	fmt.Println()
+}
+
+// files: ParseFiles, ParseGlob, ParseFS (functions and methods), Clone
+// and DefinedTemplates (M81 T2). The test runs in a temporary
+// directory; DefinedTemplates is printed for at most one template (Go
+// lists them in map order).
+func files() {
+	os.MkdirAll("tmpl/sub", 0o755)
+	os.WriteFile("tmpl/a.tmpl", []byte("A{{.}}{{template \"b.tmpl\" .}}{{define \"x\"}}X{{end}}"), 0o644)
+	os.WriteFile("tmpl/b.tmpl", []byte("B{{template \"x\"}}"), 0o644)
+	os.WriteFile("tmpl/sub/b.tmpl", []byte("SUB-B"), 0o644)
+	os.WriteFile("tmpl/bad.txt", []byte("{{.X"), 0o644)
+	os.WriteFile("tmpl/empty.tmpl", []byte("{{define \"x\"}}  {{end}}"), 0o644)
+	os.WriteFile("tmpl/dup.tmpl", []byte("{{define \"x\"}}Y{{end}}"), 0o644)
+
+	if t, err := template.ParseFiles("tmpl/a.tmpl", "tmpl/b.tmpl"); ok("files", err) {
+		show("files", t, "a.tmpl")
+		show("files", t, "b.tmpl")
+		show("files", t, "nope")
+	}
+	if t, err := template.ParseFiles("tmpl/a.tmpl", "tmpl/b.tmpl", "tmpl/sub/b.tmpl"); ok("last-wins", err) {
+		show("last-wins", t, "a.tmpl")
+	}
+	if t, err := template.ParseFiles("tmpl/a.tmpl", "tmpl/b.tmpl", "tmpl/empty.tmpl"); ok("empty-redef", err) {
+		show("empty-redef", t, "a.tmpl")
+		show("empty-redef", t, "empty.tmpl")
+	}
+	if t, err := template.ParseFiles("tmpl/a.tmpl", "tmpl/dup.tmpl", "tmpl/b.tmpl"); ok("redef", err) {
+		show("redef", t, "a.tmpl")
+	}
+	if _, err := template.ParseFiles(); ok("none", err) {
+		fmt.Println("none: no error")
+	}
+	if _, err := template.ParseFiles("tmpl/missing.tmpl"); ok("missing", err) {
+		fmt.Println("missing: no error")
+	}
+	if _, err := template.ParseFiles("tmpl/a.tmpl", "tmpl/bad.txt"); ok("bad", err) {
+		fmt.Println("bad: no error")
+	}
+	if t, err := template.ParseGlob("tmpl/*.tmpl"); ok("glob", err) {
+		show("glob", t, "a.tmpl")
+		show("glob", t, "dup.tmpl")
+	}
+	if _, err := template.ParseGlob("tmpl/*.nope"); ok("glob-none", err) {
+		fmt.Println("glob-none: no error")
+	}
+	if _, err := template.ParseGlob("tmpl/x` + "`" + `y*"); ok("glob-quote", err) {
+		fmt.Println("glob-quote: no error")
+	}
+	if _, err := template.ParseGlob("tmpl/["); ok("glob-bad", err) {
+		fmt.Println("glob-bad: no error")
+	}
+	base := template.Must(template.New("a.tmpl").Parse("base{{.}}"))
+	if t, err := base.ParseFiles("tmpl/b.tmpl"); ok("method-files", err) {
+		show("method-files", t, "a.tmpl")
+		show("method-files", t, "b.tmpl")
+	}
+	root := template.Must(template.New("root").Parse("R{{template \"x\"}}"))
+	if t, err := root.ParseGlob("tmpl/a.tmpl"); ok("method-glob", err) {
+		show("method-glob", t, "root")
+	}
+	fsys := fstest.MapFS{
+		"web/page.html":   {Data: []byte("P{{template \"layout.html\" .}}")},
+		"web/layout.html": {Data: []byte("L{{.}}")},
+		"web/x/y.html":    {Data: []byte("Y")},
+		"web/bad.html":    {Data: []byte("{{end}}")},
+	}
+	if t, err := template.ParseFS(fsys, "web/*.html"); ok("fs", err) {
+		show("fs", t, "page.html")
+	}
+	if t, err := template.ParseFS(fsys, "web/[lp]*.html"); ok("fs-class", err) {
+		show("fs-class", t, "page.html")
+	}
+	if t, err := template.ParseFS(fsys, "web/page.html", "web/*/*.html", "web/layout.html"); ok("fs2", err) {
+		show("fs2", t, "page.html")
+		show("fs2", t, "y.html")
+	}
+	if _, err := template.ParseFS(fsys, "web/page.html", "web/*.nope"); ok("fs-none", err) {
+		fmt.Println("fs-none: no error")
+	}
+	if _, err := template.ParseFS(fsys, "web/["); ok("fs-bad", err) {
+		fmt.Println("fs-bad: no error")
+	}
+	if _, err := template.ParseFS(fsys); ok("fs-nopattern", err) {
+		fmt.Println("fs-nopattern: no error")
+	}
+	own := template.Must(template.New("layout.html").Parse("own"))
+	if t, err := own.ParseFS(fsys, "web/page.html"); ok("fs-method", err) {
+		show("fs-method", t, "page.html")
+	}
+	orig := template.Must(template.New("o").Parse("{{define \"v\"}}v1{{end}}O{{template \"v\"}}"))
+	c, err := orig.Clone()
+	if ok("clone", err) {
+		c = template.Must(c.Parse("{{define \"v\"}}v2{{end}}"))
+		c = template.Must(c.Parse("{{define \"w\"}}w{{end}}"))
+		show("orig", orig, "o")
+		show("clone", c, "o")
+		show("clone", c, "w")
+		show("orig", orig, "w")
+	}
+	fmt.Println(len(orig.DefinedTemplates()))
+	fmt.Printf("%q\n", template.New("e").DefinedTemplates())
+	one := template.Must(template.New("one").Parse("1"))
+	fmt.Printf("%q\n", one.DefinedTemplates())
 }
 `
 

@@ -5,7 +5,7 @@
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
 * Packages: GBC provides 127 of Go's 176 public packages (122 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 2547 of 3362 (76%), not counting `syscall`.
+* Functions and methods of the lowered packages: 2557 of 3362 (76%), not counting `syscall`.
 * Out of scope by design: 11 packages; not provided yet: 39.
 
 ## Lowered packages
@@ -76,7 +76,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `image/png` | 8 / 8 | 100% | 6 / 6 | 0 |
 | `index/suffixarray` | 6 / 6 | 100% | 1 / 1 | 0 |
 | `io` | 15 / 44 | 34% | 12 / 27 | 0 |
-| `io/fs` | 31 / 42 | 74% | 9 / 14 | 0 |
+| `io/fs` | 33 / 42 | 79% | 10 / 14 | 0 |
 | `io/ioutil` | 7 / 7 | 100% | 0 / 0 | 0 |
 | `log` | 31 / 34 | 91% | 1 / 1 | 0 |
 | `log/slog` | 48 / 108 | 44% | 8 / 15 | 0 |
@@ -128,7 +128,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `testing/iotest` | 7 / 9 | 78% | 0 / 0 | 6 |
 | `text/scanner` | 9 / 9 | 100% | 2 / 2 | 0 |
 | `text/tabwriter` | 4 / 4 | 100% | 1 / 1 | 0 |
-| `text/template` | 12 / 31 | 39% | 2 / 3 | 0 |
+| `text/template` | 20 / 31 | 65% | 2 / 3 | 0 |
 | `time` | 74 / 84 | 88% | 8 / 8 | 2 |
 | `time/tzdata` | 0 / 0 | – | 0 / 0 | 0 |
 | `unicode` | 18 / 24 | 75% | 3 / 5 | 0 |
@@ -248,7 +248,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### io/fs
 
-`FileInfo.Sys`, `Glob`, `GlobFS.Glob`, `Lstat`, `PathError.Timeout`, `ReadLink`, `ReadLinkFS.Lstat`, `ReadLinkFS.ReadLink`, `StatFS.Stat`, `Sub`, `SubFS.Sub`
+`FileInfo.Sys`, `Lstat`, `PathError.Timeout`, `ReadLink`, `ReadLinkFS.Lstat`, `ReadLinkFS.ReadLink`, `StatFS.Stat`, `Sub`, `SubFS.Sub`
 
 ### log
 
@@ -364,7 +364,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### text/template
 
-`HTMLEscape`, `HTMLEscaper`, `IsTrue`, `JSEscape`, `JSEscaper`, `ParseFS`, `ParseFiles`, `ParseGlob`, `Template.AddParseTree`, `Template.Clone`, `Template.DefinedTemplates`, `Template.Funcs`, `Template.Lookup`, `Template.New`, `Template.ParseFS`, `Template.ParseFiles`, `Template.ParseGlob`, `Template.Templates`, `URLQueryEscaper`
+`HTMLEscape`, `HTMLEscaper`, `IsTrue`, `JSEscape`, `JSEscaper`, `Template.AddParseTree`, `Template.Funcs`, `Template.Lookup`, `Template.New`, `Template.Templates`, `URLQueryEscaper`
 
 ### time
 

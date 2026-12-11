@@ -978,12 +978,16 @@ items: [ROADMAP.md](../ROADMAP.md).
   error values reflect GBC's own error types. Through `rc`, `arc`,
   `cell`, mutexes, atomics and closures reflection sees an opaque value
   (kind `Invalid`, `Chan` or `Func`).
-  `text/template` (M42 T8, 0038 A6): `New`, `Must`, `Parse`, `Name`,
-  `Delims`, `Option` (`missingkey`), `Execute`, `ExecuteTemplate`,
-  `ExecError`, `HTMLEscapeString`, `JSEscapeString`, with Go's template
-  language, builtins and error texts, except: no `Funcs`, `Lookup`,
-  `Templates`, `DefinedTemplates`, `Clone`, `AddParseTree`, package
-  `parse` or `html/template`; the `call` builtin fails (no reflective
+  `text/template` (M42 T8, 0038 A6; M81 T2): `New`, `Must`, `Parse`,
+  `ParseFiles`, `ParseGlob`, `ParseFS` (functions and methods), `Clone`,
+  `DefinedTemplates`, `Name`, `Delims`, `Option` (`missingkey`),
+  `Execute`, `ExecuteTemplate`, `ExecError`, `HTMLEscapeString`,
+  `JSEscapeString`, with Go's template language, builtins and error
+  texts, except: no `Funcs`, `Lookup`, `Templates`, `AddParseTree`, the
+  `New` method or package `parse` (one owned value per set, 0080 d5);
+  `DefinedTemplates` lists the templates in the order of their first
+  definition (Go: map order); `Clone` copies the parse trees (Go shares
+  them); the `call` builtin fails (no reflective
   calls); `slice` works on strings only; `eq` compares basic kinds, nil,
   pointers and structs or arrays that could be map keys; complex
   constants and explicit `printf` argument indexes (`%[1]d`) are
