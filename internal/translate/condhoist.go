@@ -15,7 +15,9 @@ import (
 //	X && Y        _c := X; if _c { <Y's temporaries>; _c = Y }; ... _c ...
 //	X || Y        _c := X; if !_c { ...; _c = Y }; ... _c ...
 //	else if C {   else { <C's temporaries>; if C { ... } }
-//	if init; C {  { init; <C's temporaries>; if C { ... } }  (switch too)
+//	if init; C {  { init; <C's temporaries>; if C { ... } }  (switch too;
+//	              also an if's comma-ok map read whose entry is cloned,
+//	              { _r, ok := &m[k]; v := clone(*_r); if C { ... } })
 //	for C {       for { <C's temporaries>; if !(C) { break }; ...
 //	var v = E     var v = func() T { <E's temporaries>; return E }()
 //
@@ -54,20 +56,24 @@ type condHoists struct {
 	failed map[*ast.BinaryExpr]bool
 	braced map[ast.Stmt]bool // else-if and if/switch with a moved init: wrap in { }
 	inits  map[ast.Stmt]bool // if/switch whose init moves before it
-	conds  map[*ast.ForStmt]bool
-	vinits map[ast.Expr]token.Pos // package-level initializers wrapped in a literal
-	vrecv  map[ast.Expr]string    // ... whose value is this bound temporary receiver (recvreturn.go)
+	// initPost: a statement emitted after a moved init (a comma-ok
+	// map read's copy, generate.go)
+	initPost map[ast.Stmt]string
+	conds    map[*ast.ForStmt]bool
+	vinits   map[ast.Expr]token.Pos // package-level initializers wrapped in a literal
+	vrecv    map[ast.Expr]string    // ... whose value is this bound temporary receiver (recvreturn.go)
 }
 
 func (t *translator) resetCondHoists() {
 	t.ch = condHoists{
-		plans:  map[*ast.BinaryExpr]*condPlan{},
-		failed: map[*ast.BinaryExpr]bool{},
-		braced: map[ast.Stmt]bool{},
-		inits:  map[ast.Stmt]bool{},
-		conds:  map[*ast.ForStmt]bool{},
-		vinits: map[ast.Expr]token.Pos{},
-		vrecv:  map[ast.Expr]string{},
+		plans:    map[*ast.BinaryExpr]*condPlan{},
+		failed:   map[*ast.BinaryExpr]bool{},
+		braced:   map[ast.Stmt]bool{},
+		inits:    map[ast.Stmt]bool{},
+		initPost: map[ast.Stmt]string{},
+		conds:    map[*ast.ForStmt]bool{},
+		vinits:   map[ast.Expr]token.Pos{},
+		vrecv:    map[ast.Expr]string{},
 	}
 }
 
@@ -207,7 +213,7 @@ func (t *translator) genCondHoists() {
 		case *ast.SwitchStmt:
 			init, next = s.Init, s.Tag.Pos()
 		}
-		ed.insertCopyAt(t.off(s.Pos()), keyCopy, "", t.off(init.Pos()), t.off(init.End()), "; ", true, 0)
+		ed.insertCopyAt(t.off(s.Pos()), keyCopy, "", t.off(init.Pos()), t.off(init.End()), "; "+t.ch.initPost[s], true, 0)
 		ed.moveOut(t.off(init.Pos()), t.off(next))
 	}
 	for _, s := range sortedByPos(t.ch.conds) {

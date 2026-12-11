@@ -1,0 +1,107 @@
+// A comma-ok map read of a value Go copies but GBC does not copy
+// implicitly (a struct or string with owned parts), in an if header:
+// the init moves into a block before the if, where the entry is
+// borrowed and cloned (as for the statement form), so v and ok keep
+// their Go scope, the if and its else branches. Shapes from
+// golang.org/x/mod/modfile (rule.go SetRequire, work.go SetUse) and
+// x/mod/zip (collisionChecker.check).
+package main
+
+import (
+	"fmt"
+	"strings"
+)
+
+type elem struct {
+	version  string
+	indirect bool
+}
+
+type pathInfo struct {
+	path  string
+	isDir bool
+}
+
+type collisionChecker map[string]pathInfo
+
+func (cc mut[collisionChecker]) check(p ref[string], isDir bool) error {
+	fold := strings.ToLower(p)
+	{
+		_r, ok := &cc[fold]
+		other := clone(*_r)
+		if ok {
+			if (*p) != other.path {
+				return fmt.Errorf("case-insensitive file name collision: %q and %q", other.path, p)
+			}
+			if isDir != other.isDir {
+				return fmt.Errorf("entry %q is both a file and a directory", p)
+			}
+			return fmt.Errorf("multiple entries for file %q", p)
+		}
+	}
+	cc[fold] = pathInfo{path: clone(*p), isDir: isDir}
+	return nil
+}
+
+func setRequire(paths view[string], versions view[string]) (msg string) {
+	defer func() {
+		if r := recover(); r != nil {
+			msg = fmt.Sprint(r)
+		}
+	}()
+	need := make(map[string]elem)
+	for i := range paths {
+		p := &paths[i]
+		{
+			_r2, dup := &need[(*p)]
+			prev := clone(*_r2)
+			if dup && prev.version != versions[i] {
+				panic(fmt.Errorf("conflicting versions for path %s (%s and %s)", p, prev.version, versions[i]))
+			}
+		}
+		need[clone(*p)] = elem{clone(versions[i]), i%2 == 1}
+	}
+	return fmt.Sprint(len(need))
+}
+
+func main() {
+	cc := collisionChecker{}
+	_t1 := []string{"a.go", "B.go", "A.go", "a.go", "dir"}
+	for _i := range _t1 {
+		p := &_t1[_i]
+		fmt.Println(p, cc.check(p, (*p) == "dir"))
+	}
+	fmt.Println(cc.check(&"DIR", false))
+
+	fmt.Println(setRequire([]string{"x", "y", "x"}[:], []string{"v1", "v2", "v1"}[:]))
+	fmt.Println(setRequire([]string{"x", "y", "x"}[:], []string{"v1", "v2", "v3"}[:]))
+
+	// SetUse: a map of strings; the copy is mutated after the map changes
+	need := map[string]string{"./a": "example.com/a", "./b": "example.com/b"}
+	_t2 := []string{"./a", "./c", "./b", "./z"}
+	for _i2 := range _t2 {
+		d := mut(_t2[_i2])
+		{
+			_r3, ok := &need[(*d)]
+			modulePath := clone(*_r3)
+			if ok {
+				delete(need, (*d))
+				modulePath += "/v2"
+				fmt.Println(d, modulePath, len(need))
+			} else {
+				_r4, ok := &need["./b"]
+				prev := clone(*_r4)
+				_c := ok
+				if _c {
+					_t3 := prev[1:]
+					_c = strings.HasPrefix(&_t3, &"xample")
+				}
+				if _c {
+					fmt.Println(d, "else-if", prev, ok)
+				} else {
+					fmt.Println(d, "else", modulePath == "", prev, ok)
+				}
+			}
+		}
+	}
+}

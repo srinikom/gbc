@@ -1,0 +1,12 @@
+a.go <nil>
+B.go <nil>
+A.go case-insensitive file name collision: "a.go" and "A.go"
+a.go multiple entries for file "a.go"
+dir <nil>
+case-insensitive file name collision: "dir" and "DIR"
+2
+conflicting versions for path x (v1 and v3)
+./a example.com/a/v2 1
+./c else-if example.com/b true
+./b example.com/b/v2 0
+./z else true  false

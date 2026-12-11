@@ -428,7 +428,10 @@ rejected) (`TestTranslateCorpus`); 15 mode-inference unit cases
 * **Repairs** (`repair.go`): `use of moved value` (the moved place is
   found from the note's position), `cannot move out of …`, `cannot copy
   value … out of map entry` (comma-ok form: `_r, ok := &m[k]; v :=
-  clone(*_r)`) → `clone` when exact or `-clone`; a moved variable
+  clone(*_r)`; in an `if` header the init moves into a block before the
+  `if`, `{ _r, ok := &m[k]; v := clone(*_r); if C { ... } else { ... }
+  }`, so `v` and `ok` keep Go's scope; a `switch` header stays rejected)
+  → `clone` when exact or `-clone`; a moved variable
   captured by a `go func(){...}()` gets `{ v := clone(v); go ... }`;
   `x = x[a:b]` of an owned slice → `clone(x[a:b])` (exact: the old slice
   is replaced; it costs a copy, e.g. per queue pop); with `-rc`, a

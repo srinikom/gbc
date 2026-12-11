@@ -1,0 +1,9 @@
+GBC decisions:
+  commaok_ifinit.go:15: type elem struct { version  string; indirect bool }
+  commaok_ifinit.go:20: type pathInfo struct { path string; isDir bool }
+  commaok_ifinit.go:25: type collisionChecker map[string]pathInfo
+  commaok_ifinit.go:27: func (cc mut[collisionChecker]) check(p ref[string], isDir bool) error
+  commaok_ifinit.go:42: func setRequire(paths view[string], versions view[string]) (msg string)
+  commaok_ifinit.go:58: func main()
+
+ok: translates with no directives needed

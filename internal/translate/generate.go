@@ -166,6 +166,11 @@ func (t *translator) generate() []*rendered {
 			if as, ok := t.parent[e].(*ast.AssignStmt); ok && len(as.Lhs) == 2 && len(as.Rhs) == 1 && as.Rhs[0] == e {
 				// v, ok := m[k] -> _r, ok := &m[k]; v := clone(*_r)
 				st, ok2 := t.hoistPoint(e)
+				ifs, inIf := t.parent[as].(*ast.IfStmt)
+				inIf = inIf && ifs.Init == as
+				if inIf {
+					st, ok2 = as, true
+				}
 				if !ok2 || ast.Node(st) != ast.Node(as) || as.Tok != token.DEFINE || isBlank(as.Lhs[0]) {
 					t.errorf(e.Pos(), "write %s, ok := %s as a statement of its own to copy the entry", t.srcOf(as.Lhs[0]), t.srcOf(e))
 					continue
@@ -173,7 +178,19 @@ func (t *translator) generate() []*rendered {
 				r := t.freshName(as, "r")
 				t.replaceNode(as.Lhs[0], r)
 				t.wrapNode(e, "&", "", lvClone)
-				t.insertAt(as.End(), "; "+t.srcOf(as.Lhs[0])+" := clone(*"+r+")")
+				decl := t.srcOf(as.Lhs[0]) + " := clone(*" + r + ")"
+				if inIf {
+					// if v, ok := m[k]; C { -> { _r, ok := &m[k]; v :=
+					// clone(*_r); if C { ... } }: the init moves before
+					// the if (as for a condition's temporaries), so v
+					// and ok keep their scope: the if and its else
+					// branches
+					t.ch.braced[ifs] = true
+					t.ch.inits[ifs] = true
+					t.ch.initPost[ifs] = decl + "; "
+					continue
+				}
+				t.insertAt(as.End(), "; "+decl)
 				continue
 			}
 			if se, ok := unparen(e).(*ast.SliceExpr); ok {

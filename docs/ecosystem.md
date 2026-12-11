@@ -236,6 +236,20 @@ Five of the eight are unblocked (needs-hints); yaml.v3 moved to its
 reflect blocker (M92); btree, sumdb/storage and shlex reach later
 shapes.
 
+**Maintenance fix, comma-ok map reads in `if` headers (2026-12-11).**
+`if v, ok := m[k]; C {` of an entry GBC does not copy implicitly now
+moves the init into a block before the `if` and clones the entry there
+(docs/design/0016-translator.md, "Repairs"), so modfile's `rule.go:1226`
+and `work.go:270` and zip's `zip.go:922` translate. Measured on a
+scratch copy of x/mod v0.43.0 (test files removed; on main 7189c5cf,
+after M97 T5-T8) with `gbc translate -w` applying T3's suggestions (six
+`//gbc:clone` lines):
+
+| Package | Status (manifest) | Next blocker (first error) | Owner |
+|---|---|---|---|
+| `x/mod/modfile` | needs-hints (unchanged) | `print.go:98` and 222 more: the syntax-tree types do not implement `Expr`, because `(*Comments).Comment()` returns its receiver (inferred `func() mut[Comments]`) while the interface method's result is an owned `*Comments`; `//gbc:result ref` on `Expr.Comment` (0077) gives `ref[Comments]`, but modfile writes through the result, and an interface method returning a mutable borrow of its receiver has no directive | no plan (decision needed: a `mut` form of `//gbc:result` on interface methods) |
+| `x/mod/zip` | needs-hints (unchanged) | modfile's, then `zip.go:53`: `go/version` is not a GBC standard-library package; then zip's own: range copies of `File`/`*File` elements (`zip.go:280`, 449, 563, 692), `io.LimitedReader{R: rc, N: ...}` over an owned `io.ReadCloser` (553, 890), `append(dst, omitted...)` of `FileError` (384) | M77 T4 (`go/version`); the rest no plan |
+
 ## M94 re-runs (translator corpus gaps, round 4)
 
 **T20, close-out (2026-12-10).** Full corpus run on lane a at main
