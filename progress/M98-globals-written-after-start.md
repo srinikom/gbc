@@ -38,4 +38,4 @@ uuid after T2 (scratch copy, tests removed): 1 error, uuid.go:321 rander (modifi
 - (none)
 
 ## Plan change requests
-- (none)
+- 2026-12-11 (lane f): T4's function-typed hooks (uuid_test's timeNow) need user packages to keep an owning closure behind a lock (mutex[*func() T]), which internal/types allows only in the standard library (lockedFnGlobal, 0072 decision 7a). Whether stores into such a hook may be capturing closures touches the human's 2026-12-06 decision (capturing literals in globals rejected): decision needed if anything beyond named functions and capture-free literals is wanted. Request: either keep it in T4 restricted to named functions and capture-free literals (sound, no new decision), or split it into its own task; uuid's library code does not need it (only its tests write timeNow).
