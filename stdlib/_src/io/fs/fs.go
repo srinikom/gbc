@@ -227,8 +227,47 @@ func ReadDir(fsys ref[FS], name ref[string]) ([]DirEntry, error) {
 	return list, err
 }
 
-// Stat returns a FileInfo describing the named file of fsys.
+// A StatFS is a file system with a Stat method.
+type StatFS interface {
+	FS
+	Stat(name ref[string]) (FileInfo, error)
+}
+
+// A ReadLinkFS is a file system that supports symbolic links (Go 1.25,
+// M99 T5): ReadLink returns a link's destination and Lstat describes a
+// link without following it; errors should be *PathErrors.
+type ReadLinkFS interface {
+	FS
+	ReadLink(name ref[string]) (string, error)
+	Lstat(name ref[string]) (FileInfo, error)
+}
+
+// ReadLink returns the destination of the named symbolic link of fsys;
+// a PathError with ErrInvalid if fsys is not a ReadLinkFS.
+func ReadLink(fsys ref[FS], name ref[string]) (string, error) {
+	sym, ok := fsys.(ReadLinkFS)
+	if !ok {
+		return "", &PathError{Op: "readlink", Path: clone(*name), Err: ErrInvalid}
+	}
+	return sym.ReadLink(name)
+}
+
+// Lstat describes the named file of fsys without following a symbolic
+// link if fsys is a ReadLinkFS, and is Stat otherwise.
+func Lstat(fsys ref[FS], name ref[string]) (FileInfo, error) {
+	sym, ok := fsys.(ReadLinkFS)
+	if !ok {
+		return Stat(fsys, name)
+	}
+	return sym.Lstat(name)
+}
+
+// Stat returns a FileInfo describing the named file of fsys (its Stat
+// method if it is a StatFS).
 func Stat(fsys ref[FS], name ref[string]) (FileInfo, error) {
+	if sfs, ok := fsys.(StatFS); ok {
+		return sfs.Stat(name)
+	}
 	file, err := fsys.Open(name)
 	if err != nil {
 		return nil, err

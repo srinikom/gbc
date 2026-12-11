@@ -117,7 +117,7 @@ github.com/cpuguy83/go-md2man/v2/md2man needs-hints tests:needs-hints
 github.com/go-logfmt/logfmt needs-hints tests:blocked:reflect
 
 # github.com/bmatcuk/doublestar/v4 v4.10.7
-github.com/bmatcuk/doublestar/v4 blocked:translate tests:blocked:stdlib:os.DirFS
+github.com/bmatcuk/doublestar/v4 blocked:translate tests:blocked:nil-value
 
 # github.com/google/go-querystring v1.2.0
 github.com/google/go-querystring/query blocked:reflect-setter tests:blocked:reflect-setter

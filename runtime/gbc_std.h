@@ -543,6 +543,86 @@ static int64_t gbc_std_os_sysFchown(int64_t fd, int64_t uid, int64_t gid) {
 	while (r < 0 && errno == EINTR);
 	return r < 0 ? -errno : 0;
 }
+/* M99 T5 (0078 decision 4, second half): path system calls; 0 or -errno,
+ * EINTR retried as Go's ignoringEINTR */
+static int64_t gbc_std_os_sysChmod(const gbc_string *path, uint32_t mode) {
+	char *c = gbc_std_cpath(path);
+	if (!c) return -EINVAL;
+	int r;
+	do r = chmod(c, (mode_t)mode);
+	while (r < 0 && errno == EINTR);
+	int e = errno;
+	gbc_free(c);
+	return r < 0 ? -e : 0;
+}
+/* chown, or lchown when follow is false */
+static int64_t gbc_std_os_sysChown(const gbc_string *path, int64_t uid, int64_t gid, bool follow) {
+	char *c = gbc_std_cpath(path);
+	if (!c) return -EINVAL;
+	int r;
+	do r = follow ? chown(c, (uid_t)uid, (gid_t)gid) : lchown(c, (uid_t)uid, (gid_t)gid);
+	while (r < 0 && errno == EINTR);
+	int e = errno;
+	gbc_free(c);
+	return r < 0 ? -e : 0;
+}
+/* utimensat(AT_FDCWD, path, {atime, mtime}, 0); a time with omit set is
+ * left unchanged (UTIME_OMIT: Go's zero time.Time) */
+static int64_t gbc_std_os_sysChtimes(const gbc_string *path, int64_t asec, int64_t ansec, bool aomit, int64_t msec, int64_t mnsec, bool momit) {
+	char *c = gbc_std_cpath(path);
+	if (!c) return -EINVAL;
+	struct timespec ts[2];
+	ts[0].tv_sec = (time_t)asec;
+	ts[0].tv_nsec = aomit ? UTIME_OMIT : (long)ansec;
+	ts[1].tv_sec = (time_t)msec;
+	ts[1].tv_nsec = momit ? UTIME_OMIT : (long)mnsec;
+	int r = utimensat(AT_FDCWD, c, ts, 0), e = errno;
+	gbc_free(c);
+	return r < 0 ? -e : 0;
+}
+/* link (hard) or symlink */
+static int64_t gbc_std_os_sysLink(const gbc_string *from, const gbc_string *to, bool sym) {
+	char *a = gbc_std_cpath(from), *b = gbc_std_cpath(to);
+	int r = -EINVAL;
+	if (a && b) {
+		int x;
+		do x = sym ? symlink(a, b) : link(a, b);
+		while (x < 0 && errno == EINTR);
+		r = x < 0 ? -errno : 0;
+	}
+	if (a) gbc_free(a);
+	if (b) gbc_free(b);
+	return r;
+}
+/* readlink: [errno int64] then the link's target */
+static gbc_sbytes gbc_std_os_sysReadlink(const gbc_string *path) {
+	gbc_buf b = {0};
+	char *c = gbc_std_cpath(path);
+	if (!c) {
+		gbc_std_put64(&b, EINVAL);
+		return gbc_std_bytes_from_buf(&b);
+	}
+	for (size_t n = 128;; n *= 2) {
+		char *t = (char *)gbc_alloc((int64_t)n);
+		ssize_t r;
+		do r = readlink(c, t, n);
+		while (r < 0 && errno == EINTR);
+		if (r < 0) {
+			gbc_std_put64(&b, errno);
+			gbc_free(t);
+			break;
+		}
+		if ((size_t)r < n) {
+			gbc_std_put64(&b, 0);
+			gbc_buf_write(&b, t, (int64_t)r);
+			gbc_free(t);
+			break;
+		}
+		gbc_free(t);
+	}
+	gbc_free(c);
+	return gbc_std_bytes_from_buf(&b);
+}
 /* os.Pipe: read end | write end << 32, both close-on-exec; or -errno */
 static int64_t gbc_std_os_sysPipe(void) {
 	int fds[2];

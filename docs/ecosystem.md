@@ -690,6 +690,17 @@ are unchanged and the manifest is not edited.
 | `julienschmidt/httprouter` | blocked:translate, tests blocked:reflect | unchanged | `router.go:121` `ParamsFromContext` returns a `Params` borrowed from the context as owned; `router.go:188` `Router.ServeHTTP` writes its receiver (not an `http.Handler`); `router.go:273` `req.WithContext(...)` assigned to the borrowed request; `router.go:296`/`301` `http.FileSystem`/`FileServer` (T8); `router.go:310` `recover()` called from a helper; `tree.go:125` the radix tree's `*node` children as borrowed `mut[node]`/`ref[node]` locals | no plan (translator: context values, request replacement, tree of pointers); T8 (`FileServer`) |
 | `gorilla/mux` | blocked:translate, tests blocked:reflect | unchanged | `middleware.go:25` a `MiddlewareFunc` (owning closure) copied out of a slice in a range; `middleware.go:51` a middleware closure capturing the borrowed `next` handler; `middleware.go:63`/`mux.go:198` `*http.Request` passed as `mut[*http.Request]`; `mux.go:117` `matcher` interface slice copied; `mux.go:200` `requestWithVars(...)` replacing the request; `mux.go:394` `Router.ServeHTTP` writes its receiver | no plan (translator: middleware chains of owned handlers, request replacement) |
 
+**T5 (links, DirFS, CopyFS, 2026-12-11).** `GBC_ECOSYSTEM=1
+GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run
+'TestEcosystem$/modules/github.com_bmatcuk_doublestar_v4$'`: `os.DirFS`
+resolves in the package (`utils.go:121`) and in its tests
+(`doublestar_test.go:513`); the tests' status moves on and the manifest
+line is edited by hand.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `bmatcuk/doublestar/v4` | blocked:translate, tests blocked:stdlib:os.DirFS | blocked:translate, tests **blocked:nil-value** | package: `glob.go:176` `sortAndRemoveDups(...)` returns a view assigned to a `[]string`, `globwalk.go:221` `d` (`ref[fs.DirEntry]`) stored as an owned `fs.DirEntry`; tests: `doublestar_test.go:517`/`575`/`656` a `view[int]` compared with nil, `588` `%v` of a `[]GlobOption` (functions), `646`/`834` a non-copyable `MatchTest` copied out of a range | no plan (translator) |
+
 ## M76 re-runs (curve public-key crypto)
 
 **T2 (crypto/ed25519, 2026-12-10).** `GBC_ECOSYSTEM=1 go test

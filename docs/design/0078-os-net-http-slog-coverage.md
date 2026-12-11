@@ -400,6 +400,25 @@ function value would make `Getenv` take an owned string).
 `TestNoGCDependencies` allows `fchdir`, `fchmod`, `fchown`, `clearenv`,
 `sigaddset`, `sigismember`, `sigprocmask`, `sigtimedwait`.
 
+**Implemented (M99 T5, 2026-12-11): the second half.**
+`stdlib/gosrc/os/links.go`; externs `sysChmod`, `sysChown` (`lchown`
+when not following), `sysChtimes` (`utimensat`, `UTIME_OMIT` for Go's
+zero time), `sysLink` (`link`/`symlink`) and `sysReadlink` (a growing
+buffer, as Go's). `DirFS(dir)` is a box holding a copy of `dir`; its
+methods check the name with `fs.ValidPath` (and a NUL, Go's
+`Localize`) and report the name they were given in a `*PathError`, as
+Go's rewritten errors do (`ReadLink` reports the joined path, as Go's).
+Default taken under the human's delegation of 2026-12-10 (pending
+review): `Open` returns the opened `*File` wrapped in a file with a
+lock (`fs.File`'s `Close` and `ReadDirFile`'s `ReadDir` take shared
+receivers and `*File`'s change it), which also has `ReadAt` and `Seek`;
+a type assertion of it to `*os.File` fails where Go's succeeds
+(docs/limitations.md). io/fs gains `StatFS` (used by `fs.Stat`, as
+Go's), `ReadLinkFS`, `ReadLink` and `Lstat`. `CopyFS` is Go's (a walk
+with `fs.WalkDir`; files created `O_EXCL`, so an existing destination
+fails with `ErrExist`). `TestNoGCDependencies` allows `chmod`, `chown`,
+`lchown`, `utimensat`, `link`, `symlink`.
+
 ```go
 r, w, _ := os.Pipe()          // accepted: two owners
 w.Write([]byte("x")); w.Close()

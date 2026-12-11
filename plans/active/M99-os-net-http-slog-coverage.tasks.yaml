@@ -96,8 +96,16 @@ tasks:
       - "run fixture (gocompat): bmatcuk/doublestar's use of os.DirFS with fs.WalkDir"
       - "make sanitize for the new tests"
       - "re-run bmatcuk/doublestar/v4 (code and tests) and record its next blocker in progress/M99 and docs/ecosystem.md"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent (lane b)
+    since: 2026-12-11
+    evidence:
+      - "differential: TestStdDifferentialOsLinks (internal/driver/stdlib_godiff_os_test.go): Chmod (setgid, sticky, a dangling link), Chown/Lchown and errors, Chtimes (zero time kept, a time before 1970) on a file and a directory, Link/Symlink with LinkError texts (exists, missing, a directory), Readlink of relative, absolute, dangling and 303-byte targets and of a non-link; DirFS with fs.ReadFile/ReadDir/Stat/Lstat/ReadLink/WalkDir, Open (Read, Stat, ReadDir, Close), errors for invalid names (/abs, ../x, a/../b, empty, ./a.txt, trailing and double slashes, a NUL), an empty and a missing root; CopyFS of a tree with symbolic links, into an existing destination (ErrExist) and from a missing root: PASS (output identical to Go's)"
+      - "run fixture (gocompat): testdata/run/os_dirfs_glob.go (doublestar's FilepathGlob shape: os.DirFS root, fs.WalkDir with ** matching, path.Join back): TestRunFixtures/os_ and TestGoCompat PASS"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialOsLinks|TestRunFixtures/os_dirfs_glob': ok"
+      - "doublestar/v4 re-run (GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/github.com_bmatcuk_doublestar_v4$'): package blocked:translate (glob.go:176, globwalk.go:221, no os error), tests blocked:stdlib:os.DirFS -> blocked:nil-value (doublestar_test.go:517); manifest edited, docs/ecosystem.md M99 T5, progress/M99"
+      - "go test ./internal/driver -run 'TestStdDifferentialOs|TestRunFixtures/os_|TestNoGCDependencies|TestGoCompat/os_dirfs|TestGBCSyntax': ok; go test ./stdlib/lower ./internal/gotest ./internal/types ./internal/translate: ok; make fmt-check, go vet ./..., genroadmap -check: ok; go run ./scripts/stdcov (os 84 -> 93, io/fs 33 -> 38)"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T6
     description: "0078 decision 5: http file serving from Go's fs.go: FileSystem, File, Dir, FS, FileServer, FileServerFS, ServeFile, ServeFileFS, ServeContent (ranges, multipart byte ranges, conditional requests, directory listings, index.html redirects), ParseTime"
     deps: [T3, T4, T5]

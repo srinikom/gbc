@@ -1,0 +1,11 @@
+**/*.go: [b.go src/main.go src/util/strings.go] false
+src/**/*.txt: [src/util/notes.txt] false
+docs/*/*: [docs/deep/er] false
+*: [a.txt b.go docs link src] false
+**/y.txt: [docs/deep/er/y.txt] false
+src/util/*.go: [src/util/strings.go] false
+missing/**: [] true
+src/util/strings.go <nil>
+readfile ../etc/passwd: invalid argument
+deep true
+x.md false

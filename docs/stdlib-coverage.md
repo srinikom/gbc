@@ -5,7 +5,7 @@
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
 * Packages: GBC provides 129 of Go's 176 public packages (124 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 2591 of 3397 (76%), not counting `syscall`.
+* Functions and methods of the lowered packages: 2605 of 3397 (77%), not counting `syscall`.
 * Out of scope by design: 11 packages; not provided yet: 37.
 
 ## Lowered packages
@@ -78,7 +78,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `image/png` | 8 / 8 | 100% | 6 / 6 | 0 |
 | `index/suffixarray` | 6 / 6 | 100% | 1 / 1 | 0 |
 | `io` | 15 / 44 | 34% | 12 / 27 | 0 |
-| `io/fs` | 33 / 42 | 79% | 10 / 14 | 0 |
+| `io/fs` | 38 / 42 | 90% | 12 / 14 | 0 |
 | `io/ioutil` | 7 / 7 | 100% | 0 / 0 | 0 |
 | `log` | 31 / 34 | 91% | 1 / 1 | 0 |
 | `log/slog` | 75 / 108 | 69% | 10 / 15 | 0 |
@@ -106,7 +106,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `net/smtp` | 18 / 20 | 90% | 3 / 3 | 0 |
 | `net/textproto` | 32 / 33 | 97% | 7 / 7 | 11 |
 | `net/url` | 33 / 40 | 82% | 6 / 6 | 0 |
-| `os` | 84 / 131 | 64% | 10 / 12 | 2 |
+| `os` | 93 / 131 | 71% | 10 / 12 | 2 |
 | `os/exec` | 14 / 16 | 88% | 3 / 3 | 2 |
 | `os/signal` | 6 / 6 | 100% | 0 / 0 | 0 |
 | `os/user` | 10 / 10 | 100% | 6 / 6 | 0 |
@@ -253,7 +253,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### io/fs
 
-`FileInfo.Sys`, `Lstat`, `PathError.Timeout`, `ReadLink`, `ReadLinkFS.Lstat`, `ReadLinkFS.ReadLink`, `StatFS.Stat`, `Sub`, `SubFS.Sub`
+`FileInfo.Sys`, `PathError.Timeout`, `Sub`, `SubFS.Sub`
 
 ### log
 
@@ -313,7 +313,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### os
 
-`Chmod`, `Chown`, `Chtimes`, `CopyFS`, `DirFS`, `File.SetDeadline`, `File.SetReadDeadline`, `File.SetWriteDeadline`, `File.SyscallConn`, `FindProcess`, `Lchown`, `Link`, `OpenInRoot`, `OpenRoot`, `Process.Release`, `Process.Wait`, `Process.WithHandle`, `ProcessState.Sys`, `ProcessState.SysUsage`, `ProcessState.SystemTime`, `ProcessState.UserTime`, `Readlink`, `Root.Chmod`, `Root.Chown`, `Root.Chtimes`, `Root.Close`, `Root.Create`, `Root.FS`, `Root.Lchown`, `Root.Link`, `Root.Lstat`, `Root.Mkdir`, `Root.MkdirAll`, `Root.Name`, `Root.Open`, `Root.OpenFile`, `Root.OpenRoot`, `Root.ReadFile`, `Root.Readlink`, `Root.Remove`, `Root.RemoveAll`, `Root.Rename`, `Root.Stat`, `Root.Symlink`, `Root.WriteFile`, `StartProcess`, `Symlink`
+`File.SetDeadline`, `File.SetReadDeadline`, `File.SetWriteDeadline`, `File.SyscallConn`, `FindProcess`, `OpenInRoot`, `OpenRoot`, `Process.Release`, `Process.Wait`, `Process.WithHandle`, `ProcessState.Sys`, `ProcessState.SysUsage`, `ProcessState.SystemTime`, `ProcessState.UserTime`, `Root.Chmod`, `Root.Chown`, `Root.Chtimes`, `Root.Close`, `Root.Create`, `Root.FS`, `Root.Lchown`, `Root.Link`, `Root.Lstat`, `Root.Mkdir`, `Root.MkdirAll`, `Root.Name`, `Root.Open`, `Root.OpenFile`, `Root.OpenRoot`, `Root.ReadFile`, `Root.Readlink`, `Root.Remove`, `Root.RemoveAll`, `Root.Rename`, `Root.Stat`, `Root.Symlink`, `Root.WriteFile`, `StartProcess`
 
 ### os/exec
 

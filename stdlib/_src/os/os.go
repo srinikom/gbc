@@ -228,6 +228,11 @@ func ReadFile(name ref[string]) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	return readAll(&*f)
+}
+
+// readAll reads f to its end (ReadFile).
+func readAll(f ref[File]) ([]byte, error) {
 	var b []byte
 	var chunk [8192]byte
 	for {

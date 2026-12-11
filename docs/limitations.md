@@ -1600,7 +1600,11 @@ items: [ROADMAP.md](../ROADMAP.md).
   linear and opening a file copies it; directive errors point at the
   variable, not the directive; standard-library packages cannot embed. path/filepath and io/fs (M40 T2, 0036 decision 2): Linux paths only;
   no `filepath.Walk`/`WalkFunc`, `EvalSymlinks`, `Localize`, `IsLocal`,
-  `os.DirFS`, `fs.Sub`, `fs.Glob`; `fs.WalkDirFunc` is not declared (no
+  `fs.Sub`, `fs.Glob`; `os.DirFS` (M99 T5) opens files as a wrapper
+  around the `*os.File` (its `Close` and `ReadDir` take a shared
+  receiver, as `fs.File`'s do, behind a lock), so asserting the result
+  of its `Open` to `*os.File` fails where Go's succeeds, and `io` has no
+  `Seeker` to assert to; `fs.WalkDirFunc` is not declared (no
   named function types: spell out the callback type); `fs.ReadDir` needs
   a `ReadDirFS` or a directory that opens as a `ReadDirFile`; when `WalkDir` reports a `ReadDir` error by a second
   call, the callback gets a fresh entry for the directory (the first call

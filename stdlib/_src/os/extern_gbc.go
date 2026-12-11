@@ -46,3 +46,10 @@ func sysFchdir(fd int) int
 func sysFchmod(fd int, mode uint32) int
 func sysFchown(fd int, uid int, gid int) int
 func sysPipe() int // read end | write end << 32, both close-on-exec; or -errno
+
+// M99 T5 (0078 decision 4, second half)
+func sysChmod(path ref[string], mode uint32) int
+func sysChown(path ref[string], uid int, gid int, follow bool) int // lchown when !follow
+func sysChtimes(path ref[string], asec int64, ansec int64, aomit bool, msec int64, mnsec int64, momit bool) int
+func sysLink(from, to ref[string], sym bool) int // symlink when sym
+func sysReadlink(path ref[string]) []byte        // [errno] then the target

@@ -179,3 +179,28 @@ func sysFchown(fd int, uid int, gid int) int {
 func sysPipe() int {
 	panic("os: sysPipe is implemented by the GBC runtime")
 }
+
+//gbc:param path=ref
+func sysChmod(path string, mode uint32) int {
+	panic("os: sysChmod is implemented by the GBC runtime")
+}
+
+//gbc:param path=ref
+func sysChown(path string, uid int, gid int, follow bool) int {
+	panic("os: sysChown is implemented by the GBC runtime")
+}
+
+//gbc:param path=ref
+func sysChtimes(path string, asec int64, ansec int64, aomit bool, msec int64, mnsec int64, momit bool) int {
+	panic("os: sysChtimes is implemented by the GBC runtime")
+}
+
+//gbc:param from=ref to=ref
+func sysLink(from string, to string, sym bool) int {
+	panic("os: sysLink is implemented by the GBC runtime")
+}
+
+//gbc:param path=ref
+func sysReadlink(path string) []byte {
+	panic("os: sysReadlink is implemented by the GBC runtime")
+}
