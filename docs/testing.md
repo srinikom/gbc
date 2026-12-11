@@ -351,6 +351,24 @@ README.md §Testing and `make help`. Fixture conventions:
   tampered one), each `-fuzztime 240s -parallel 2` (the builds take
   the first 51-87 s, under load 45): clean, 34k, 52k, 74k, 102k and
   10k inputs.
+  The curve packages (M76, docs/design/0077-public-key-crypto.md;
+  internal/driver/stdlib_godiff_curves_test.go and `_hpke_`; the
+  internal packages through probe library packages lowered by the test
+  and built by Go over GOROOT's sources): `TestStdDifferentialEdwards25519`
+  (field and scalar arithmetic, point encodings, scalar
+  multiplication; 1934 lines), `TestStdDifferentialEd25519` (keys from
+  seeds, Sign/Verify, Ed25519ph and contexts, RFC 8032 vectors, Go's
+  errors), `TestStdDifferentialNistec` (P-224/256/384/521 elements and
+  points; 589 lines), `TestStdDifferentialECDH` (X25519 and the NIST
+  curves: keys, agreement, invalid and low-order points, Go's
+  errors), `TestStdDifferentialMLKEM` (ML-KEM-768/1024 keys from
+  seeds, Go's accumulated vector test, tampered ciphertexts, invalid
+  lengths),
+  `TestStdDifferentialChaCha20Poly1305` (Go's vendored x/crypto AEAD;
+  70 lines) and `TestStdDifferentialHPKE` (RFC 9180 and hpke-pq
+  vectors on the recipient side, round trips, exports, errors; 808
+  lines). The curve code's selects
+  and conditional moves are in `TestConstantTimeNoBranches`.
   math/big (M73, internal/driver/stdlib_godiff_big*_test.go):
   `TestStdDifferentialBigInt` (arithmetic on operands up to 6000 bits,
   aliased forms, bit operations, GCD, ModInverse, Exp, Sqrt, Text and

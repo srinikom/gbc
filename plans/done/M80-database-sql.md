@@ -1,9 +1,10 @@
 ---
 id: M80-database-sql
 title: database/sql
-status: active
+status: done
 priority: 66
 approved: 2026-12-09
+shipped: 2026-12-11
 approval: delegated by the human (2026-12-09); soundness decisions of design 0076 by the human (2026-12-09): 1 (A, Scan destinations as a ...mut[any] list of exclusive borrows), 8 (library types shared through //gbc:shared arc, cross-plan)
 summary: database/sql and database/sql/driver: connection pool, Rows scanning into any
 ---
@@ -28,6 +29,46 @@ pkg-member: a missing function of a GBC package; translate: other
 translator rejections).
 
 **Tier:** 2
+
+## Retrospective
+Closed 2026-12-11 (close-out under the human's delegation, by the
+coordinator).
+- **Shipped:** `database/sql/driver` from Go's source (T1, 616b543f);
+  `...mut[any]` Scan destinations with the human's "lend the slot" for
+  `any` variables (T2, 0abc1193 and ab4d88c7); `//gbc:shared arc`
+  library handles with `Close` as the last handle's destructor (T3,
+  881add3f); `database/sql`'s DB, pool, Exec/Query, Conn, Stats over
+  Go's fakedb (T4, 2bff7da8 and fd8502dc); Rows, Row, Scan,
+  convertAssign, Null types and Scanners (T5, b28b6e90); Stmt, Tx and
+  contexts (T6, b8552e8b); the sqlmem fixture module, benchmark, stdcov
+  and docs (T7, 46530574). Design 0076 (now implemented).
+- **Results:** four differential tests against Go
+  (`TestStdDifferentialSQLDriver`, `SQL`, `SQLScan`, `SQLTx`); run
+  fixtures for the pool, Scan, transfers and dropped DB/Rows;
+  `database/sql/driver` 46/46 in stdcov. Inserts about half Go's rate,
+  `QueryRow` faster, 100-row scans slower (docs/performance.md).
+  Corpus: oklog/ulid/v2 `blocked:pkg:database/sql/driver` ->
+  `blocked:translate` (its `Value`/`Scan` translate; next `ulid.go:110`,
+  no plan, listed in M108); Masterminds/semver's driver use translates.
+- **Decisions:** the human's: 0076 decisions 1 (A) and 8, and (A)
+  "lend the slot" for an `any` variable as a destination (also changes
+  `json.Unmarshal(&v)`). Defaults under the delegation of 2026-12-10,
+  pending review (progress/M80 Decisions): `Conn.Close` twice returns
+  nil; `**T` destinations and cursor columns unsupported; a `Tx` has no
+  destructor; `Conn.Raw` not provided.
+- **Surprises:** T2 broke a GBC-syntax run fixture that no narrowed
+  run covered (fixed on main by c1fc02ac; lanes now run `TestGBCSyntax`
+  for checker changes), and M94 T8's red `TestLoweredCurrent` held T4
+  back (fixed by 4f91c4eb); GBC evaluated a nested call argument before
+  an earlier one (fixed as maintenance, `call_order`); `//gbc:clone`
+  does not clone a receiver used twice in one statement (worked
+  around).
+- **Lesson:** a decision needed in the middle of a task (T2's `any`
+  slot) cost a session; asking it at planning, from the design's
+  rejected examples, would have saved it.
+- Full check green at 7189c5cf (coordinator batch run 2026-12-11; T1
+  and T3 also had their own); per-task sanitize/tsan in the evidence.
+- Commits: `git log --grep '^M80'`.
 
 ## Goal
 `database/sql` (4 400 lines, 35 diagnostics) keeps a pool of
@@ -121,3 +162,4 @@ Estimate: 9-11 sessions (T4 sized at two).
 ## Plan changes
 | Date | Change | Approved by |
 |------|--------|-------------|
+| 2026-12-11 | T2 also changed `json.Unmarshal(&v)` of an `any` variable (the human's (A) "lend the slot" applies to every `mut[any]` argument); recorded at close-out, no task added | planning, delegated (coordinator, 2026-12-11) |

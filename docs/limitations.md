@@ -206,7 +206,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   * `go v.M()` of a pointer-receiver method (Go shares `*v` with the
     goroutine);
   * a result borrowing a variadic parameter;
-  * references returned by closures, interface methods or `func` types;
+  * references returned by closures, interface methods or `func` types
+    (since M76 an interface method may return a shared borrow of its
+    receiver with `//gbc:result ref`; a mutable one has no form, so
+    x/mod/modfile's `Expr.Comment() *Comments`, implemented by methods
+    returning their receiver for callers to write through, is rejected:
+    a decision for M108);
   * a borrowing struct inside another struct, or declared without a
     value (`var s S`) when a written slice field or a pointer field is
     not set by the field assignments right after the declaration; a

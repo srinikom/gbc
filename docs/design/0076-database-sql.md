@@ -1,6 +1,6 @@
 # 0076 — `database/sql`: a shared pool, Scan destinations, driver values
 
-Status: accepted (delegated, 2026-12-09). The human decided the
+Status: implemented (M80, 2026-12-11; accepted under the human's delegation, 2026-12-09). The human decided the
 soundness question on 2026-12-09: decision 1 (A), Scan destinations are
 a `...mut[any]` variadic of exclusive borrows, each checked separately,
 never stored, copied or returned; and, across plans (decision 8),

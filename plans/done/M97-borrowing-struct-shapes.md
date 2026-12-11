@@ -1,9 +1,10 @@
 ---
 id: M97-borrowing-struct-shapes
 title: Borrowing-struct shapes in real modules
-status: active
+status: done
 priority: 63
 approved: 2026-12-09
+shipped: 2026-12-11
 approval: delegated by the human (2026-12-09); design 0073 raises no soundness question on the chosen path (decision 1 (A), decision 7 (a))
 summary: Accept the struct shapes that block btree, yaml.v3, blackfriday, go-md2man and x/mod (modfile, zip), and library borrowing structs as fields (absorbs M93)
 ---
@@ -13,6 +14,47 @@ summary: Accept the struct shapes that block btree, yaml.v3, blackfriday, go-md2
 Queued 2026-12-09. Absorbs M93 (borrowing library structs as fields,
 dropped into this plan the same day). Approved 2026-12-09 under the
 human's delegation (design 0073), on main 3ac64a40.
+
+## Retrospective
+Closed 2026-12-11 (close-out under the human's delegation, by the
+coordinator).
+- **Shipped:** `//gbc:clone` on fields and types, in source and
+  `gbc.hints` (T1, a6657212); suggestions that converge, store-site
+  clones, `-clone` for B4 (T2, 2d479210); the B1-B4 corpus measurement
+  (T3, a10e7490); handle identity `==`/`!=` on shared handles (T4,
+  68acc8b4); `&x` of a local of a shared type as a handle (T5,
+  49737d66); library borrowing structs as fields (T6, aafdf651); a
+  receiver stored in a struct literal and lent to callbacks as `I[_]`
+  (T7, ba130450); the corpus re-run and docs (T8, 7189c5cf). Design
+  0073 (implemented).
+- **Results:** five of the eight packages unblocked (needs-hints):
+  blackfriday, go-md2man (2), x/mod modfile and zip; yaml.v3 moved to
+  its reflect blocker (M92); btree, sumdb/storage and shlex reach
+  later shapes (docs/ecosystem.md "M97 re-runs").
+- **Plan change request (T3):** modfile's and zip's comma-ok map read
+  in an `if` header was fixed as maintenance (d049cc32), not in M97;
+  their next blocker is `print.go:98`, an interface method whose
+  result is a mutable borrow of its receiver: a design decision,
+  listed in M108.
+- **Decisions:** defaults under the delegation of 2026-12-10, pending
+  review (progress/M97 Decisions): stale and non-qualifying `//gbc:clone`
+  errors; one field directive per qualifying field; library borrowing
+  types limited to single-lifetime standard structs; only a pointer
+  receiver stored in a `*T` field borrows; inferred callback specs;
+  shared locals rewritten to Go's heap form.
+- **Surprises:** T7's receiver rule also caught assignments and
+  regressed two needs-hints packages; only T8's full corpus run found
+  it (fixed as maintenance 49416a0d). The expected next blocker for
+  modfile (shared `*Line` handles as `Expr`) was not reached.
+- **Lesson:** run the corpus manifest check in the task that makes
+  more structs borrowing (proposed AGENTS.md change in progress/M97,
+  left for the human).
+- **Follow-ups (M108):** shlex's conversion of a borrowing struct
+  returned by value (`shlex.go:147`), btree's generic shared-handle
+  gaps, sumdb/storage's retry loop reusing a moved `Transaction`,
+  modfile's `print.go:98`; the held lock goes to M98.
+- Full check green at 7189c5cf (coordinator batch run 2026-12-11).
+- Commits: `git log --grep '^M97'`.
 
 ## Goal
 Eight corpus packages are blocked by borrowing-struct shapes
@@ -115,3 +157,4 @@ Design: [0073](../../docs/design/0073-borrowing-struct-shapes.md).
 ## Plan changes
 | Date | Change | Approved by |
 |------|--------|-------------|
+| 2026-12-11 | T3's request (modfile's and zip's comma-ok map read in an `if` header): fixed outside the plan as maintenance d049cc32; no change to M97's tasks | planning, delegated (coordinator, 2026-12-11) |

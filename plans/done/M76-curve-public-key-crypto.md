@@ -1,9 +1,10 @@
 ---
 id: M76-curve-public-key-crypto
 title: Curve-based public-key crypto
-status: active
+status: done
 priority: 68
 approved: 2026-12-09
+shipped: 2026-12-11
 approval: delegated by the human (2026-12-09); no soundness decisions (design 0077)
 summary: crypto/ed25519, crypto/ecdh (X25519 and the NIST curves), crypto/mlkem, crypto/hpke and testing/cryptotest from Go's purego sources, differential against Go; unblocks x/mod/sumdb/note
 ---
@@ -18,6 +19,45 @@ three plans: this one (the curves), M102-rsa-ecdsa-x509 and
 M103-crypto-tls (both queued).
 
 **Tier:** 2
+
+## Retrospective
+Closed 2026-12-11 (close-out under the human's delegation, by the
+coordinator).
+- **Shipped:** edwards25519 and its field from Go 1.26.2 purego with
+  once-cell base-point tables (T1, 3e0c6087); `crypto/ed25519` with
+  `rand` pinned `ref` and `crypto.Signer` modes (T2, 1f0626bc); fiat
+  and nistec, P-256's table decoded on first use (T3, aed24d24);
+  `crypto/ecdh` (T4, d6664995) and the shared-result directive
+  `//gbc:result ref` it needed (T4 follow-up, e86ff77e); ML-KEM (T5,
+  cb6f5c34); HPKE over Go's vendored x/crypto chacha20poly1305 (T6,
+  8f25afb4); `testing/cryptotest`, five fuzz targets, the
+  `crypto_pubkey_usage` fixture, benchmarks and docs (T7, 906d3978).
+  Design 0077 (now implemented).
+- **Results:** every package differential-equal to Go
+  (`TestStdDifferential{Edwards25519,Ed25519,Nistec,ECDH,MLKEM,ChaCha20Poly1305,HPKE}`,
+  `TestGbcTestCryptotest`); `TestConstantTimeNoBranches` covers the
+  curve and ML-KEM code; fuzzing clean (10k-102k inputs per target).
+  Curve operations 2-5x Go's purego code under load, ML-KEM on par
+  (docs/performance.md). Corpus: x/mod/sumdb/note
+  `blocked:pkg:crypto/ed25519` -> `blocked:translate` (`note.go:259`,
+  a sub-slice stored in an owned variable: no plan, listed in M108).
+- **Decisions (defaults under the delegation of 2026-12-10, pending
+  the human's review; progress/M76 Decisions):** Decapsulator and
+  Signer parameter modes; ecdh `PublicKey()` a shared borrow through
+  the new `//gbc:result ref`; HPKE key constructors take ownership;
+  the constant-time check's allowance for cold-section jumps; the
+  cryptotest import exception and `T.CheckParallel`.
+- **Surprises:** interface `==` is unsupported (curves and KEMs
+  compared by IDs); exported pointer results were always `mut`
+  (hence the directive); Go's ed25519 reads a non-nil rand; struct
+  borrow inference is flow-insensitive (HPKE's context split); go
+  test's default 10-minute timeout cut narrowed driver runs.
+- **Lesson:** a library twin cannot change a function's modes, so a
+  design that assumes a shared result needs the directive first;
+  record such assumptions as unresolved questions in the design.
+- Full check green at 7189c5cf (coordinator batch run 2026-12-11);
+  per-task sanitize runs in the tasks' evidence.
+- Commits: `git log --grep '^M76'`.
 
 ## Goal
 Ed25519, X25519 and NIST ECDH, ML-KEM and HPKE from Go 1.26.2's

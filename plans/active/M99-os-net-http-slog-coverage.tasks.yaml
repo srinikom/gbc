@@ -22,6 +22,7 @@ tasks:
       - "GBC_ECOSYSTEM=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/github.com_(spf13_pflag|mitchellh_mapstructure)$': no net errors left in either; pflag still blocked:reflect-setter (text.go:24, M92; tests global-mutation M98, reflect.DeepEqual M79), mapstructure still blocked:reflect-setter (decode_hooks.go:83, M92/M106); recorded in progress/M99 and docs/ecosystem.md 'M99 re-runs'"
       - "also: TestRunFixtures/sql_driver_valuer, TestGoCompat/sql_driver_valuer, TestPkgRunFixtures/sqlmem PASS (UnmarshalText implementations); make fmt-check, go vet ./..., roadmap check ok; go run ./scripts/stdcov (net 46 -> 85 of 205)"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
   - id: T2
     description: "0078 decision 2: Interfaces, InterfaceByIndex, InterfaceByName, Interface.Addrs, Interface.MulticastAddrs, InterfaceAddrs over getifaddrs (one extern returning an owned encoded []byte) and /proc/net/igmp{,6}"
     deps: [T1]
@@ -42,6 +43,7 @@ tasks:
       - "google/uuid re-run: no net error left; still blocked:translate at node.go:12 (nodeMu, M98); next after it node_net.go:29 named slice type returned as []byte (translator, no plan); recorded in progress/M99 and docs/ecosystem.md M99 re-runs"
       - "also: go test ./stdlib/lower ok, TestNilableStdTypesBoxed ok (net.Interface stdBoxed), TestStdDifferentialNet and TestStdDifferentialNetAddrs ok, TestRunFixtures/(net_echo|net_ipnet_text|nil_lib_pointer)$ ok, make fmt-check, go vet, roadmap check ok, go run ./scripts/stdcov (refreshed)"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
   - id: T3
     description: "0078 decision 3 (C), the human's decision of 2026-12-09: thread-safe owning closures *func(sync, ...) (the owning form of 0048's borrowing func(sync, ...)); http.HandlerFunc is one when its literal is thread-safe and falls back to a per-closure lock otherwise. HandlerFunc and its ServeHTTP, conversions and calls of HandlerFunc values in Go input, HandleFunc under the same rule, StripPrefix, MaxBytesHandler, AllowQuerySemicolons, ServeMux.Handler, TimeoutHandler"
     deps: []
@@ -66,6 +68,7 @@ tasks:
       - "corpus: julienschmidt/httprouter and gorilla/mux re-run (GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1); no HandlerFunc error left, statuses unchanged; next blockers in docs/ecosystem.md M99 re-runs T3 and progress/M99"
       - "checks: make fmt-check, go vet ./..., genroadmap -check ok; go test ./internal/types ./internal/borrow ./internal/translate ./stdlib/lower ok (TestStdSummaries oracle taught type X *func); driver TestStdDifferentialHTTP*, TestRunFixtures/(http_*|net_*), TestGoCompat http fixtures, TestNoGCDependencies ok; scripts/stdcov refreshed docs/stdlib-coverage.md"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
   - id: T4
     description: "0078 decision 4 (first half): os File.Readdir, Readdirnames, ReadFrom, WriteTo, Chdir, Chmod, Chown; Pipe; Expand, ExpandEnv, Clearenv, UserCacheDir, UserConfigDir, SameFile, IsPathSeparator, IsTimeout, NewSyscallError, SyscallError.Timeout"
     deps: []
@@ -84,6 +87,7 @@ tasks:
       - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialOs(Files|Env)$' ok; GBC_SANITIZE=thread setarch -R ... -run 'TestStdDifferentialOsFiles$' ok; run fixture os_pipe_dirnames (gocompat) TestRunFixtures/TestGoCompat ok, with GBC_SANITIZE=1 and =thread ok (narrowed per human 2026-12-10)"
       - "checks: make fmt-check, go vet ./..., genroadmap -check ok; go test ./stdlib/lower ok; go test ./internal/driver -run TestGBCSyntax ok (runtime changed); TestRunFixtures/(os_files|std_os|exec_commands|os_runtime_extras|signal_notify) ok; go run ./scripts/stdcov (os 66 -> 84 / 131); go test ./internal/gotest re-run after rebasing on 717012c3 (the testing.M failure was main's, fixed there)"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
   - id: T5
     description: "0078 decision 4 (second half): os Chmod, Chown, Lchown, Chtimes, Link, Symlink, Readlink; DirFS (Open, ReadFile, ReadDir, Stat, Lstat, ReadLink) and CopyFS; io/fs ReadLinkFS, Lstat and ReadLink, which DirFS implements"
     deps: [T4]
@@ -127,6 +131,7 @@ tasks:
       - "make sanitize RUN='TestRunFixtures/http_mux_patterns$|TestStdDifferentialHTTPMux$' ok; make tsan RUN='TestRunFixtures/http_mux_patterns$' ok"
       - "checks: make fmt-check, go vet ./..., genroadmap -check ok; go test ./internal/translate ./stdlib/lower ./internal/gotest ok; go test ./internal/driver -run 'TestRunFixtures/(http_.*|net_.*)$|TestGoCompat/(http_.*)$|TestStdDifferentialHTTP.*|TestTranslateRun/.*http.*|TestFailFixtures/.*http.*|TestPkg.*[Hh]ttp.*' ok; go run ./scripts/stdcov"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
   - id: T8
     description: "0078 decision 14 (server): Server.Shutdown(ctx), RegisterOnShutdown, SetKeepAlivesEnabled, ConnState (and String) with the Server.ConnState hook, Protocols and its methods, the Pusher interface"
     deps: [T3]

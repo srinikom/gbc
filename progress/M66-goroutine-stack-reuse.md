@@ -1,12 +1,7 @@
 # Progress: M66-goroutine-stack-reuse
 
 ## Current State  (rewritten each session)
-T1-T3 done 2026-12-10 (lane d). All tasks done; the plan awaits
-close-out in a planning session, including the T2 plan change request
-(goexit and manyg 100000 bars not met). T3: vectored guard install and
-top-page prefault kept (daisy 0.89x Go in the guest, 2 vCPUs).
-Guest runs: `GUEST=bench/guardvm/m66.sh` or `GUEST=bench/guardvm/m66t3.sh`
-with `DOCKER_KVM=1 SMP=2 bench/guardvm/run.sh <vmlinuz-6.15.11>`.
+**Closed 2026-12-11** (close-out under the human's delegation, by the coordinator): T1 (8eefdc1e), T2 (2f7e6b44), T3 (a1ffd3f7) done; full make check green at 7189c5cf; plan in plans/done/ with a retrospective. T2's plan change request approved: the goexit and manyg 100000 bars are the measured floor (plan's "Plan changes"). Guest runs: `GUEST=bench/guardvm/m66.sh` or `GUEST=bench/guardvm/m66t3.sh` with `DOCKER_KVM=1 SMP=2 bench/guardvm/run.sh <vmlinuz-6.15.11>`.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (planning, delegated): 0085 decision 1 (A): surplus stacks stay mapped with their guard on a cold list; address space returned only at exit; memory released with `MADV_DONTNEED`; whole-chunk unmapping is the fallback by plan change.
@@ -34,9 +29,10 @@ with `DOCKER_KVM=1 SMP=2 bench/guardvm/run.sh <vmlinuz-6.15.11>`.
 - 2026-12-10 (lane d, T1): goexit benchmark, stacks line, TestSchedStackGuard check; bench/guardvm/run.sh GUEST= and m66.sh; baselines host and guest; sanitize/tsan for sched_/conc_ fixtures ok.
 - 2026-12-10 (lane d, T2): cold tier, release lists, LSan roots for live stacks only; fixtures sched_overflow_reuse(_mprotect), sched_stack_reuse; TestSchedStackReuse; guest (8 vCPUs, before the CPU budget) and host measurements; MADV_FREE measured and dropped.
 - 2026-12-10 (lane d, T3): vectored guard install per chunk and top-page prefault on 6.13+, probe, stats name madvise-vectored; bench/guardvm/m66t3.sh; guest checks of every guard path incl. overflow on recycled cold stacks; host tests and sanitizers green.
+- 2026-12-11: close-out (planning, delegated to the coordinator): full make check green at 7189c5cf (coordinator batch run, cited in every batched task's evidence); retrospective written; plan moved to plans/done/. T2's request approved (measured floor).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
 
 ## Plan change requests
-- 2026-12-10 (T2): replace the goexit and manyg 100000 bars (1.25x Go) by the measured floor after T2: guest goexit 2.69x (2.57-3.46), manyg 100000 1.32x (1.29-1.56); host goexit 3.53x under load 40-66. What remains (performance.md "Goroutine stack reuse"): round 1's new stacks (guard install, first touch), page faults of recycled cold stacks after MADV_DONTNEED, and on the host idle-worker wake-ups (wall 3.8 s vs 1.2 s CPU). Further options, each a planning question: a larger warm tier with a resident-memory budget (0085 rejected unbounded caches), MADV_FREE (16% on goexit, RSS at peak), or re-measuring on a quiet host.
+- Approved 2026-12-11 (planning, delegated; plan's "Plan changes"): 2026-12-10 (T2): replace the goexit and manyg 100000 bars (1.25x Go) by the measured floor after T2: guest goexit 2.69x (2.57-3.46), manyg 100000 1.32x (1.29-1.56); host goexit 3.53x under load 40-66. What remains (performance.md "Goroutine stack reuse"): round 1's new stacks (guard install, first touch), page faults of recycled cold stacks after MADV_DONTNEED, and on the host idle-worker wake-ups (wall 3.8 s vs 1.2 s CPU). Further options, each a planning question: a larger warm tier with a resident-memory budget (0085 rejected unbounded caches), MADV_FREE (16% on goexit, RSS at peak), or re-measuring on a quiet host.

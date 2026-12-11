@@ -18,6 +18,7 @@ tasks:
       - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialSuffixarray$|TestRunFixtures/suffixarray_lookup$': PASS (398 s); docs/limitations.md index/suffixarray entry (New copies its data, Bytes a borrow, literal pairs, transient extra memory, Read allocates); 0080 decision 2 implementation note; 0014 table row; docs/testing.md (run count 284, the differential test); go run ./scripts/stdcov: index/suffixarray 6/6 functions, 1/1 types"
       - "per-task checks (lane c, on main 906d3978): make fmt-check ok, go vet ./... ok, genroadmap -check ok, go test ./stdlib/lower ./internal/gotest ok (after the rebase; gotest needs -timeout above 10 m under load), go test ./internal/translate ok (963 s), go test ./internal/driver -run 'TestStdDifferentialSuffixarray$|TestRunFixtures/suffixarray_lookup$|TestGoCompat/suffixarray_lookup$' ok"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
   - id: T2
     description: "0080 decision 7 (first part): text/template's node store and parser moved to the library-only internal package internal/tmpltree; text/template gains ParseFiles, ParseGlob, ParseFS, Clone and DefinedTemplates; the executor gains the library-internal escaper interface (unused by text/template)"
     deps: []
@@ -37,6 +38,7 @@ tasks:
       - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialTemplate$|TestRunFixtures/text_template$': ok (275 s)"
       - "per-task checks (lane c): make fmt-check ok, go vet ./... ok, genroadmap -check ok, go test ./stdlib/lower ./internal/gotest ok (after the rebase; gotest needs -timeout above 10 m under load), go test ./internal/translate ok (2980 s); after rebasing on main 6892420f: TestStdDifferentialTemplate, FuzzTemplate seeds, TestRunFixtures/text_template, TestGoCompat/text_template ok (408 s)"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
   - id: T3
     description: "0080 decision 7: html/template's contexts and escapers (context, transition, html, js, css, url, attr, content types, error) lowered from Go's source with the reflect.TypeFor globals as type switches; jsValEscaper over GBC's encoding/json"
     deps: [T2]
@@ -52,6 +54,7 @@ tasks:
       - "TestStdDifferentialHTMLEscapers (internal/driver/stdlib_godiff_htmlesc_test.go): GOROOT's html/template files as package main (go build) against the stdlib/gosrc files as package main (gbc), one shared main: all 17 escaping functions (htmlEscaper, attrEscaper, rcdataEscaper, htmlNospaceEscaper, jsValEscaper, jsStrEscaper, jsTmplLitEscaper, jsRegexpEscaper, cssEscaper, cssValueFilter, urlEscaper, urlNormalizer, urlFilter, srcsetFilterAndEscaper, commentEscaper, htmlNameFilter, _eval_args_) over strings, content types, numbers, nil, structs, Stringers, errors, json.Marshalers, several arguments; jsValEscaper over Go's TestJSValEscaper values; the context transitions over all 153 TestEscapeText inputs: go test ./internal/driver -run 'TestStdDifferentialHTMLEscapers$': ok"
       - "make sanitize for the new test: GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialHTMLEscapers$': ok"
       - "per task (human 2026-12-10): make fmt-check, go vet ./..., genroadmap -check, go test ./stdlib/lower ./internal/gotest; full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
   - id: T4
     description: "0080 decisions 5-7: the escaper pass over the node store (escapeTemplate, derived templates, pipeline, template-call and text-node edits) and html/template.Template as one owned set (decision 5 (B), the human, 2026-12-09): New, Must, Parse, ParseFiles, ParseGlob, ParseFS, Execute, ExecuteTemplate (escape once under the write lock, execute under read locks), Delims, Option, Clone, DefinedTemplates, Name, IsTrue, HTMLEscape*/JSEscape*/URLQueryEscaper; the New method, Lookup and Templates are translate errors"
     deps: [T3]

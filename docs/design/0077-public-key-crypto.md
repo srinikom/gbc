@@ -1,6 +1,6 @@
 # 0077 — Public-key crypto: curves, keys, constant time; the plan split for X.509 and TLS
 
-Status: accepted (delegated, 2026-12-09). No soundness decision is
+Status: implemented (M76, 2026-12-11; accepted under the human's delegation, 2026-12-09). No soundness decision is
 needed. Decided under the delegation: 1, the split into three plans
 (M76 curves, M102 RSA/ECDSA/DSA/`elliptic`/ASN.1/X.509, M103
 `crypto/tls`); 2-8 as written, including `ecdh.PrivateKey.PublicKey()`

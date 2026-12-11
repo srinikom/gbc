@@ -41,6 +41,7 @@ tasks:
       - "go test ./internal/types ./internal/borrow ./internal/ir ./internal/codegen ./internal/translate ok; go test ./stdlib/lower ok; gofmt and go vet clean; genroadmap -check ok"
       - "make sanitize RUN='TestRunFixtures/scan_dest$|TestGBCSyntaxRunFixtures/(mut_variadic|json_decode_gbc)$' ok"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
   - id: T3
     description: "0076 decisions 2 and 8 (the human 2026-12-09, cross-plan) and decision 3's destructor: the library-only type directive //gbc:shared arc that makes *T an arc[T] handle in importers (recorded in package summaries, 0060 decision 5's lowering), its gbc vet check (every method takes a shared receiver; every field changed after construction is guarded, atomic or a channel); //gbc:closer on such a type runs Close when the last handle is dropped"
     deps: []
@@ -78,6 +79,7 @@ tasks:
       - "make sanitize RUN='TestStdDifferentialSQL$|TestRunFixtures/sql_(pool|db_drop)$' ok; make tsan RUN= the same ok"
       - "translator: std summaries parse comments (//gbc:shared arc of std types reached importers' parameters as ref instead of arc), a capture moved inside a wg.Go closure is cloned at the use (repair.go); go test ./internal/translate ok; gofmt, go vet ./..., genroadmap -check ok"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
   - id: T5
     description: "Rows, Row and Scan (0076 decisions 1 and 5): Rows (Next, NextResultSet, Err, Close as destructor, Columns, ColumnTypes), Row.Scan, convertAssign as a GBC twin over T2's ...mut[any] destinations (basic kinds, []byte, RawBytes copied, any, time.Time, Null* types and sql.Null[T], Scanner with src borrowed, the reflect fallback through reflect.MutValue)"
     deps: [T2, T4]
@@ -97,6 +99,7 @@ tasks:
       - "make sanitize RUN='TestStdDifferentialSQLScan$|TestRunFixtures/sql_(scan|rows_drop)$': ok (207s)"
       - "go test ./internal/driver -run 'TestStdDifferentialSQL(Scan)?$|TestRunFixtures/(sql_scan|sql_rows_drop|sql_pool|sql_db_drop|scan_dest)$|TestGoCompat/(sql_scan|scan_dest|sql_pool)$|TestFailFixtures/(sql_scan_dest.*|scan_dest.*)$': ok; go test ./stdlib/lower: ok (209s); go test ./internal/translate: ok after TestStdSummaries' reference learned ...mut[any] (mutlist); make fmt-check, go vet ./..., genroadmap -check: ok"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
   - id: T6
     description: "Stmt, Tx and contexts (0076 decision 3): Prepare/PrepareContext, Stmt across connections (connStmt), Tx (Begin/BeginTx, Commit, Rollback, Stmt, Exec/Query in a Tx), awaitDone goroutines for Tx and Rows with closemu taken exclusively, cancellation and deadlines, Conn.Raw"
     deps: [T5]
@@ -114,6 +117,7 @@ tasks:
       - "go test ./internal/driver -run 'TestStdDifferentialSQL(Scan|Tx|Driver)?$|TestRunFixtures/(sql_.*|scan_dest)$|TestGoCompat/(sql_.*|scan_dest)$|TestFailFixtures/(sql_.*|scan_dest.*)$': ok (878s); go test ./internal/translate ./stdlib/lower: ok (607s, 139s); make fmt-check, go vet ./..., genroadmap -check: ok"
       - "not provided: Conn.Raw (default under the delegation of 2026-12-10, pending review; Progress Decisions)"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
   - id: T7
     description: "Fixtures, docs and corpus: an in-memory example driver module for fixtures (testdata/pkgs/run/sqlmem), docs/limitations.md (every GBC (M80) edit, RawBytes copy, destructors, Send/Sync drivers), docs/gbc_vs_go.md, docs/testing.md counts, docs/performance.md (queries per second over fakedb vs Go, informational), make stdcov, corpus re-run"
     deps: [T6]
@@ -133,3 +137,4 @@ tasks:
       - "ecosystem: GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/(github.com_oklog_ulid_v2|github.com_Masterminds_semver_v3)$' -count=1 -v: both module subtests PASS; statuses unchanged (ulid/v2 blocked:translate, cmd/ulid blocked:translate, semver/v3 ok tests:blocked:reflect), manifest unchanged, next blockers in docs/ecosystem.md 'M80 re-runs' T7. (The top-level TestEcosystem reports FAIL in a narrowed run because it compares every other manifest line with an empty status; not a regression.)"
       - "static: make fmt-check, go vet ./..., go run ./scripts/genroadmap -check: ok; go test ./stdlib/lower: ok (113s); database/sql relowered on main after M76 T3: unchanged"
       - "full make check: batched (human 2026-12-10), see coordinator batch run (covers T1-T7)"
+      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"

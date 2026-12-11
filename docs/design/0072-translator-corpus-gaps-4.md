@@ -1,6 +1,6 @@
 # 0072 — Translator corpus gaps, round 4
 
-Status: accepted (delegated, 2026-12-09). The human decided the three
+Status: implemented (M94, 2026-12-11; accepted under the human's delegation, 2026-12-09). The human decided the three
 soundness questions on 2026-12-09: 1 (C), once-guarded fields written
 only in `Do` or construction, zero-initialized fields readable before
 `Do`; 5 (B), `sync.Map` values as thread-safe shared handles (arc), (A)

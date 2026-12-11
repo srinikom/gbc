@@ -19,6 +19,7 @@ tasks:
       - "tables: computed in initializers they cost ~18 ms start-up (19.2 ms vs 0.8 ms empty program, best of 200), so both are once[T] cells built on first use (basepoint_gbc.go): 0.98 ms vs 0.61 ms; recorded in docs/performance.md 'Edwards25519 base-point tables'"
       - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialEdwards25519$': PASS"
       - "make fmt-check, go vet ./..., go run ./scripts/genroadmap -check: ok; go test ./internal/translate: ok (1123 s); full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
   - id: T2
     description: "crypto/ed25519 and crypto/internal/fips140/ed25519 (0077 decisions 6-7): GenerateKey, NewKeyFromSeed, Sign, Verify, VerifyWithOptions, Ed25519ph and Ed25519ctx, PrivateKey.Sign/Public/Seed/Equal, Options as SignerOpts; rand parameters //gbc:param rand=ref across crypto (Signer, MessageSigner, SignMessage); no fips140cache"
     deps: [T1]
@@ -39,6 +40,7 @@ tasks:
       - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialEd25519$|TestRunFixtures/crypto_ed25519$|TestGoCompat/crypto_ed25519$': PASS; TestNoGCDependencies with run/crypto_ed25519.go added: PASS"
       - "x/mod/sumdb/note re-run (GBC_ECOSYSTEM=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/golang.org_x_mod$'): blocked:pkg:crypto/ed25519 -> blocked:translate (own and tests); next blocker note.go:259 key[1:] stored in an owned variable (no plan); recorded in ecosystem/manifest.txt, docs/ecosystem.md 'M76 re-runs', progress/M76"
       - "make fmt-check, go vet ./..., go run ./scripts/genroadmap -check: ok; go test ./internal/translate: ok (609 s); full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
   - id: T3
     description: "NIST curves (0077 decisions 3-5): crypto/internal/fips140/nistec/fiat (generated, P-224/256/384/521) and nistec (points, scalar multiplication, the Once-guarded generator tables, P-256's embedded table decoded at init instead of unsafe), extended constant-time check"
     deps: [T1]
@@ -58,6 +60,7 @@ tasks:
       - "performance (informational) in docs/performance.md 'NIST curve scalar multiplication': gbc -O2 vs go purego, us/op ScalarBaseMult/ScalarMult: P-224 719/2914 vs 209/515, P-256 441/4196 vs 87/552, P-384 2594/11907 vs 490/2577, P-521 7987/37152 vs 1725/5471 (3.4-7.6x)"
       - "sanitize: GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialNistec$|TestConstantTimeNoBranches$': ok (53 s)"
       - "checks: make fmt-check ok, go vet ./... ok, genroadmap -check ok; go test ./stdlib/lower ok (82 s); go test ./internal/translate ok (323 s); go test ./internal/driver -run 'TestStdDifferential(Edwards25519|Ed25519|MLKEM|Nistec)$|TestGoCompat/crypto_|TestRunFixtures/crypto_' ok (334 s); full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
   - id: T4
     description: "crypto/ecdh and crypto/internal/fips140/ecdh (0077 decision 7): X25519 (over field.Element), P256/P384/P521; curves as Copy values instead of global pointers; PrivateKey.PublicKey as a borrow; GenerateKey, NewPrivateKey, NewPublicKey, ECDH, Bytes, Equal, Curve"
     deps: [T1, T3]
@@ -77,6 +80,7 @@ tasks:
       - "sanitize: GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialECDH$|TestRunFixtures/crypto_ecdh|TestGoCompat/crypto_ecdh': ok (141 s)"
       - "checks: make fmt-check ok, go vet ./... ok, genroadmap -check ok; go test ./internal/translate ok (405 s); go test ./internal/driver -run 'TestStdDifferential(Edwards25519|Ed25519|MLKEM|Nistec|ECDH)$|TestConstantTimeNoBranches$|TestGoCompat/crypto_|TestRunFixtures/crypto_|TestFailFixtures/crypto_' ok (185 s); full make check: batched (human 2026-12-10), see coordinator batch run"
       - "follow-up 2026-12-10 (lane c, decision 7's shared borrow): //gbc:result ref borrows(k) and //gbc:result ref on interface methods (internal/directive, internal/translate resultShared/genIfaceResultRef; docs/directives.md, 0077 decision 7, default under the delegation); ecdh PrivateKey.PublicKey (and the FIPS one) shared, KeyExchanger.PublicKey //gbc:result ref: k.ECDH(k.PublicKey()) works and *PrivateKey implements KeyExchanger (run/crypto_ecdh extended, output equal to go run); fixtures pkgs/run/sharedresult (gocompat), pkgs/fail/sharedresult (write through, mut use while held, outliving), fail/crypto_ecdh_exchanger_kept (crypto_ecdh_self_agree removed), translate/result_ref, translate/fail/result_ref_bad, directives_bad += 4 cases; go test ./internal/driver -run 'TestPkgRunFixtures/sharedresult$|TestPkgFailFixtures/sharedresult$|TestGoCompat/(pkgs/sharedresult|crypto_ecdh)$|TestFailFixtures/crypto_ecdh|TestRunFixtures/crypto_ecdh$|TestStdDifferentialECDH$': PASS; GBC_SANITIZE=1 TestPkgRunFixtures/sharedresult, TestRunFixtures/crypto_ecdh: PASS; go test ./internal/translate (698 s), ./internal/directive, ./stdlib/lower (206 s): ok; make fmt-check, go vet ./..., genroadmap -check: ok; go run ./scripts/stdcov (crypto/ecdh now listed); full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
   - id: T5
     description: "ML-KEM: crypto/internal/fips140/mlkem, crypto/mlkem (768 and 1024: GenerateKey, NewDecapsulationKey, Encapsulate, Decapsulate, Bytes) and crypto/mlkem/mlkemtest; the constant-time check for fieldReduceOnce and compress"
     deps: []
@@ -95,6 +99,7 @@ tasks:
       - "TestConstantTimeNoBranches: polyAdd/polySub[ringElement] (fieldReduceOnce inlined) in the -O2 build; fieldReduceOnce, fieldAdd, fieldSub, compress, decompress in a third build with -fno-inline (only the public shift-count jump on d allowed): PASS; a branchy fieldReduceOnce fails it (fieldReduceOnce, polySub reported), reverted"
       - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialMLKEM$|TestRunFixtures/crypto_mlkem$|TestGoCompat/crypto_mlkem$': PASS"
       - "make fmt-check, go vet ./..., go run ./scripts/genroadmap -check: ok; go test ./internal/translate: ok (450 s); full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
   - id: T6
     description: "HPKE: x/crypto chacha20, internal/poly1305 and chacha20poly1305 from Go's vendor copy as standard-library internal packages; crypto/hpke (KEMs over ecdh and mlkem including the hybrid ones, KDFs over hkdf/sha3, AEADs over aes-gcm and chacha20poly1305; Sender, Recipient, Seal, Open, Export); 0062 decision 3 for buffers"
     deps: [T4, T5]
@@ -114,6 +119,7 @@ tasks:
       - "fail fixture testdata/fail/crypto_hpke_inplace.go: g.Seal(msg, nonce, msg, nil) -> 'cannot move out of msg because it is borrowed' (0062 decision 3), keys used after NewDHKEMPrivateKey/NewMLKEMPrivateKey moved them; TestFailFixtures/crypto_hpke_inplace: PASS; TestInternalImportRule (vendored paths rejected from user code): PASS"
       - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/crypto_hpke$|TestStdDifferentialChaCha20Poly1305$|TestStdDifferentialHPKE$|TestNoGCDependencies': PASS (426 s)"
       - "make fmt-check, go vet ./..., go run ./scripts/genroadmap -check: ok; go test ./internal/translate: ok (822 s); ./scripts/stdcov: ok, docs/stdlib-coverage.md regenerated (crypto/hpke 44/44); TestRunFixtures/crypto_(ecdh|mlkem|cipher): PASS; full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
   - id: T7
     description: "testing/cryptotest (SetGlobalRandom over a mutex-guarded hook in crypto/internal/rand; the cryptotest helpers M76's packages use), fuzz targets, fixtures, docs, performance, stdcov, corpus"
     deps: [T2, T4, T6]
@@ -137,3 +143,4 @@ tasks:
       - "per-task checks on lane-c rebased on main 8f25afb4: make fmt-check ok, go vet ./... ok, genroadmap -check ok, go test ./stdlib/lower ok, go test ./internal/driver -run 'TestRunFixtures/crypto_|TestGoCompat/crypto_pubkey_usage$|TestInternalImportRule$|TestStdDifferential(CryptoRand|Ed25519|ECDH|MLKEM|HPKE|Ciphers|ChaCha20Poly1305)$|TestNoGCDependencies|TestGBCSyntax' ok (702 s); go test ./internal/gotest: TestGbcTestCryptotest ok, TestGoTestParity/fixtures/cryptotest PASS, TestGbcTest and TestGoTestParity/fixtures/{module,discover} fail on clean main too (since c6744211, not this change); re-run after rebasing on main 717012c3 (the gotest fix): make fmt-check, go vet ./..., genroadmap -check ok; go test ./stdlib/lower ./internal/gotest ok (gotest 453 s, TestGbcTest and parity all passing); the same internal/driver -run ok (817 s); go test ./internal/translate ok (930 s)"
       - "go test ./internal/translate -timeout 60m: ok (1551 s)"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"

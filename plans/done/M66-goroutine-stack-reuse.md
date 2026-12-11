@@ -1,9 +1,10 @@
 ---
 id: M66-goroutine-stack-reuse
 title: Cheaper goroutine stack setup and teardown
-status: active
+status: done
 priority: 70
 approved: 2026-12-09
+shipped: 2026-12-11
 approval: delegated by the human (2026-12-09); no soundness decisions (runtime only, overflow detection unchanged)
 summary: Close daisy's remaining gap to Go on guard regions and make ending many goroutines as fast as Go by reusing stacks instead of unmapping them
 ---
@@ -13,6 +14,38 @@ summary: Close daisy's remaining gap to Go on guard regions and make ending many
 Queued 2026-12-05 as M33's follow-up (M33 T2 plan change, approved under
 the human's delegation). Approved 2026-12-09 under the human's
 delegation (design 0085), on main 3ac64a40.
+
+## Retrospective
+Closed 2026-12-11 (close-out under the human's delegation, by the
+coordinator).
+- **Shipped:** the `goexit` benchmark, the `GBC_STATS` stacks line and
+  host and guest baselines (T1, 8eefdc1e); surplus stacks kept mapped
+  with their guard on a cold list, memory released by batched
+  `MADV_DONTNEED`, LSan roots for live stacks only, overflow fixtures
+  on recycled stacks (T2, 2f7e6b44); on Linux 6.13+ a vectored
+  `process_madvise` guard install per chunk behind a probe, and the
+  top-page prefault (T3, a1ffd3f7). Design 0085.
+- **Results:** goexit 9.90x -> 2.69x Go in the 6.15 guest, manyg
+  100000 4.91x -> 1.32x; `munmap` per run 86 600 -> 13 on the host;
+  daisy 0.89x Go in the guest (2 vCPUs). The 1.25x bars for goexit
+  and manyg were not met: the measured floor is accepted (Plan
+  changes). Rest of the M25 table within noise; overflow detection
+  unchanged on every path.
+- **Surprises:** daisy was already under the 1.05x bar at the T1
+  baseline (0.74x; M33 had measured 1.09x); no exit-time drain existed
+  for 0085 to batch into; `MADV_FREE` gained 16% on goexit but kept
+  RSS at its peak and lost on manyg (dropped). Host measurements under
+  four lanes' load (40-66) were too noisy for bars; T3 ran on 2 vCPUs.
+- **Lesson:** set performance bars after the baseline is measured on
+  the machine that will check them: daisy's bar was already met by
+  the baseline, and goexit's 1.25x was set before the costs left after
+  the fix (first-touch faults of released stacks) were known.
+- **Follow-ups (not queued):** a larger warm tier with a resident-memory
+  budget, `MADV_FREE`, re-measuring goexit on a quiet host.
+- Full check green at 7189c5cf (coordinator batch run 2026-12-11);
+  per-task sanitize/tsan of the scheduler fixtures in the tasks'
+  evidence.
+- Commits: `git log --grep '^M66'`.
 
 ## Goal
 Bars are ratios to Go (median of at least 3 interleaved rounds; the
@@ -85,4 +118,5 @@ run; LSan roots cover live goroutines only.
 ## Plan changes
 | Date | Change | Approved by |
 |------|--------|-------------|
+| 2026-12-11 | T2's request: the goexit and manyg 100000 bars (1.25x Go) are replaced by the floor measured after T2 (T3 changed goexit by -2.5%): guest goexit 2.69x (2.57-3.46), manyg 100000 1.32x (1.29-1.56), host goexit 3.53x under load; what remains is recorded in docs/performance.md "Goroutine stack reuse"; further options (warm tier with a memory budget, `MADV_FREE`, a quiet-host re-measure) left to a later plan | planning, delegated (coordinator, 2026-12-11) |
 

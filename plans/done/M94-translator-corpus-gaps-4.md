@@ -1,9 +1,10 @@
 ---
 id: M94-translator-corpus-gaps-4
 title: Translator corpus gaps 4
-status: active
+status: done
 priority: 62
 approved: 2026-12-09
+shipped: 2026-12-11
 approval: delegated by the human (2026-12-09: "let's go ahead with 1-5"); soundness decisions of design 0072 by the human (2026-12-09): 1 (C), 5 (B), 12 (B)
 summary: Bugs left by M91, M73, M74, M75 and M84, and the translate blockers M96 triages, starting with those that block the most corpus packages
 ---
@@ -21,6 +22,50 @@ ordered by packages unblocked, plus the missing os/io/flag functions
 the corpus reaches (`flag.Usage` for gosumcheck, ...). Shapes that need
 a design (dirhash's borrowed pointers in a map, go-diff's view of a
 slice it changes) get their own task with a design decision first.
+
+## Retrospective
+Closed 2026-12-11 (close-out under the human's delegation, by the
+coordinator).
+- **Shipped (23 tasks, 2026-12-09/10, lane a):** `sync.Once` groups
+  (T1, 11f776a9), `Peek` first-error slots (T2, 070c4f62), writes
+  before `Do` through an exclusive borrow (T22, 948f7d9f), `return
+  g.err` as a borrow of the group (T23, 277d1774), sumdb's helpers
+  given the group (T24, c8c87346); `*big.Int` globals (T3); mux's
+  self-rejected `//gbc:result` (T4); `//gbc:locked` list helpers (T5);
+  type aliases, `uintptr`, constraint unions (T6); `sync.Map` as arc
+  handles (T7); owner/view splits of re-sliced owned variables (T8);
+  `flag.Usage`, `io.LimitReader` (T9); nil and stored function
+  parameters (T10); generic defined function types (T11); conversions,
+  derived `Unwrap`, owned assertions (T12); `exec.Cmd` writer fields
+  and friends (T13); closures lent to callees (T14); `zeroable` type
+  parameters (T15); `errors.As` forwarders (T16); `runtime.Caller`
+  (T17); in-place delete/insert/truncate (T18); dirhash's index maps
+  (T19); a deferred closure rewriting a named error result (T21); the
+  corpus close (T20, 66320236). Design 0072 (implemented).
+- **Results (docs/ecosystem.md "M94 re-runs" T20):** ok 4 -> 10,
+  needs-hints 3 -> 7, blocked:translate 25 -> 18; 10 of the 29
+  targeted packages unblocked; distinct error lines 1249 -> 1147.
+- **Decisions:** the human's: 0072 1 (C), 1d, 1e, 5 (B), 12 (B);
+  delegated at planning: 9 (B), 10 (A), 13 (A); defaults under the
+  delegation of 2026-12-10 are in progress/M94 Decisions.
+- **Plan change request at close (T24):** passing the group to methods
+  whose every call is dominated by `Do` (sumdb's `checkRecord`,
+  `client.go:487`) is not approved for M94: deferred to the follow-up
+  plan M108 (it does not unblock sumdb alone: `Height`'s
+  self-reference and `Lookup`'s borrowed error follow).
+- **Surprises:** T8 broke `TestLoweredCurrent` (the standard library
+  lowered through the translator) without the narrowed checks
+  noticing, and a maintenance fix (c6744211) broke `internal/gotest`
+  the same way; both found by other lanes. sumdb needed three more
+  tasks (T22-T24) than planned, each a new decision on the once group.
+- **Lesson:** translator and checker changes must run `go test
+  ./stdlib/lower ./internal/gotest` per task (the lane brief of
+  2026-12-10 requires it; proposed for AGENTS.md in progress/M94).
+- **Follow-ups (M108):** the 18 blocked:translate packages' first
+  blockers that no plan owns (T20's table), checkRecord.
+- Full check green at 7189c5cf (coordinator batch run 2026-12-11; T1,
+  T2, T6 and T7 also had their own).
+- Commits: `git log --grep '^M94'`.
 
 ## Goal
 Unblock the corpus packages whose first blocker is a translator or
@@ -118,3 +163,4 @@ is the human's decision.
 | 2026-12-11 | T24 also covers sumdb's `tileReader.Height` (`return r.c.tileHeight` at client.go:505, a read of a field T22 made writable before `Do`, so no longer a `Peek` read): it is read through the group passed in, like the other helpers (T22 plan change request) | planning, delegated (the human, 2026-12-10: default decisions for this run) |
 | 2026-12-09 | T23 added (T2's request): the human chose 0072 1e, errgroup's `return g.err` read before `Do` allowed as a borrow of the group (the value cannot change once readable) | the human |
 | 2026-12-09 | T24 added (T2's request): sumdb's helpers called from its `Do` function and after `Do` take the group as a `ref[G]` parameter (translator only, no new rule); `initWork`'s `c.tileReader.c = c` self-reference stays out (no plan) | planning, delegated |
+| 2026-12-11 | T24's request (pass the once group to methods every call of which is dominated by `Do`, sumdb's `checkRecord`, client.go:487): not approved for M94; deferred to the follow-up plan M108-translator-corpus-gaps-5 (queued) | planning, delegated (coordinator, 2026-12-11) |

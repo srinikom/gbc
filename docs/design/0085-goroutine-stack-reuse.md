@@ -1,6 +1,6 @@
 # 0085 — Goroutine stack reuse
 
-Status: accepted (delegated, 2026-12-09). No soundness question (overflow
+Status: implemented (M66, 2026-12-11; accepted under the human's delegation, 2026-12-09). No soundness question (overflow
 detection is unchanged on every path). Decided under the delegation:
 1, surplus stacks kept mapped with their guards, memory released with
 `MADV_DONTNEED`; 2, per-worker batched release, no background thread;
