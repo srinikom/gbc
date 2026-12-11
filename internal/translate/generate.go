@@ -131,6 +131,7 @@ func (t *translator) generate() []*rendered {
 			}
 			return true
 		})
+		t.genSlogForms(f)
 		for _, e := range sortedByPos(t.lockedHandlers) {
 			if t.fileIndex(e.Pos()) == t.fileIndex(f.Pos()) {
 				t.genLockedHandler(e)
@@ -203,6 +204,13 @@ func (t *translator) generate() []*rendered {
 						continue
 					}
 				}
+			}
+			if t.stdFileGlobal(e) {
+				// a standard file given to an owning parameter: another
+				// handle (GBC never closes them; *os.File has a
+				// destructor, so no clone)
+				t.wrapNode(e, t.importName(f, "os")+".CopyStdFile(&*", ")", lvClone)
+				continue
 			}
 			t.wrapNode(e, "clone(", ")", lvClone)
 		}

@@ -21,6 +21,7 @@ import (
 // of it (called as pkg.Ctor() through the import's name).
 var freshGlobals = map[string]string{
 	"crypto/rand.Reader": "NewReader",
+	"io.Discard":         "NewDiscard", // M99 T11
 }
 
 // genFreshGlobals rewrites owned uses of the listed globals in file f.
@@ -44,10 +45,22 @@ func (t *translator) genFreshGlobals(f *ast.File) {
 }
 
 // freshContext: e is stored (assigned, a variable's initializer, a
-// returned or sent value, a composite literal's element), not passed to
-// a call, whose parameter may borrow it.
+// returned or sent value, a composite literal's element), or passed to
+// a standard-library parameter that owns its argument (M99 T11:
+// slog.NewTextHandler(io.Discard, nil)); not passed to another call,
+// whose parameter may borrow it.
 func (t *translator) freshContext(e ast.Expr) bool {
-	if _, ok := t.parent[e].(*ast.CallExpr); ok {
+	if c, ok := t.parent[e].(*ast.CallExpr); ok {
+		fn := t.calleeFunc(c)
+		if fn == nil || fn.Pkg() == nil || t.local(fn.Pkg()) {
+			return false
+		}
+		s := stdSigFor(qualifiedName(fn))
+		for i, a := range c.Args {
+			if a == e {
+				return s != nil && i < len(s.params) && s.params[i] == mOwned && !fn.Type().(*types.Signature).Variadic()
+			}
+		}
 		return false
 	}
 	return t.ownedContext(e)

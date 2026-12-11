@@ -337,6 +337,13 @@ func (l *LimitedReader) Read(p []byte) (n int, err error) {
 // anything (Go's; since M70).
 var Discard Writer = discard{}
 
+// NewDiscard returns a new Writer equivalent to Discard. A GBC extension
+// (not in Go's io): the translator writes it where Go code gives Discard
+// to a parameter that owns its writer (slog.NewTextHandler(io.Discard,
+// nil), M99 T11), as crypto/rand.NewReader for rand.Reader; only
+// identity comparison with Discard differs.
+func NewDiscard() Writer { return discard{} }
+
 type discard struct{}
 
 //gbc:param p=view

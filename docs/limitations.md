@@ -946,8 +946,26 @@ items: [ROADMAP.md](../ROADMAP.md).
   `...any` parameter of a function other than fmt's (`l.Printf("%v",
   []int{1})`) is not translated ("interface values own a heap
   value"): format it with `fmt.Sprint` first.
-  `log/slog`: no `Handler` interface or custom handlers, `ReplaceAttr`,
-  `AddSource`, `Default`/`SetDefault` (M99 T11, T12). A `Value` owns
+  `log/slog`: no `ReplaceAttr`, `AddSource`, `Default`/`SetDefault`
+  (M99 T12). `Handler` is Go's interface with shared receivers (M99
+  T11, 0078 decision 6 (a)): a custom handler whose `Handle` (or other
+  method) changes its receiver does not implement it (keep the state
+  behind a mutex); a handler cannot return itself where Go returns `h`
+  (return a copy). A text or JSON handler over a local `bytes.Buffer`
+  the program keeps using is a borrowing `slog.BorrowingHandler` (gbc
+  translate writes `NewBorrowingTextHandler` and `slog.NewBorrowing`):
+  it is not a `slog.Handler` value (not in a `MultiHandler`, a
+  `slog.Handler` variable or a custom wrapper), its logger cannot go to
+  another goroutine or outlive the buffer, and `Logger.Handler()` of it
+  panics; a borrowed writer other than a `bytes.Buffer` (a
+  `*strings.Builder`, a borrowed `io.Writer` parameter) is not accepted
+  (give the handler an owned writer). An `io.Writer` parameter that a
+  program passes to `slog.NewTextHandler` is owned, so its callers move
+  their writer in. The owning handlers get `os.Stdout`/`os.Stderr` as
+  `os.CopyStdFile` handles and `io.Discard` as `io.NewDiscard()` (equal
+  but not identical to the globals). `MultiHandler.Handle`'s joined
+  error has Go's text, but `errors.Is` does not look inside it.
+  `Record.PC` is 0 (M99 T12). A `Value` owns
   what it holds (M99 T10, 0078 decision 7 (a)): `slog.Any(k, x)` and
   `AnyValue(x)` take `x` (a later use of `x` needs `//gbc:clone` or a
   cloneable type, as for the `...any` arguments of `Info`), copies of a

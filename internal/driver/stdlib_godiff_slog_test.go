@@ -312,3 +312,250 @@ func stampless(s string) string {
 	return string(out[:len(out)-1])
 }
 `
+
+// TestStdDifferentialSlogHandlers: M99 T11 (0078 decision 6 (a)): the
+// Handler interface. Text and JSON output of the owning handlers
+// (os.Stdout, io.Discard) and the borrowing ones (a local bytes.Buffer
+// read afterwards) with WithAttrs/WithGroup chains, empty and nested
+// groups and values of every kind; a handler used as a slog.Handler
+// value (Enabled, Handle of a NewRecord built with Add and AddAttrs,
+// NumAttrs, Attrs stopping early, Clone); Logger.Handler; Go's slog
+// handler guide's IndentHandler (its output behind a mutex); a
+// MultiHandler over two writers and the joined errors of failing ones.
+func TestStdDifferentialSlogHandlers(t *testing.T) {
+	stamp := regexp.MustCompile(`[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+(Z|[-+][0-9:]+)`)
+	run := goDiffProgram(t, slogHandlersProg, func(s string) string { return stamp.ReplaceAllString(s, "TIME") })
+	run()
+}
+
+const slogHandlersProg = `package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"strings"
+	"sync"
+	"time"
+)
+
+// IndentHandler is the slog handler guide's IndentHandler (Go's
+// golang/example slog-handler-guide): groups and attributes kept as a
+// list, each record written under the lock of the output the derived
+// handlers share. GBC adaptations: the output is a //gbc:shared arc
+// type with a guarded counter (the guide shares a *sync.Mutex); a
+// handler returns a copy of itself where the guide returns h.
+type IndentHandler struct {
+	level slog.Level
+	goas  []groupOrAttrs
+	out   *output
+}
+
+type groupOrAttrs struct {
+	group string
+	attrs []slog.Attr
+}
+
+//gbc:shared arc
+type output struct {
+	mu sync.Mutex //gbc:guards n
+	n  int
+	w  io.Writer
+}
+
+func (o *output) write(b []byte) error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.n++
+	_, err := o.w.Write(append([]byte(fmt.Sprintf("#%d ", o.n)), b...))
+	return err
+}
+
+func NewIndentHandler(out io.Writer, level slog.Level) *IndentHandler {
+	return &IndentHandler{level: level, out: &output{w: out}}
+}
+
+func (h *IndentHandler) Enabled(ctx context.Context, level slog.Level) bool {
+	return level >= h.level
+}
+
+func (h *IndentHandler) WithGroup(name string) slog.Handler {
+	if name == "" {
+		//gbc:clone
+		h2 := *h
+		return &h2
+	}
+	return h.withGroupOrAttrs(groupOrAttrs{group: name})
+}
+
+func (h *IndentHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	if len(attrs) == 0 {
+		//gbc:clone
+		h2 := *h
+		return &h2
+	}
+	return h.withGroupOrAttrs(groupOrAttrs{attrs: attrs})
+}
+
+func (h *IndentHandler) withGroupOrAttrs(goa groupOrAttrs) *IndentHandler {
+	//gbc:clone
+	h2 := *h
+	h2.goas = make([]groupOrAttrs, len(h.goas)+1)
+	copy(h2.goas, h.goas)
+	h2.goas[len(h2.goas)-1] = goa
+	return &h2
+}
+
+func (h *IndentHandler) Handle(ctx context.Context, r slog.Record) error {
+	buf := make([]byte, 0, 1024)
+	buf = append(buf, fmt.Sprintf("level: %s\n", r.Level)...)
+	buf = append(buf, fmt.Sprintf("msg: %q\n", r.Message)...)
+	indentLevel := 0
+	n := len(h.goas)
+	if r.NumAttrs() == 0 {
+		for n > 0 && h.goas[n-1].group != "" {
+			n--
+		}
+	}
+	for _, goa := range h.goas[:n] {
+		if goa.group != "" {
+			buf = append(buf, fmt.Sprintf("%*s%s:\n", indentLevel*4, "", goa.group)...)
+			indentLevel++
+		} else {
+			for i := range goa.attrs {
+				buf = h.appendAttr(buf, goa.attrs[i], indentLevel)
+			}
+		}
+	}
+	r.Attrs(func(a slog.Attr) bool {
+		buf = h.appendAttr(buf, a, indentLevel)
+		return true
+	})
+	buf = append(buf, "---\n"...)
+	return h.out.write(buf)
+}
+
+func (h *IndentHandler) appendAttr(buf []byte, a slog.Attr, indentLevel int) []byte {
+	a.Value = a.Value.Resolve()
+	if a.Equal(slog.Attr{}) {
+		return buf
+	}
+	buf = append(buf, fmt.Sprintf("%*s", indentLevel*4, "")...)
+	switch a.Value.Kind() {
+	case slog.KindString:
+		buf = append(buf, fmt.Sprintf("%s: %q\n", a.Key, a.Value.String())...)
+	case slog.KindTime:
+		buf = append(buf, fmt.Sprintf("%s: %s\n", a.Key, a.Value.Time().Format(time.RFC3339Nano))...)
+	case slog.KindGroup:
+		attrs := a.Value.Group()
+		if len(attrs) == 0 {
+			return buf
+		}
+		if a.Key != "" {
+			buf = append(buf, fmt.Sprintf("%s:\n", a.Key)...)
+			indentLevel++
+		}
+		for i := range attrs {
+			buf = h.appendAttr(buf, attrs[i], indentLevel)
+		}
+	default:
+		buf = append(buf, fmt.Sprintf("%s: %s\n", a.Key, a.Value)...)
+	}
+	return buf
+}
+
+type Token string
+
+func (Token) LogValue() slog.Value { return slog.StringValue("REDACTED") }
+
+type Point struct{ X, Y int }
+
+// failWriter fails every write.
+type failWriter struct{}
+
+func (failWriter) Write(p []byte) (int, error) { return 0, errors.New("disk full") }
+
+// every logs one record with a value of every kind, then a chain of
+// groups and attributes, empty groups and nested groups.
+func every(l *slog.Logger) {
+	at := time.Date(2024, 5, 6, 7, 8, 9, 10, time.UTC)
+	l.Info("kinds", "s", "a b", "i", -3, "u", uint64(7), "f", 2.5, "b", true,
+		"d", 1500*time.Millisecond, "t", at, "any", Point{1, 2}, "lv", Token("x"),
+		"err", errors.New("boom"), "nil", nil, slog.Group("grp", "k", "v", slog.Int("n", 1)))
+	c := l.With("a", 1).WithGroup("g").With("b", 2).WithGroup("h")
+	c.Info("chain", "c", 3)
+	c.Info("chain, no attrs")
+	l.WithGroup("empty").Info("empty group")
+	l.Info("empty attrs", slog.Group("none"), "k", "v", slog.Group("", slog.Int("inline", 1)))
+	l.Info("nested", slog.Group("a", slog.Group("b", slog.Group("c", "d", 4)), slog.Group("e")))
+	l.WithGroup("").With().Info("unnamed group")
+}
+
+func main() {
+	ctx := context.Background()
+	opts := &slog.HandlerOptions{Level: slog.LevelDebug}
+
+	// owning forms (os.Stdout)
+	every(slog.New(slog.NewTextHandler(os.Stdout, opts)))
+	every(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
+
+	// borrowing forms (a local buffer read after logging)
+	var buf bytes.Buffer
+	tb := slog.New(slog.NewTextHandler(&buf, nil))
+	every(tb)
+	jb := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	every(jb)
+	jb.WithGroup("w").With("x", 1).Error("kept")
+	fmt.Print(buf.String())
+
+	// io.Discard (an owning handler over a fresh discard writer)
+	d := slog.New(slog.NewTextHandler(io.Discard, nil))
+	d.Info("discarded")
+	fmt.Println(d.Enabled(ctx, slog.LevelInfo))
+
+	// the Handler interface, used directly
+	var h slog.Handler = slog.NewJSONHandler(os.Stdout, nil)
+	fmt.Println(h.Enabled(ctx, slog.LevelDebug), h.Enabled(ctx, slog.LevelWarn))
+	r := slog.NewRecord(time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC), slog.LevelWarn, "direct", 0)
+	r.Add("k", "v", slog.Group("empty"), "n", 1, "odd")
+	r.AddAttrs(slog.Bool("b", false), slog.Group("eg"), slog.String("s", "x"))
+	fmt.Println(r.NumAttrs(), r.Message, r.Level, r.PC)
+	r.Attrs(func(a slog.Attr) bool {
+		fmt.Println(" attr", a.Key, a.Value)
+		return a.Key != "n"
+	})
+	r2 := r.Clone()
+	r2.AddAttrs(slog.Int("extra", 9))
+	fmt.Println(r.NumAttrs(), r2.NumAttrs())
+	h.WithAttrs([]slog.Attr{slog.Int("w", 1)}).WithGroup("g").Handle(ctx, r)
+	h.Handle(ctx, r2)
+
+	// Logger.Handler and a handler made from it
+	tl := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelWarn}))
+	fmt.Println(tl.Handler().Enabled(ctx, slog.LevelInfo), tl.Enabled(ctx, slog.LevelError))
+	slog.New(tl.Handler().WithGroup("from")).Error("handler", "x", 1)
+
+	// a custom handler
+	ih := slog.New(NewIndentHandler(os.Stdout, slog.LevelInfo))
+	ih.Info("hello", "a", 1, slog.Group("g", "b", true), "tok", Token("t"))
+	ih.With("x", "y").WithGroup("s").Info("grouped", "c", 2.5)
+	ih.WithGroup("s").Info("no attrs")
+	ih.Debug("dropped")
+	ih.Warn("when", "t", time.Date(2024, 5, 6, 7, 8, 9, 0, time.UTC), "empty", slog.Group("e"))
+
+	// a MultiHandler over two writers, and an error from one of them
+	m := slog.New(slog.NewMultiHandler(slog.NewTextHandler(os.Stdout, nil), slog.NewJSONHandler(os.Stderr, opts)))
+	m.Info("multi", "k", "v")
+	m.Debug("json only")
+	m.With("w", 1).WithGroup("g").Warn("derived", "n", 2)
+	fmt.Println(m.Enabled(ctx, slog.LevelDebug), m.Enabled(ctx, slog.LevelDebug-1))
+	mh := slog.NewMultiHandler(slog.NewTextHandler(failWriter{}, nil), slog.NewTextHandler(failWriter{}, nil), NewIndentHandler(os.Stdout, slog.LevelInfo))
+	err := mh.Handle(ctx, slog.NewRecord(time.Time{}, slog.LevelInfo, "fails", 0))
+	fmt.Println(strings.ReplaceAll(fmt.Sprint(err), "\n", " | "))
+	fmt.Println(mh.Handle(ctx, slog.NewRecord(time.Time{}, slog.LevelDebug, "none enabled", 0)))
+}
+`

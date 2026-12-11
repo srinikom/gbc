@@ -3,6 +3,7 @@
 package slog
 
 import (
+	"bytes"
 	"context"
 	"encoding"
 	"encoding/json"
@@ -341,124 +342,481 @@ func (h ref[handlerState]) format(t ref[time.Time], level Level, msg ref[string]
 	return append(buf, '\n')
 }
 
-// A Handler writes log records to a borrowed io.Writer, as Go's
-// TextHandler or JSONHandler (the constructor decides).
-type Handler[a lifetime] struct {
-	w  ref[io.Writer, a]
-	st handlerState
+// A Handler handles log records produced by a Logger.
+//
+// GBC (M99 T11, docs/design/0078-os-net-http-slog-coverage.md decision
+// 6 (a)): every method takes a shared receiver, because one handler
+// serves every goroutine that logs (a handler whose state changes keeps
+// it behind a mutex); Handle owns its Record, and WithAttrs owns its
+// attributes.
+type Handler interface {
+	// Enabled reports whether the handler handles records at the given
+	// level.
+	Enabled(ctx ref[context.Context], level Level) bool
+	// Handle handles the Record. It is called only if Enabled returned
+	// true.
+	Handle(ctx ref[context.Context], r Record) error
+	// WithAttrs returns a new Handler whose attributes consist of both
+	// the receiver's attributes and the arguments.
+	WithAttrs(attrs []Attr) Handler
+	// WithGroup returns a new Handler with the given group appended to
+	// the receiver's existing groups.
+	WithGroup(name ref[string]) Handler
 }
 
-func newHandler[a lifetime](w ref[io.Writer, a], opts *HandlerOptions, json bool) Handler[a] {
+// A Record holds information about a log event. (GBC: its attributes
+// are owned, so a Record kept past Handle stays valid; Clone is still
+// provided.)
+type Record struct {
+	// The time at which the output method (Log, Info, etc.) was called.
+	Time time.Time
+	// The log message.
+	Message string
+	// The level of the event.
+	Level Level
+	// The program counter at the time the record was constructed (0:
+	// unknown).
+	PC uintptr
+
+	attrs []Attr
+}
+
+// NewRecord creates a Record from the given arguments. Use
+// Record.AddAttrs to add attributes to the Record.
+func NewRecord(t time.Time, level Level, msg ref[string], pc uintptr) Record {
+	return Record{Time: t, Message: clone(*msg), Level: level, PC: pc}
+}
+
+// Clone returns a copy of the record with no shared state.
+func (r ref[Record] /*gbc:value*/) Clone() Record {
+	return Record{Time: r.Time, Message: clone(r.Message), Level: r.Level, PC: r.PC, attrs: clone(r.attrs)}
+}
+
+// NumAttrs returns the number of attributes in the Record.
+func (r ref[Record] /*gbc:value*/) NumAttrs() int { return len(r.attrs) }
+
+// Attrs calls f on each Attr in the Record. Iteration stops if f
+// returns false. (GBC: f borrows each Attr.)
+func (r ref[Record] /*gbc:value*/) Attrs(f func(a ref[Attr]) bool) {
+	for i := 0; i < len(r.attrs); i++ {
+		if !f(&r.attrs[i]) {
+			return
+		}
+	}
+}
+
+// AddAttrs appends the given Attrs to the Record's list of Attrs. It
+// omits empty groups.
+func (r mut[Record]) AddAttrs(attrs ...Attr) {
+	for i := 0; i < len(attrs); i++ {
+		if !attrs[i].Value.isEmptyGroup() {
+			r.attrs = append(r.attrs, clone(attrs[i]))
+		}
+	}
+}
+
+// Add converts the args to Attrs as described in Logger.Log, then
+// appends the Attrs to the Record's list of Attrs. It omits empty
+// groups.
+func (r mut[Record]) Add(args []any) {
+	as := argsToAttrs(args)
+	for i := 0; i < len(as); i++ {
+		if !as[i].Value.isEmptyGroup() {
+			r.attrs = append(r.attrs, take(as[i]))
+		}
+	}
+}
+
+// newHandlerState is the state of a new text or JSON handler.
+func newHandlerState(opts ref[HandlerOptions, nil], json bool) handlerState {
 	st := handlerState{json: json, level: LevelInfo}
 	if opts != nil && opts.Level != nil {
 		st.lv = clone(opts.Level)
 	}
-	return Handler[a]{w: w, st: st}
+	return st
 }
 
-// NewTextHandler creates a handler that writes key=value pairs to w,
-// one line per record.
-func NewTextHandler[a lifetime](w ref[io.Writer, a], opts *HandlerOptions) Handler[a] {
-	return newHandler(w, opts, false)
+// commonHandler is an owning text or JSON handler: the writer is shared
+// with the handlers WithAttrs and WithGroup derive (Go's commonHandler
+// shares w and its mutex), each Write under the writer's lock.
+type commonHandler struct {
+	w  arc[mutex[io.Writer]]
+	st handlerState
 }
 
-// NewJSONHandler creates a handler that writes a JSON object to w per
-// record, one line each.
-func NewJSONHandler[a lifetime](w ref[io.Writer, a], opts *HandlerOptions) Handler[a] {
-	return newHandler(w, opts, true)
+func newCommonHandler(w io.Writer, opts ref[HandlerOptions, nil], json bool) commonHandler {
+	return commonHandler{w: arc(mutex(w)), st: newHandlerState(opts, json)}
+}
+
+// handle formats r and writes it, one Write call per record.
+func (h ref[commonHandler]) handle(r ref[Record]) error {
+	b := h.st.format(&r.Time, r.Level, &r.Message, r.attrs[:], false)
+	g := h.w.Lock()
+	_, err := g.Write(b[:])
+	return err
+}
+
+func (h ref[commonHandler]) withAttrs(attrs ref[[]Attr]) commonHandler {
+	return commonHandler{w: clone(h.w), st: h.st.withAttrs((*attrs)[:])}
+}
+
+func (h ref[commonHandler]) withGroup(name ref[string]) commonHandler {
+	return commonHandler{w: clone(h.w), st: h.st.withGroup(name)}
+}
+
+// TextHandler is a Handler that writes Records to an io.Writer as a
+// sequence of key=value pairs separated by spaces and followed by a
+// newline.
+//
+// GBC (0078 decision 6 (a)): *TextHandler is a handle (//gbc:shared
+// arc) over a handler that owns its writer (os.Stdout, os.Stderr, a
+// file, an owned io.Writer); a handler over a writer the program keeps
+// using (&buf) is a BorrowingHandler, which is not a Handler value.
+// os.Stdout and os.Stderr are given as os.CopyStdFile handles.
+//
+//gbc:shared arc
+type TextHandler struct {
+	c commonHandler
+}
+
+// NewTextHandler creates a TextHandler that writes to w, using the
+// given options. If opts is nil, the default options are used.
+func NewTextHandler(w io.Writer, opts ref[HandlerOptions, nil]) arc[TextHandler] {
+	return arc(TextHandler{c: newCommonHandler(w, opts, false)})
+}
+
+// Enabled reports whether the handler handles records at the given
+// level.
+func (h ref[TextHandler]) Enabled(ctx ref[context.Context], level Level) bool {
+	return h.c.st.enabled(level)
+}
+
+// Handle formats its argument Record as a single line of space-separated
+// key=value items.
+func (h ref[TextHandler]) Handle(ctx ref[context.Context], r Record) error {
+	return h.c.handle(&r)
+}
+
+// WithAttrs returns a new TextHandler whose attributes consists of h's
+// attributes followed by attrs.
+func (h ref[TextHandler]) WithAttrs(attrs []Attr) Handler {
+	return arc(TextHandler{c: h.c.withAttrs(&attrs)})
+}
+
+// WithGroup returns a new TextHandler that puts the attributes that
+// follow in the group name.
+func (h ref[TextHandler]) WithGroup(name ref[string]) Handler {
+	return arc(TextHandler{c: h.c.withGroup(name)})
+}
+
+// JSONHandler is a Handler that writes Records to an io.Writer as
+// line-delimited JSON objects. (GBC: as TextHandler, a //gbc:shared arc
+// handle over a handler that owns its writer.)
+//
+//gbc:shared arc
+type JSONHandler struct {
+	c commonHandler
+}
+
+// NewJSONHandler creates a JSONHandler that writes to w, using the
+// given options. If opts is nil, the default options are used.
+func NewJSONHandler(w io.Writer, opts ref[HandlerOptions, nil]) arc[JSONHandler] {
+	return arc(JSONHandler{c: newCommonHandler(w, opts, true)})
+}
+
+// Enabled reports whether the handler handles records at the given
+// level.
+func (h ref[JSONHandler]) Enabled(ctx ref[context.Context], level Level) bool {
+	return h.c.st.enabled(level)
+}
+
+// Handle formats its argument Record as a JSON object on a single line.
+func (h ref[JSONHandler]) Handle(ctx ref[context.Context], r Record) error {
+	return h.c.handle(&r)
+}
+
+// WithAttrs returns a new JSONHandler whose attributes consists of h's
+// attributes followed by attrs.
+func (h ref[JSONHandler]) WithAttrs(attrs []Attr) Handler {
+	return arc(JSONHandler{c: h.c.withAttrs(&attrs)})
+}
+
+// WithGroup returns a new JSONHandler that puts the attributes that
+// follow in the group name.
+func (h ref[JSONHandler]) WithGroup(name ref[string]) Handler {
+	return arc(JSONHandler{c: h.c.withGroup(name)})
+}
+
+// A BorrowingHandler is a text or JSON handler writing to a borrowed
+// io.Writer (GBC only, 0078 decision 6 (a): Go's NewTextHandler(&buf,
+// opts) and NewJSONHandler(&buf, opts) when the program keeps using
+// buf, a bytes.Buffer, as exec.Lend). It is not a Handler value:
+// slog.New of it is NewBorrowing, a Logger that borrows the buffer too.
+type BorrowingHandler[a lifetime] struct {
+	w  ref[bytes.Buffer, a]
+	st handlerState
+}
+
+// NewBorrowingTextHandler is NewTextHandler for a borrowed writer.
+func NewBorrowingTextHandler[a lifetime](w ref[bytes.Buffer, a], opts ref[HandlerOptions, nil]) BorrowingHandler[a] {
+	return BorrowingHandler[a]{w: w, st: newHandlerState(opts, false)}
+}
+
+// NewBorrowingJSONHandler is NewJSONHandler for a borrowed writer.
+func NewBorrowingJSONHandler[a lifetime](w ref[bytes.Buffer, a], opts ref[HandlerOptions, nil]) BorrowingHandler[a] {
+	return BorrowingHandler[a]{w: w, st: newHandlerState(opts, true)}
 }
 
 // Enabled reports whether h handles records at the given level.
-func (h ref[Handler[a]]) Enabled(ctx ref[context.Context], level Level) bool {
+func (h ref[BorrowingHandler[a]]) Enabled(ctx ref[context.Context], level Level) bool {
 	return h.st.enabled(level)
 }
 
-// WithAttrs returns a Handler whose records also have the attributes as.
-func (h ref[Handler[a]]) WithAttrs(as view[Attr]) Handler[a] {
-	return Handler[a]{w: h.w, st: h.st.withAttrs(as)}
+// Handle writes r, one Write call per record.
+func (h ref[BorrowingHandler[a]]) Handle(ctx ref[context.Context], r Record) error {
+	b := h.st.format(&r.Time, r.Level, &r.Message, r.attrs[:], false)
+	_, err := h.w.Write(b[:])
+	return err
 }
 
-// WithGroup returns a Handler that puts the attributes that follow in
+// WithAttrs returns a handler whose records also have the attributes
+// attrs.
+func (h ref[BorrowingHandler[a]]) WithAttrs(attrs []Attr) BorrowingHandler[a] {
+	return BorrowingHandler[a]{w: h.w, st: h.st.withAttrs(attrs[:])}
+}
+
+// WithGroup returns a handler that puts the attributes that follow in
 // the group name.
-func (h ref[Handler[a]]) WithGroup(name ref[string]) Handler[a] {
-	return Handler[a]{w: h.w, st: h.st.withGroup(name)}
+func (h ref[BorrowingHandler[a]]) WithGroup(name ref[string]) BorrowingHandler[a] {
+	return BorrowingHandler[a]{w: h.w, st: h.st.withGroup(name)}
 }
 
-// handle writes a record; the caller checked the level.
-func (h ref[Handler[a]]) handle(level Level, msg ref[string], as view[Attr]) {
-	now := time.Now()
-	b := h.st.format(&now, level, msg, as, false)
-	h.w.Write(b[:])
+// MultiHandler is a Handler that invokes all the given Handlers. Its
+// Enabled method reports whether any of the handlers' Enabled methods
+// return true. Its Handle, WithAttrs and WithGroup methods call the
+// corresponding method on each of the enabled handlers. (GBC:
+// *MultiHandler is a //gbc:shared arc handle owning its handlers.)
+//
+//gbc:shared arc
+type MultiHandler struct {
+	multi []Handler
+}
+
+// NewMultiHandler creates a MultiHandler with the given Handlers.
+func NewMultiHandler(handlers []Handler) arc[MultiHandler] {
+	return arc(MultiHandler{multi: handlers})
+}
+
+// Enabled reports whether any of the handlers is enabled at level l.
+func (h ref[MultiHandler]) Enabled(ctx ref[context.Context], l Level) bool {
+	for i := 0; i < len(h.multi); i++ {
+		if h.multi[i].Enabled(ctx, l) {
+			return true
+		}
+	}
+	return false
+}
+
+// Handle calls Handle on each enabled handler with a clone of r and
+// joins their errors.
+func (h ref[MultiHandler]) Handle(ctx ref[context.Context], r Record) error {
+	var errs []error
+	for i := 0; i < len(h.multi); i++ {
+		if h.multi[i].Enabled(ctx, r.Level) {
+			if err := h.multi[i].Handle(ctx, r.Clone()); err != nil {
+				errs = append(errs, err)
+			}
+		}
+	}
+	if len(errs) == 0 {
+		return nil
+	}
+	return new(joinError{errs: errs})
+}
+
+// WithAttrs returns a MultiHandler of each handler's WithAttrs(attrs).
+func (h ref[MultiHandler]) WithAttrs(attrs []Attr) Handler {
+	var hs []Handler
+	for i := 0; i < len(h.multi); i++ {
+		hs = append(hs, h.multi[i].WithAttrs(clone(attrs)))
+	}
+	return arc(MultiHandler{multi: hs})
+}
+
+// WithGroup returns a MultiHandler of each handler's WithGroup(name).
+func (h ref[MultiHandler]) WithGroup(name ref[string]) Handler {
+	var hs []Handler
+	for i := 0; i < len(h.multi); i++ {
+		hs = append(hs, h.multi[i].WithGroup(name))
+	}
+	return arc(MultiHandler{multi: hs})
+}
+
+// joinError is MultiHandler.Handle's error: Go's errors.Join text (the
+// messages, one per line); GBC's errors.Is does not look inside it
+// (errors.Join is not provided, 0028).
+type joinError struct {
+	errs []error
+}
+
+func (e ref[joinError]) Error() string {
+	s := ""
+	for i := 0; i < len(e.errs); i++ {
+		if i > 0 {
+			s += "\n"
+		}
+		s += e.errs[i].Error()
+	}
+	return s
 }
 
 // A Logger records structured information about each call to its Log,
 // Debug, Info, Warn and Error methods through its handler.
+//
+// GBC (0078 decision 6 (a)): a Logger holds a Handler (New) behind an
+// arc, so copies of the Logger, and the goroutines given one, log through
+// the same handler, as Go's *Logger; or (NewBorrowing) a BorrowingHandler
+// over a local bytes.Buffer, which it borrows for a.
 type Logger[a lifetime] struct {
-	h Handler[a]
+	h arc[Handler]        // the handler (New), or nil
+	b BorrowingHandler[a] // the borrowing handler (NewBorrowing), when h is nil
 }
 
-// New creates a new Logger with the given handler.
-func New[a lifetime](h Handler[a]) Logger[a] { return Logger[a]{h: h} }
+// noBuffer is the unused buffer of a Logger that holds a Handler.
+var noBuffer bytes.Buffer
 
-// Handler returns l's Handler.
-func (l ref[Logger[a]]) Handler() ref[Handler[a]] { return &l.h }
+// noHandler is a Logger's unused BorrowingHandler when it holds a
+// Handler: it borrows noBuffer, which is never written.
+func noHandler[a lifetime]() BorrowingHandler[a] {
+	return BorrowingHandler[a]{w: &noBuffer}
+}
+
+// New creates a new Logger with the given non-nil Handler.
+func New[a lifetime](h Handler) Logger[a] {
+	if h == nil {
+		panic("nil Handler")
+	}
+	return Logger[a]{h: arc(h), b: noHandler()}
+}
+
+// NewBorrowing creates a Logger over a BorrowingHandler (GBC only: Go's
+// slog.New(slog.NewTextHandler(&buf, opts)), buf a bytes.Buffer).
+func NewBorrowing[a lifetime](h BorrowingHandler[a]) Logger[a] {
+	return Logger[a]{b: h}
+}
+
+// Handler returns l's Handler. (GBC: a borrow of it. A Logger over a
+// BorrowingHandler has no Handler value: Handler panics.)
+func (l ref[Logger[a]]) Handler() ref[Handler] {
+	if l.h == nil {
+		panic("slog: Logger.Handler of a logger whose handler borrows its writer (a BorrowingHandler is not a slog.Handler value)")
+	}
+	return &*l.h
+}
 
 // With returns a Logger that includes the given attributes in each
-// output operation.
+// output operation. Arguments are converted to attributes as if by
+// Logger.Log.
 func (l ref[Logger[a]]) With(args []any) Logger[a] {
-	as := argsToAttrs(args)
-	if len(as) == 0 {
-		return Logger[a]{h: Handler[a]{w: l.h.w, st: l.h.st.clone()}}
+	if len(args) == 0 {
+		return l.copy()
 	}
-	return Logger[a]{h: Handler[a]{w: l.h.w, st: l.h.st.withAttrs(as[:])}}
+	as := argsToAttrs(args)
+	if l.h != nil {
+		return Logger[a]{h: arc(l.h.WithAttrs(as)), b: noHandler()}
+	}
+	return Logger[a]{b: l.b.WithAttrs(as)}
 }
 
-// WithGroup returns a Logger that starts a group.
+// WithGroup returns a Logger that starts a group, if name is non-empty.
 func (l ref[Logger[a]]) WithGroup(name ref[string]) Logger[a] {
-	return Logger[a]{h: l.h.WithGroup(name)}
+	if *name == "" {
+		return l.copy()
+	}
+	if l.h != nil {
+		return Logger[a]{h: arc(l.h.WithGroup(name)), b: noHandler()}
+	}
+	return Logger[a]{b: l.b.WithGroup(name)}
 }
 
-// Enabled reports whether l emits log records at the given level.
+// copy returns a Logger with l's handler.
+func (l ref[Logger[a]]) copy() Logger[a] {
+	if l.h != nil {
+		return Logger[a]{h: clone(l.h), b: noHandler()}
+	}
+	return Logger[a]{b: BorrowingHandler[a]{w: l.b.w, st: l.b.st.clone()}}
+}
+
+// handle passes r to l's handler; its error is dropped, as Go's.
+func (l ref[Logger[a]]) handle(ctx ref[context.Context], r Record) {
+	if l.h != nil {
+		l.h.Handle(ctx, r)
+		return
+	}
+	l.b.Handle(ctx, r)
+}
+
+// Enabled reports whether l emits log records at the given context and
+// level.
 func (l ref[Logger[a]]) Enabled(ctx ref[context.Context], level Level) bool {
-	return l.h.st.enabled(level)
+	if l.h != nil {
+		return l.h.Enabled(ctx, level)
+	}
+	return l.b.Enabled(ctx, level)
 }
 
 // log handles a record if its level is enabled: the arguments become
-// attributes (and LogValuers run) only then, as in Go.
-func (l ref[Logger[a]]) log(level Level, msg ref[string], args []any) {
-	if !l.h.st.enabled(level) {
+// attributes (and LogValuers run) only then, as in Go. The handler's
+// error is dropped, as Go's.
+func (l ref[Logger[a]]) log(ctx ref[context.Context], level Level, msg ref[string], args []any) {
+	if !l.Enabled(ctx, level) {
 		return
 	}
-	as := argsToAttrs(args)
-	l.h.handle(level, msg, as[:])
+	r := NewRecord(time.Now(), level, msg, 0)
+	r.Add(args)
+	l.handle(ctx, r)
 }
 
 // Log emits a log record with the current time and the given level and
 // message.
 func (l ref[Logger[a]]) Log(ctx ref[context.Context], level Level, msg ref[string], args []any) {
-	l.log(level, msg, args)
+	l.log(ctx, level, msg, args)
 }
 
 // LogAttrs is a more efficient version of Logger.Log that accepts only
 // Attrs.
 func (l ref[Logger[a]]) LogAttrs(ctx ref[context.Context], level Level, msg ref[string], attrs ...Attr) {
-	if !l.h.st.enabled(level) {
+	if !l.Enabled(ctx, level) {
 		return
 	}
-	l.h.handle(level, msg, attrs[:])
+	r := NewRecord(time.Now(), level, msg, 0)
+	r.AddAttrs(attrs...)
+	l.handle(ctx, r)
 }
 
 // Debug logs at LevelDebug.
-func (l ref[Logger[a]]) Debug(msg ref[string], args []any) { l.log(LevelDebug, msg, args) }
+func (l ref[Logger[a]]) Debug(msg ref[string], args []any) {
+	ctx := context.Background()
+	l.log(&ctx, LevelDebug, msg, args)
+}
 
 // Info logs at LevelInfo.
-func (l ref[Logger[a]]) Info(msg ref[string], args []any) { l.log(LevelInfo, msg, args) }
+func (l ref[Logger[a]]) Info(msg ref[string], args []any) {
+	ctx := context.Background()
+	l.log(&ctx, LevelInfo, msg, args)
+}
 
 // Warn logs at LevelWarn.
-func (l ref[Logger[a]]) Warn(msg ref[string], args []any) { l.log(LevelWarn, msg, args) }
+func (l ref[Logger[a]]) Warn(msg ref[string], args []any) {
+	ctx := context.Background()
+	l.log(&ctx, LevelWarn, msg, args)
+}
 
 // Error logs at LevelError.
-func (l ref[Logger[a]]) Error(msg ref[string], args []any) { l.log(LevelError, msg, args) }
+func (l ref[Logger[a]]) Error(msg ref[string], args []any) {
+	ctx := context.Background()
+	l.log(&ctx, LevelError, msg, args)
+}
 
 // The default logger writes through the log package's standard logger
 // ("2009/11/10 23:00:00 INFO msg k=v"), at level Info and above.

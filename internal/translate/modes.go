@@ -1361,7 +1361,7 @@ func (t *translator) unifyMethods() bool {
 }
 
 // sqlDriverImplSig returns the GBC signature of the method of a
-// database/sql/driver interface that method fn implements (its receiver
+// database/sql/driver or log/slog interface that method fn implements (its receiver
 // type implements the interface, which fn's package imports), or nil.
 func sqlDriverImplSig(fn *types.Func) *stdSig {
 	if fn.Pkg() == nil {
@@ -1371,7 +1371,9 @@ func sqlDriverImplSig(fn *types.Func) *stdSig {
 		return s
 	}
 	for _, p := range fn.Pkg().Imports() {
-		if p.Path() != "database/sql/driver" {
+		// log/slog: Handler implementations (M99 T11, 0078 decision 6:
+		// Handle owns its Record, WithAttrs its attributes)
+		if p.Path() != "database/sql/driver" && p.Path() != "log/slog" {
 			continue
 		}
 		recv := fn.Type().(*types.Signature).Recv().Type()
@@ -1394,7 +1396,7 @@ func sqlDriverImplSig(fn *types.Func) *stdSig {
 			if !declared || !(types.Implements(recv, it) || types.Implements(types.NewPointer(recv), it)) {
 				continue
 			}
-			if s := stdSigFor("database/sql/driver." + name + "." + fn.Name()); s != nil {
+			if s := stdSigFor(p.Path() + "." + name + "." + fn.Name()); s != nil {
 				return s
 			}
 		}

@@ -490,6 +490,55 @@ receiver without a lock (its method is mutating; `Handler.Handle` is
 shared: in Go it races between goroutines); a handler that keeps a
 borrow of the context past `Handle`.
 
+**Implemented (M99 T11, 2026-12-11).** `handler_gbc.go`: `Handler` is
+Go's interface with shared receivers (`Enabled(ref[context.Context],
+Level)`, `Handle(ref[context.Context], Record) error`,
+`WithAttrs([]Attr) Handler`, `WithGroup(ref[string]) Handler`);
+`Record` owns its attributes (`NewRecord`, `Add`, `AddAttrs` leaving
+out empty groups, `Attrs` lending each `Attr` to a borrowing callback,
+`NumAttrs`, `Clone`; `PC` is a `uintptr`, 0 until T12). `*TextHandler`,
+`*JSONHandler` and `*MultiHandler` are `//gbc:shared arc` handles; the
+text and JSON handlers keep their writer in an `arc[mutex[io.Writer]]`
+shared with the handlers `WithAttrs`/`WithGroup` derive, one `Write`
+per record under its lock. The translator pins the parameter modes of a
+program's `Handler` implementations to the interface's (as for
+database/sql/driver), so `Handle` owns its `Record` as Go's. Defaults
+taken under the human's delegation of 2026-12-10 (pending review):
+(1) the borrowing form is `BorrowingHandler[a]`
+(`NewBorrowingTextHandler`, `NewBorrowingJSONHandler`; the name
+`TextHandler` is the owning handle Go code names as `*slog.TextHandler`),
+and it borrows a **`bytes.Buffer`** (`ref[bytes.Buffer, a]`, as
+`exec.Lend`, 0072 decision 7l), not any `io.Writer`: one `Logger[a]`
+type holds either form (`h arc[Handler]`, or the borrowing handler),
+and a struct holding a borrowed interface (`ref[io.Writer, a]`) cannot
+be given to another goroutine (0051), so an owning logger could not
+either; a borrowed `bytes.Buffer` (behind its mutex) can, and an owning
+logger's unused borrowing part points at an empty package-level
+buffer. Two logger types (an owning `Logger` and a `BorrowingLogger[a]`)
+were tried and not taken: a borrowing logger could then not be passed
+to a function taking `*slog.Logger` (`testdata/run/slog_any_composite.go`
+does). (2) gbc translate chooses the form: `slog.NewTextHandler(w,
+opts)` is the owning form unless the checker rejects `w` as a borrow
+("an owned interface value cannot be made from a reference"), then
+`NewBorrowingTextHandler`; `slog.New` of a borrowing handler is
+`slog.NewBorrowing` (internal/translate/slogforms.go). A borrowing
+handler used as a `slog.Handler` value is still rejected ("does not
+implement slog.Handler"). (3) `os.Stdout`/`os.Stderr`/`os.Stdin` given
+to an owning parameter become `os.CopyStdFile(&*os.Stdout)` (GBC-only:
+another handle; GBC never closes the standard files, and `*os.File` has
+a destructor so it has no clone), and `io.Discard` becomes
+`io.NewDiscard()` (0074 decision 5 (a)'s stateless singletons, now also
+as an argument to a library parameter that owns it). (4)
+`HandlerOptions` is borrowed by the constructors (`ref[HandlerOptions,
+nil]`), so one options value serves several handlers. (5)
+`Logger.Handler()` returns a borrow of the handler; for a logger over a
+`BorrowingHandler` it panics (one `Logger` type, so "not provided" is a
+run-time error there). (6) `MultiHandler.Handle` joins its handlers'
+errors with Go's text (one per line) in an error `errors.Is` does not
+look into (`errors.Join` is not provided, 0028). (7) gbc translate
+treats copies of `slog.Value` and `slog.Attr` as exact (they share what
+they hold, as Go's copies do).
+
 ### 7. `slog.Value` owning its `any` — Decided (delegated, 2026-12-09): (a)
 
 Go's `Value.Any()` returns the original value; `KindLogValuer` values

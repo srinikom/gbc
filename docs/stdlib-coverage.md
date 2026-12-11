@@ -5,7 +5,7 @@
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
 * Packages: GBC provides 129 of Go's 176 public packages (124 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 2656 of 3397 (78%), not counting `syscall`.
+* Functions and methods of the lowered packages: 2676 of 3397 (79%), not counting `syscall`.
 * Out of scope by design: 11 packages; not provided yet: 37.
 
 ## Lowered packages
@@ -77,11 +77,11 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `image/gif` | 5 / 5 | 100% | 2 / 2 | 0 |
 | `image/png` | 8 / 8 | 100% | 6 / 6 | 0 |
 | `index/suffixarray` | 6 / 6 | 100% | 1 / 1 | 0 |
-| `io` | 16 / 44 | 36% | 15 / 27 | 0 |
+| `io` | 16 / 44 | 36% | 15 / 27 | 1 |
 | `io/fs` | 38 / 42 | 90% | 12 / 14 | 0 |
 | `io/ioutil` | 7 / 7 | 100% | 0 / 0 | 0 |
 | `log` | 31 / 34 | 91% | 1 / 1 | 0 |
-| `log/slog` | 75 / 108 | 69% | 10 / 15 | 0 |
+| `log/slog` | 95 / 108 | 88% | 14 / 15 | 7 |
 | `log/syslog` | 12 / 13 | 92% | 2 / 2 | 0 |
 | `maps` | 10 / 10 | 100% | 0 / 0 | 0 |
 | `math` | 46 / 67 | 69% | 0 / 0 | 0 |
@@ -106,7 +106,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `net/smtp` | 18 / 20 | 90% | 3 / 3 | 0 |
 | `net/textproto` | 32 / 33 | 97% | 7 / 7 | 11 |
 | `net/url` | 35 / 40 | 88% | 6 / 6 | 0 |
-| `os` | 93 / 131 | 71% | 10 / 12 | 2 |
+| `os` | 93 / 131 | 71% | 10 / 12 | 3 |
 | `os/exec` | 14 / 16 | 88% | 3 / 3 | 2 |
 | `os/signal` | 6 / 6 | 100% | 0 / 0 | 0 |
 | `os/user` | 10 / 10 | 100% | 6 / 6 | 0 |
@@ -261,7 +261,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### log/slog
 
-`DebugContext`, `Default`, `ErrorContext`, `Handler.Handle`, `InfoContext`, `JSONHandler.Enabled`, `JSONHandler.Handle`, `JSONHandler.WithAttrs`, `JSONHandler.WithGroup`, `Logger.DebugContext`, `Logger.ErrorContext`, `Logger.InfoContext`, `Logger.WarnContext`, `MultiHandler.Enabled`, `MultiHandler.Handle`, `MultiHandler.WithAttrs`, `MultiHandler.WithGroup`, `NewLogLogger`, `NewMultiHandler`, `NewRecord`, `Record.Add`, `Record.AddAttrs`, `Record.Attrs`, `Record.Clone`, `Record.NumAttrs`, `Record.Source`, `SetDefault`, `TextHandler.Enabled`, `TextHandler.Handle`, `TextHandler.WithAttrs`, `TextHandler.WithGroup`, `WarnContext`, `With`
+`DebugContext`, `Default`, `ErrorContext`, `InfoContext`, `Logger.DebugContext`, `Logger.ErrorContext`, `Logger.InfoContext`, `Logger.WarnContext`, `NewLogLogger`, `Record.Source`, `SetDefault`, `WarnContext`, `With`
 
 ### log/syslog
 

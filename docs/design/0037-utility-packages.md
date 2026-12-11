@@ -315,10 +315,13 @@ decisions above change as follows; the rest stands.
   writer and `slog.New` takes it, so custom handlers, `ReplaceAttr`,
   `AddSource` and `SetDefault` (a global cannot hold a borrowing
   logger) are not provided; the default logger's functions write
-  through `log`'s standard logger as Go's do. Go source cannot yet pass
-  an `Attr` (a struct) as one of the `...any` arguments of `Info` and
-  the others: the translator rejects struct values converted to
-  interfaces outside `fmt` (M42); `LogAttrs` takes `...Attr` and works.
+  through `log`'s standard logger as Go's do. *Amended (M99 T10, T11,
+  0078 decisions 6 and 7):* a `Value` owns its value, `Attr`s among the
+  `...any` arguments of `Info` and the others work
+  (`testdata/run/slog_attr_args.go`), and `Handler` is Go's interface:
+  owning text and JSON handlers implement it, custom handlers and
+  `MultiHandler` work, and the borrowing handler above is
+  `BorrowingHandler[a]` over a `bytes.Buffer`.
 * **Decision 5 unchanged** (`%E` like `%e`, `%G` like `%g`; `%p` on
   reference-like values only). *As implemented (T11):* `%p` takes a
   box, reference, `rc`/`arc`, slice or view (its elements), map or

@@ -515,6 +515,9 @@ type translator struct {
 	// lockedHandlers: values for an http.HandlerFunc that are not
 	// thread-safe, wrapped in http.LockedHandlerFunc (lockedhandlers.go)
 	lockedHandlers map[ast.Expr]*lockedWrapper
+	// slogBorrows: slog calls written in their borrowing form
+	// (slogforms.go), with the GBC function's name
+	slogBorrows map[*ast.CallExpr]string
 	// truncs: s = s[:hi] / return s[:hi] of an owned slice of owning
 	// elements, written slices.Delete(s, hi, len(s)) (sliceops.go)
 	truncs map[*ast.SliceExpr]bool
@@ -1385,6 +1388,11 @@ func (t *translator) exactClone(ty types.Type) bool {
 		// a cloneable interface of color values (M82, 0081 decision 3):
 		// the library's colors are values, and Color has only a read
 		// method
+		return true
+	}
+	if n, ok := ty.(*types.Named); ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "log/slog" && (n.Obj().Name() == "Value" || n.Obj().Name() == "Attr") {
+		// GBC's copies of a Value share what it holds through an arc, as
+		// Go's copies share the any (M99 T10/T11, 0078 decision 7 (a))
 		return true
 	}
 	switch u := ty.Underlying().(type) {

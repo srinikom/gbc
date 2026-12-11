@@ -62,11 +62,11 @@ func TestFreshGlobalsStateless(t *testing.T) {
 			}
 		}
 		emptyAddr := func(e ast.Expr) string {
-			u, ok := e.(*ast.UnaryExpr)
-			if !ok || u.Op != token.AND {
-				return ""
+			// &T{} or T{} (io.Discard is discard{})
+			if u, ok := e.(*ast.UnaryExpr); ok && u.Op == token.AND {
+				e = u.X
 			}
-			cl, ok := u.X.(*ast.CompositeLit)
+			cl, ok := e.(*ast.CompositeLit)
 			if !ok || len(cl.Elts) != 0 {
 				return ""
 			}
@@ -80,7 +80,7 @@ func TestFreshGlobalsStateless(t *testing.T) {
 			return id.Name
 		}
 		if init == nil || emptyAddr(init) == "" {
-			t.Errorf("%s: not initialized with &T{} of an empty struct T", key)
+			t.Errorf("%s: not initialized with &T{} or T{} of an empty struct T", key)
 			continue
 		}
 		if ret == nil || emptyAddr(ret) != emptyAddr(init) {

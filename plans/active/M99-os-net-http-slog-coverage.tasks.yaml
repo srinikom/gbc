@@ -215,8 +215,17 @@ tasks:
       - "fail fixtures: a custom handler whose Handle writes its receiver without a lock (it does not implement slog.Handler), a borrowing TextHandler used as a slog.Handler value, a handler kept past the writer it borrows"
       - "docs/limitations.md: the stale sentence about Attr values among ...any arguments removed (regression fixture: l.Info(\"hi\", slog.Int(\"n\", 1), \"k\", \"v\")); 0037's T10 note amended"
       - "make sanitize and make tsan on the run fixture"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent (lane b)
+    since: 2026-12-11
+    evidence:
+      - "differential: TestStdDifferentialSlogHandlers (internal/driver/stdlib_godiff_slog_test.go): owning (os.Stdout, io.Discard) and borrowing (local bytes.Buffer) text and JSON handlers with WithAttrs/WithGroup chains, empty and nested groups, every value kind; a handler as a slog.Handler value (Enabled, Handle of NewRecord + Add/AddAttrs, NumAttrs, Attrs, Clone); Logger.Handler; the slog handler guide's IndentHandler (output behind a mutex in a //gbc:shared arc type); a MultiHandler over os.Stdout and os.Stderr and joined errors; with TestStdDifferentialSlog, TestStdDifferentialSlogJSONValues, TestStdDifferentialSlogValues: PASS"
+      - "run fixture (gocompat): testdata/run/slog_owning_logger.go (one owning JSON logger used from 4 goroutines through With/WithGroup; a borrowing text logger over a local bytes.Buffer read after logging): TestRunFixtures/slog_owning_logger user and threads PASS, output equal to go run; existing slog_attr_args, slog_any_composite, slog_logvaluer PASS"
+      - "fail fixtures: testdata/fail/slog_handler_mutating.go (Handle writing its receiver: does not implement slog.Handler), slog_borrowing_handler_value.go (borrowing handler as a slog.Handler variable and in a MultiHandler), slog_borrowed_writer_escapes.go (logger over a local buffer returned): TestFailFixtures/slog_ PASS"
+      - "docs/limitations.md: the stale Attr-among-...any sentence was already gone (maintenance 2026-12-09, regression fixture run/slog_attr_args with l.Info(\"text\", slog.Int(\"n\", 1), \"k\", \"v\", ...)); slog section rewritten for T11; 0037's T10 note amended; 0078 decision 6 'Implemented', 0014, 0015 updated"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/slog_owning_logger$|TestStdDifferentialSlogHandlers': ok; GBC_SANITIZE=thread setarch -R (same): ok"
+      - "go test ./internal/translate (-timeout 60m): ok; go test ./stdlib/lower ./internal/gotest: ok; go test ./internal/driver -run 'TestStdDifferentialSlog|TestRunFixtures/(slog_|std_log|cmd_streams|std_compress)|TestFailFixtures/slog_|TestNoGCDependencies': ok; GBC_GOBYEXAMPLE=logging go test ./internal/gosrc: ok; make fmt-check, go vet ./..., genroadmap -check: ok; go run ./scripts/stdcov (log/slog 75 -> 95 of 108)"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T12
     description: "0078 decision 8: Default, SetDefault (log's standard logger routed through the handler, as Go), package-level With, DebugContext/InfoContext/WarnContext/ErrorContext (package and Logger), HandlerOptions.ReplaceAttr (a thread-safe owning closure, or a lock-guarded closure field when its literal is not thread-safe: 0078 decision 3 (C)), HandlerOptions.AddSource with Record.PC, Record.Source and NewRecord's pc from the call-site table"
     deps: [T3, T11]

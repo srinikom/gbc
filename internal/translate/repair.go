@@ -34,6 +34,10 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 			changed = true // x = x[a:b] / x, y = f(x, y): owner and view (ownersplit.go)
 			continue
 		}
+		if t.slogFormRepair(t.goPos(outs, d.file, d.off), d.msg) {
+			changed = true // slog's borrowing handlers (slogforms.go)
+			continue
+		}
 		if t.lockedHandlerRepair(t.goPos(outs, d.file, d.off), d.msg) {
 			changed = true // http.LockedHandlerFunc (lockedhandlers.go)
 			continue
@@ -685,7 +689,25 @@ func (t *translator) paletteGlobal(e ast.Expr) bool {
 	if v != nil && v.Pkg() != nil && t.local(v.Pkg()) && v.Parent() == v.Pkg().Scope() && t.modelFuncGlobal(v) {
 		return true // a model of a static function value (M82 T4): a copy is exact
 	}
+	if t.stdFileGlobal(e) {
+		// the standard files: GBC never closes them, so another handle
+		// is exact (os.CopyStdFile; docs/design/0078-os-net-http-slog-
+		// coverage.md decision 6: slog.NewTextHandler(os.Stdout, nil)
+		// owns its writer)
+		return true
+	}
 	return v != nil && v.Pkg() != nil && (v.Pkg().Path() == "image/color/palette" || v.Pkg().Path() == "image/color") && v.Parent() == v.Pkg().Scope()
+}
+
+// stdFileGlobal reports whether e names os.Stdin, os.Stdout or
+// os.Stderr.
+func (t *translator) stdFileGlobal(e ast.Expr) bool {
+	se, ok := unparen(e).(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	v, _ := t.info.Uses[se.Sel].(*types.Var)
+	return v != nil && v.Pkg() != nil && v.Pkg().Path() == "os" && v.Parent() == v.Pkg().Scope() && (v.Name() == "Stdin" || v.Name() == "Stdout" || v.Name() == "Stderr")
 }
 
 // modelFuncGlobal reports whether the package-level variable v of the

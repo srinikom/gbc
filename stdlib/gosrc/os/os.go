@@ -114,6 +114,20 @@ var (
 	Stderr = &File{h: 3, name: "/dev/stderr", std: true}
 )
 
+// CopyStdFile returns another handle to f, one of Stdin, Stdout and
+// Stderr; it panics for any other file. GBC only: the translator writes
+// it where a Go program gives a standard file to a function that owns
+// its argument (slog.NewTextHandler(os.Stdout, nil), M99 T11,
+// docs/design/0078-os-net-http-slog-coverage.md decision 6). GBC never
+// closes the standard files (Close of a handle closes only that
+// handle), so the copy behaves as Go's shared pointer.
+func CopyStdFile(f *File) *File {
+	if !f.std {
+		panic("os.CopyStdFile: " + f.name + " is not a standard file")
+	}
+	return &File{h: f.h, name: f.name, std: true}
+}
+
 // Args holds the command-line arguments, starting with the program name.
 var Args = makeArgs()
 

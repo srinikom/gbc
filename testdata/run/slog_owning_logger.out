@@ -1,0 +1,15 @@
+"level":"INFO","msg":"step","svc":"api","worker":{"id":0,"j":0}}
+"level":"INFO","msg":"step","svc":"api","worker":{"id":0,"j":1}}
+"level":"INFO","msg":"step","svc":"api","worker":{"id":0,"j":2}}
+"level":"INFO","msg":"step","svc":"api","worker":{"id":1,"j":0}}
+"level":"INFO","msg":"step","svc":"api","worker":{"id":1,"j":1}}
+"level":"INFO","msg":"step","svc":"api","worker":{"id":1,"j":2}}
+"level":"INFO","msg":"step","svc":"api","worker":{"id":2,"j":0}}
+"level":"INFO","msg":"step","svc":"api","worker":{"id":2,"j":1}}
+"level":"INFO","msg":"step","svc":"api","worker":{"id":2,"j":2}}
+"level":"INFO","msg":"step","svc":"api","worker":{"id":3,"j":0}}
+"level":"INFO","msg":"step","svc":"api","worker":{"id":3,"j":1}}
+"level":"INFO","msg":"step","svc":"api","worker":{"id":3,"j":2}}
+level=DEBUG msg=borrowed n=1
+level=WARN msg=derived k=v g.x=true
+true
