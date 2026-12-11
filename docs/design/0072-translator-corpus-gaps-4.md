@@ -387,6 +387,34 @@ writes, the ordinary "cannot borrow ... as mutable" error); a `Peek`
 read in a function a `Do` function calls (1c, unchanged). `-explain`
 lists the read as 1c's other reads. Task: M94 T23.
 
+**Implementation (M94 T23: 1e).** `internal/translate/onceresults.go`:
+a method with a pointer receiver every return of whose interface
+result is a group field of the receiver (`return g.err`, a direct
+selector; read through `Peek`, or `Get` after a dominating `Do`; not a
+field the method writes through `GetMut`) gets the result type
+`ref[I]` (`ref[error]`) and returns `&g.errOnce.Peek().err`; GBC's
+elided method lifetime makes the result borrow the receiver. This is
+apart from T1's pointer and slice results (`//gbc:result borrows(r)`,
+which covers only those), as `Unwrap() ref[error]` is (0028). Callers:
+a variable holding the result must be declared with `:=` and assigned
+only such results (it is a borrowed variable: `err == nil` tests
+`*err`); `g.Wait() == nil` compares `(*g.Wait())`; passing it on
+(`fmt.Println`, `errors.Is`, `errors.As`) needs nothing. Stricter than
+1e (defaults taken under the human's delegation of 2026-12-10, pending
+review): a method whose interface result also returns another value
+(`return nil` on one path, `if g.err == nil { return nil }`) is not a
+borrow of the group, so its `return g.err` keeps 1c's message; a
+variable declared with `var`, a parameter or a named result assigned
+the result is rejected (`held holds a result of g.Wait, a borrow of a
+field set once by Do in GBC (0072 decision 1e): declare it with := and
+assign it only such results`), as is one also assigned another value;
+returning the borrowed result from a function whose result is an owned
+`error` is the checker's "an owned interface value cannot be made from
+a reference". Fixtures: `run/once_result_borrow` (gocompat),
+`fail/once_result_borrow` (held across `SetLimit` and a 1d setter),
+`fail/once_result_reads` (1c's messages, the variable rules);
+`fail/once_zero_reads`'s `Err()` is accepted since.
+
 ### 2. Package-level `*big.Int` values built by receiver-returning methods
 
 Reaches: dustin/go-humanize, go-humanize/english.

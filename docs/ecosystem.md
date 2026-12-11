@@ -379,6 +379,14 @@ from T1, 2026-12-10).** Re-run of x/mod (same command, `-run
 | `x/mod/sumdb` | blocked:translate | unchanged | `client.go:179` (`SetTileHeight`) translates (`c.initOnce.GetMut().tileHeight`); `client.go:321`-`487` helpers `mergeLatest`/`mergeLatestMem`/`checkTrees` reading `c.name`, `c.verifiers`, `c.tileReader` (T24); new: `client.go:505` `tileReader.Height`'s `return r.c.tileHeight`, a non-dominated read of a field 1d writes (no longer a `Peek` read: it is not zero before `Do`) | M94 T24; 505 no plan (Plan change requests) |
 | `x/mod/gosumcheck` | blocked:translate | unchanged | sumdb (above), modfile (`work.go:314`, M97) | M94 T24; M97 |
 
+**T23, a read before `Do` returned as a borrow of the receiver (0072
+1e, the human's, 2026-12-10).** Re-run of x/sync (same command, `-run
+'TestEcosystem$/modules/golang.org_x_sync$'`): no status changed.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `x/sync/errgroup` | blocked:translate | unchanged | `errgroup.go:60` `return g.err` translates (`Wait() ref[error]`, `&g.errOnce.Peek().err`); `errgroup.go:57`/`58` `g.cancel`, which the `Do` literal calls (so it joins the group) and `WithContext`'s literal sets, read in `Wait` with no dominating `Do`; then the `cancel func(error)` field itself (an owning `context.CancelCauseFunc` called through the shared group from goroutines), `defer g.done()` moving the arc handle `g`; tests: `errgroup_test.go:235`/`240` `&active` of a captured atomic | no plan (func-typed fields shared across goroutines) |
+
 ## M82 re-runs (image)
 
 **T1 decision 5 (a `//gbc:unsupported` library call is a translate

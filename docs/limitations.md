@@ -1769,11 +1769,16 @@ items: [ROADMAP.md](../ROADMAP.md).
   sees the zero value or the whole group here (class 2). Such a read
   must be used in its statement: returning, binding, storing or
   passing it to a `go` or `defer` call as anything but a boolean,
-  number or string (errgroup's `return g.err`), or taking its address,
-  is rejected, as is a read in a function the `Do` function
+  number or string, or taking its address, is rejected, except a
+  method's interface result every return of which is such a field of
+  its receiver (M94 T23, decision 1e: errgroup's `return g.err`), which
+  returns `ref[error]`, a borrow of the receiver: its callers keep it
+  only in a variable declared with `:=` and assigned only such results,
+  cannot return it as an owned `error`, and cannot use the group
+  mutably while they hold it. A read in a function the `Do` function
   calls (sumdb's `mergeLatest`: Go reads what `Do` wrote so far; GBC
   would read zero; passing the group to such helpers is not done), and
-  a read of a field the literal sets. Rejected: any other write (a
+  a read of a field the literal sets, are rejected. Also rejected: any other write (a
   setter called before the first `Do`, x/mod/sumdb's `SetTileHeight`,
   awaiting a decision; a constructor writing the field after the
   literal), a goroutine started in a `Do` function, `Do` called again

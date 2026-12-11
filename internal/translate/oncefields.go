@@ -199,6 +199,7 @@ func (t *translator) planOnceFields() {
 			t.planOnceMuts(p)
 		}
 	}
+	t.planOnceIfaceResults()
 }
 
 // onceMutKey is a function and the variable through which it writes a
@@ -924,6 +925,10 @@ func (t *translator) genOnceFields(f *ast.File) {
 			}
 		}
 		name := t.srcOf(se)
+		if t.onceIfaceRet[se] {
+			// returned as a borrow of the receiver (decision 1e)
+			t.wrapNode(se, "&", "", lvAdapt)
+		}
 		if t.onceMutAccess(se) {
 			// a write through an exclusive borrow (decision 1d)
 			t.replaceRange(se.X.End(), se.Sel.Pos(), "."+p.o.Name()+".GetMut().")
@@ -944,7 +949,7 @@ func (t *translator) genOnceFields(f *ast.File) {
 				t.errorf(se.Pos(), "%s is set once by %s.%s.Do: read it only after %s.%s.Do(...) (or a method that starts with it) on the same variable", name, x, p.o.Name(), x, p.o.Name())
 			case fd != nil && p.fromDo[fd]:
 				t.errorf(se.Pos(), "%s is set once by %s.%s.Do and read in %s, which the function passed to Do calls: it would read the zero value before Do returns, where Go reads what Do's function wrote (pass the value as a parameter)", name, x, p.o.Name(), fd.Name.Name)
-			case !t.oncePeekUse(se):
+			case !t.onceIfaceRet[se] && !t.oncePeekUse(se):
 				if v != nil && fd != nil && t.laterDo(p, fd, se.End(), v) {
 					t.errorf(se.Pos(), "%s is used before %s.%s.Do, which sets it, and held across it: read it after the Do", name, x, p.o.Name())
 				} else {

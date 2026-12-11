@@ -5,8 +5,9 @@ package main
 // dominates the read only if no composite literal sets it (it is its
 // zero value until Do finishes) and the read is used in its statement.
 // Rejected: such a read of a field the literal set, a borrow of the
-// field kept past the statement (bound, returned, addressed or a
-// deferred call's argument), one held across a later Do, and a read in
+// field kept past the statement (bound, returned other than as an
+// interface result, decision 1e, addressed or a deferred call's
+// argument), one held across a later Do, and a read in
 // a function the Do function calls (Go reads what Do wrote so far
 // there, GBC would read zero).
 
@@ -48,9 +49,10 @@ func (c *Cache) Items() []string {
 	return c.items // ERROR translate "c.items is set once by c.once.Do and read before it: it is its zero value until Do finishes, so it cannot be borrowed past this statement"
 }
 
-// errgroup's Wait: the error is returned past the statement
+// errgroup's Wait: accepted since decision 1e, a result borrowing c
+// (fail/once_result_reads.go has the rejected forms)
 func (c *Cache) Err() error {
-	return c.err // ERROR translate "c.err is set once by c.once.Do and read before it: it is its zero value until Do finishes, so it cannot be borrowed past this statement"
+	return c.err
 }
 
 func (c *Cache) Peeked() int {

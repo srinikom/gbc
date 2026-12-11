@@ -1,0 +1,14 @@
+none before: nil
+none wait: <nil> true
+none again nil: true false
+one before: nil
+one failed: true false
+one again nil: false true
+several before: nil
+several failed: true false
+several again nil: false true
+sentinel before: nil
+sentinel failed: false true
+sentinel again nil: false true
+single: task 7 failed (res 70)
+single again: task 7 failed (res 70)

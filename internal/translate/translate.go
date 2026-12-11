@@ -477,9 +477,15 @@ type translator struct {
 	onceMuts map[onceMutKey]*oncePlan
 	// oncePeeks: reads of once-set fields before Do (Peek), for -explain
 	oncePeeks map[token.Pos]string
-	typeNames map[string]bool // names freshTypeName handed out
-	muRegions map[*ast.ExprStmt]*muRegion
-	muStmts   map[ast.Stmt]bool
+	// onceIfaceRes: methods returning, in an interface result, a group
+	// field of their receiver (0072 decision 1e, errgroup's return
+	// g.err): result index -> the result is a ref[I] borrowing the
+	// receiver; onceIfaceRet: those returns' reads
+	onceIfaceRes map[*types.Func]map[int]bool
+	onceIfaceRet map[*ast.SelectorExpr]bool
+	typeNames    map[string]bool // names freshTypeName handed out
+	muRegions    map[*ast.ExprStmt]*muRegion
+	muStmts      map[ast.Stmt]bool
 
 	atomics map[*types.Var]*atomicPlan
 	inits   map[*ast.FuncDecl]*initPlan

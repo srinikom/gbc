@@ -60,6 +60,7 @@ func (t *translator) generate() []*rendered {
 		t.genFlagPtrs(f)
 		t.genMutexes(f)
 		t.genOnceFields(f)
+		t.genOnceIfaceResults(f)
 		t.genLockedFuncs(f)
 		t.genLocked(f)
 		t.genGlobals(f)
