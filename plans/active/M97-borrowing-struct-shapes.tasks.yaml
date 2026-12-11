@@ -72,8 +72,17 @@ tasks:
       - "fail fixtures: a handle compared with ref[T] ('mismatched types'), handles of two different types; GBC-syntax fail fixture if a same(a, b) builtin or operator is added to the checker"
       - "make sanitize on the run fixture (codegen change)"
       - "make check green (codegen change)"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane a)"
+    since: 2026-12-10
+    evidence:
+      - "checker (internal/types/expr.go binaryHint): == and != on two operands of one identical rc or arc type are bool; IR (internal/ir/lower_expr.go binary) reads both handles in place (exprRead), so neither is moved and no count changes; C compares the object pointers. Translator hint for two owned boxes names //gbc:shared (translate.go explain)"
+      - "0012's unresolved same(a, b) item points at 0073 decision 5; 0076 decision 8 and its fixture note updated (its 'rejected unless a later design allows identity' is what 0073 decision 5 now allows: fail/shared_arc_eq.go removed, its Pool is the arc part of run/shared_identity.go); 0073 implementation notes (T4); docs/limitations.md (two bullets); docs/testing.md counts"
+      - "run fixture testdata/run/shared_identity.go (gocompat: btree's copy-on-write n.cow == t.cow after clone, a //gbc:weak parent compared with strong handles incl. a parent that is gone (orphan), a list walk k != end stopping at a shared sentinel, a //gbc:shared sync and a //gbc:shared arc type; early exit and recovered panic with a //gbc:drop counter): go test ./internal/driver -run 'TestRunFixtures/shared_identity$|TestGoCompat/shared_identity$' ok (output equal to go run, leak check clean); GBC syntax run fixture gbcsyntax/run/shared_identity.go (rc, arc[mutex], weak after upgrade, both handles used after the comparison) ok"
+      - "fail fixtures: fail/shared_identity.go (n.cow == c with c a method's ref receiver: 'mismatched types rc[cell[ctx]] and ctx'); gbcsyntax/fail/shared_identity.go (rc vs ref[Doc], rc[Doc] vs rc[Other], rc vs arc, weak == weak, ordering <); gbcsyntax/fail/shared_identity_moved.go (a moved handle compared: 'use of moved value: r'); translate/fail/identity.go (two owned boxes, the new hint). No same(a, b) builtin was added. go test ./internal/driver -run 'TestFailFixtures/shared_identity$|TestGBCSyntax' ok"
+      - "sanitize: GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/shared_identity$|TestGBCSyntaxRunFixtures/shared_identity$' ok; GBC_SANITIZE=thread on TestRunFixtures/shared_identity ok"
+      - "checks: make fmt-check ok, go vet ./... ok, genroadmap -check ok, go test ./internal/types ./internal/borrow ./internal/gotest ./stdlib/lower ./internal/gosrc ok; go test ./internal/translate ok except TestNilableStdTypesBoxed, red on main since f0eee98c (M81 T3), fixed separately (fix: html/template.Error listed in stdBoxed)"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T5
     description: "0073 decision 6 (B5): a local of a //gbc:shared type whose address is taken is declared as a handle and every use goes through it (Go's escape to the heap); not for parameters, range variables or locals captured by owning closures or goroutines"
     deps: [T4]

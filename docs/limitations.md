@@ -1335,8 +1335,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   such data as the pointee (T4); GBC's `encoding/json` names the
   pointee's type (`main.T`, Go: `*main.T`) in the error of a
   pointer-receiver `MarshalJSON`, which jsValEscaper puts in its comment.
-* `//gbc:shared arc` (M80 T3, 0076 decision 8): handles do not compare
-  with `==` (no pointer identity); the type's methods may change only
+* `//gbc:shared arc` (M80 T3, 0076 decision 8): handles compare with
+  `==` by identity only with other handles of the type (0073 decision
+  5, M97 T4); the type's methods may change only
   `//gbc:guards`-guarded fields, atomics and channels, and its fields
   stay unexported. The check reads the methods' writes and inferred
   receiver modes; a write through a handle elsewhere is GBC's error.
@@ -1944,8 +1945,11 @@ items: [ROADMAP.md](../ROADMAP.md).
   wait-queue lock with the user-space scheduler (M25), on the global
   lock with `-sched=threads`; `wg.Go` captures must be Send and Sync even when only
   exclusively borrowed (conservative).
-* Shared ownership (M12.2): no `weak` for `arc`, no pointer identity
-  comparison, no unwrapping a unique handle; values that are not Send
+* Shared ownership (M12.2): no `weak` for `arc`; pointer identity only
+  between two `rc`/`arc` handles of one type (0073 decision 5, M97 T4:
+  not with a borrowed reference such as a method's receiver, not
+  between `weak` handles before their upgrade, never between owned
+  boxes); no unwrapping a unique handle; values that are not Send
   (`rc`, `weak`) cannot be captured by owning closures or stored in
   interface values, nor can values that are not Sync (`cell`); a
   borrowed interface (`ref[I]`, `mut[I]`; in Go input, an interface

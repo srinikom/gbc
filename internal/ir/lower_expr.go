@@ -580,9 +580,10 @@ func (b *builder) binary(e *ast.BinaryExpr, t *types.Type) Rvalue {
 		return rv
 	}
 	var x, y Operand
-	if types.IsString(b.typeOf(e.X)) || types.IsErrorish(b.typeOf(e.X)) || types.IsAggregate(b.typeOf(e.X)) {
+	if types.IsString(b.typeOf(e.X)) || types.IsErrorish(b.typeOf(e.X)) || types.IsAggregate(b.typeOf(e.X)) || types.IsShared(b.typeOf(e.X)) {
 		// strings, errors, and arrays and structs compared element by
-		// element (0063 decision 6): read in place
+		// element (0063 decision 6), and rc/arc handles compared by
+		// identity (0073 decision 5): read in place
 		x, y = b.exprRead(e.X), b.exprRead(e.Y)
 	} else {
 		x, y = b.expr(e.X), b.expr(e.Y)

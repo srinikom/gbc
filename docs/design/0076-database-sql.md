@@ -460,8 +460,9 @@ statement of the rule; other designs cite it.
 * **What importers get:** a copy of the pointer clones the handle; a
   goroutine (`go f(p)`, a goroutine literal) gets its own clone (0046,
   0060 decision 6); the value is freed when the last handle drops, and
-  a `//gbc:closer` method then runs as its destructor; `==` on handles
-  is rejected unless a later design allows identity.
+  a `//gbc:closer` method then runs as its destructor; `==` and `!=`
+  on two handles of the type compare identity (0073 decision 5, M97
+  T4; rejected before).
 * **Why it is sound:** an `arc` hands out shared access only; any
   unsynchronized write through it is rejected by the checker ("cannot
   assign ... through a shared reference"). Nothing is accepted that
@@ -484,7 +485,9 @@ field of `T` not guarded by a `//gbc:guards` mutex (also through an
 element, `p.f[i] = v`); a method GBC would give a `mut` receiver. A
 write through a handle outside the methods is the checker's ("cannot
 assign to s.name, which is shared by an arc handle"); `==` on handles
-is the existing "GBC has no pointer identity comparison". It is run in
+was the existing "GBC has no pointer identity comparison" until 0073
+decision 5 (M97 T4) made it handle identity (testdata/fail/
+shared_arc_eq.go became the `Pool` part of run/shared_identity.go). It is run in
 every package, the standard library's too, so "accepted outside the
 standard library only if it passes" holds by construction; `gbc vet`
 runs the same check over the packages whose Go files use the

@@ -1,7 +1,7 @@
 # Progress: M97-borrowing-struct-shapes
 
 ## Current State  (rewritten each session)
-T1, T2, T3 done (lane a). Next ready tasks: T4 (handle identity, codegen + checker), T6, T7 (no deps). Corpus after T3: blackfriday, go-md2man (2), modfile, zip needs-hints; yaml.v3 blocked:reflect-setter (M92). Not expected but found: modfile/zip's next blocker is a comma-ok map read of a non-Copy struct in an if header (`write prev, ok := need[...] as a statement of its own`), before the shared *Line question.
+T1, T2, T3, T4 done (lane a). Next ready tasks: T6, T7 (no deps), then T5 (after T4). Corpus after T3: blackfriday, go-md2man (2), modfile, zip needs-hints; yaml.v3 blocked:reflect-setter (M92). modfile/zip's next blocker is a comma-ok map read of a non-Copy struct in an if header (plan change request below).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (planning, delegated): 0073 decision 1 (A): sub-slice fields own copies, only where the source or gbc.hints marks them; lifetimes (B) and shared arrays (C) not pursued.
@@ -18,6 +18,7 @@ T1, T2, T3 done (lane a). Next ready tasks: T4 (handle identity, codegen + check
 
 - 2026-12-10 (T2, default taken under the human's delegation of 2026-12-10, pending review): every rejection of a struct that borrows only through slice fields names the same suggestion and carries the same fix (so the ecosystem harness counts it needs-hints and no rejection is hidden); `gbc translate`'s report lists a directive once with all the rejections it fixes. One field directive per qualifying field (not the type form); statement directives at the stores into non-qualifying fields (`[]*T`).
 - 2026-12-10 (T2): a `//gbc:clone` above a use (not a store) of such a struct is reported as an error ("stale directive //gbc:clone: it is above a use of ..."), not a warning: the translation fails there and a failing translation reports no warnings.
+- 2026-12-11 (T4): handle identity needs no builtin: `==`/`!=` on two operands of one identical rc/arc type; rc vs arc, weak vs weak (compare after the upgrade) and a handle vs a borrowed reference stay rejected; fail/shared_arc_eq.go (0076's "rejected unless a later design allows identity") removed, its shape now runs in run/shared_identity.go.
 
 ## Blockers
 - (none)
@@ -33,6 +34,8 @@ T1, T2, T3 done (lane a). Next ready tasks: T4 (handle identity, codegen + check
   - x/mod v0.43.0 modfile: 4 directives, then `write prev, ok := need[r.Mod.Path] as a statement of its own to copy the entry` (rule.go:1226, work.go:270); zip: the same at zip.go:922 (a comma-ok map read of a non-Copy struct in an if header).
 
 - 2026-12-10: T3 (lane a) — ecosystem re-run of the four modules: blackfriday, go-md2man/v2 and /md2man, x/mod/modfile and zip blocked:borrowing-struct -> needs-hints; yaml.v3 -> blocked:reflect-setter; manifest's six lines edited; docs/ecosystem.md "M97 re-runs"; hints per package in 0073 notes.
+
+- 2026-12-11: T4 (lane a) — handle identity on rc/arc handles (checker, IR reads in place); fixtures run/shared_identity (gocompat), gbcsyntax run/fail shared_identity, gbcsyntax/fail/shared_identity_moved, fail/shared_identity, translate/fail/identity reworded; sanitize and tsan narrowed ok; full make check batched. Main was red (TestNilableStdTypesBoxed since f0eee98c, M81 T3): fixed first as a maintenance commit.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

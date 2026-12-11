@@ -856,6 +856,11 @@ func (c *checker) binaryHint(e *ast.BinaryExpr, hint *Type) TV {
 	if (e.Op == token.EQL || e.Op == token.NEQ) && IsNilable(x.Type) && IsNilable(y.Type) && Identical(x.Type.Elem, y.Type.Elem) {
 		return TV{Mode: Value, Type: TBool} // pointer identity (0058 decision 1)
 	}
+	if (e.Op == token.EQL || e.Op == token.NEQ) && IsShared(x.Type) && Identical(x.Type, y.Type) {
+		// handle identity: two rc/arc handles of one type point at the
+		// same object (0073 decision 5); reads no memory, changes no count
+		return TV{Mode: Value, Type: TBool}
+	}
 	if !Identical(x.Type, y.Type) {
 		c.errorf(e.Pos(), diag.Type, "invalid operation: %s (mismatched types %s and %s)", exprStr(e), x.Type, y.Type)
 		return invalid

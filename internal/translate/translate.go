@@ -1043,7 +1043,13 @@ func (t *translator) explain(outs []*rendered, d gbcDiag) Diag {
 	} else if m := borrowedRe.FindStringSubmatch(d.msg); m != nil {
 		msg += fmt.Sprintf("; a view or borrow of %s is still used later (Go shares the data; reorder so the borrow ends first, or copy the data explicitly in Go)", m[1])
 	} else if strings.Contains(d.msg, "operator == not defined") || strings.Contains(d.msg, "operator != not defined") {
-		msg += "; GBC has no pointer identity comparison (compare a key field instead)"
+		if strings.Contains(d.msg, "(type *") {
+			// an owned box: only //gbc:shared handles compare by
+			// identity (0073 decision 5)
+			msg += "; GBC has no pointer identity comparison for boxes, which have one owner (compare a key field instead, or mark the type //gbc:shared: shared handles compare by identity)"
+		} else {
+			msg += "; GBC has no pointer identity comparison (compare a key field instead)"
+		}
 	} else if viewRe.MatchString(d.msg) {
 		if h, f := t.resultBorrowsHint(pos); h != "" {
 			msg, fix = msg+"; a sub-slice borrows its slice in GBC ("+h+")", f

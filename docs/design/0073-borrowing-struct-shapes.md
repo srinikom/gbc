@@ -629,3 +629,25 @@ arises here.
   LineBlock.Token`, `field Comments.Before` (plus `stmt.Line = lines`,
   a `[]*Line` store, as a statement copy). The field form suffices
   everywhere: the type form was never needed.
+* **T4 (decision 5).** The checker (`internal/types/expr.go`,
+  `binaryHint`) accepts `==` and `!=` on two operands of one identical
+  `rc` or `arc` type (`rc[cell[T]]`, `arc[mutex[T]]`, `arc[T]` of a
+  `//gbc:shared arc` type); the IR (`binary` in
+  `internal/ir/lower_expr.go`) reads both handles in place, as it reads
+  strings, so neither is consumed and no count changes, and C compares
+  the two object pointers. Still rejected: a handle with a borrowed
+  reference (a method's receiver of a shared type is `ref[T]`: `n.cow
+  == c` in a method of `ctx` is `mismatched types rc[cell[ctx]] and
+  ctx`), handles of different types or of `rc` and `arc`, `weak`
+  handles before their upgrade, ordering (`<`). A weak field compares
+  through the upgrade the translator already emits for its reads (nil
+  once the object is gone). `//gbc:shared arc` handles (0076), rejected
+  before by `fail/shared_arc_eq.go`, now compare too; the translator's
+  hint for two owned boxes says only shared handles compare by
+  identity. Fixtures: `run/shared_identity.go` (gocompat: btree's
+  copy-on-write test, a weak parent, a sentinel-terminated list, a
+  `sync` and an `arc` type), `gbcsyntax/run/shared_identity.go`,
+  `gbcsyntax/fail/shared_identity.go`, `gbcsyntax/fail/shared_identity_moved.go`
+  (a moved handle is not compared), `fail/shared_identity.go`,
+  `translate/fail/identity.go` (two boxes; it used `-rc`, which now
+  translates).

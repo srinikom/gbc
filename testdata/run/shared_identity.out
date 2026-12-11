@@ -1,0 +1,12 @@
+true in place
+false false true
+drops: 0
+copied in place copied in place
+[7 8 9] [0 1 3] 2 3
+true false false false
+false true true
+6 9 2 -1
+true false
+a==c a==b a==c
+true true false
+1 recovered: different contexts

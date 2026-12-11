@@ -220,7 +220,9 @@ are Sync too, so their dynamic values must also be Sync (no `cell`;
 ## Unresolved questions
 
 * `weak` handles for `arc`; `arc[cell]`-like atomic cells (use `mutex`).
-* Pointer identity (`same(a, b)`) for translated `p == q` comparisons.
+* Pointer identity (`same(a, b)`) for translated `p == q` comparisons:
+  resolved by 0073 decision 5 (M97 T4) without a builtin: `==` and `!=`
+  on two `rc` or `arc` handles of one type compare identity.
 * Send-marked owning closure and interface types to lift the capture
   restriction.
 * Consuming a unique handle (`rc` → value when the count is 1).
