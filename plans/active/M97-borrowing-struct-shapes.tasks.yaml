@@ -54,8 +54,15 @@ tasks:
       - "GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$' -count=1 -v for these packages: status before and after (needs-hints expected where the only errors are the new suggestions), cited"
       - "with the suggested hints applied: each package's next blocker (file:line, message, cause, owning plan) in progress/M97 and docs/ecosystem.md (expected: blackfriday and md2man the shared node tree: //gbc:shared + //gbc:weak hints, handle identity (T4), the weak-field assignment bug; yaml.v3 reflect (M92); modfile and zip shared *Line handles as Expr interface values (follow-up plan))"
       - "the list of hints each package needed (types and fields) recorded in 0073's implementation notes"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane a)"
+    since: 2026-12-10
+    evidence:
+      - "GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/(github.com_russross_blackfriday_v2|gopkg.in_yaml.v3|golang.org_x_mod|github.com_cpuguy83_go-md2man_v2)$' -count=1 -v (main 2d479210 + this lane): blackfriday blocked:borrowing-struct -> needs-hints; go-md2man/v2 and /md2man -> needs-hints; x/mod/modfile and zip -> needs-hints; yaml.v3 -> blocked:reflect-setter; the other x/mod packages unchanged; ecosystem/manifest.txt's six lines edited (the filtered run reports the other modules as missing, by design)"
+      - "next blockers with the suggested hints applied (scratch copies, gbc translate -w / -hints) in progress/M97 Log and docs/ecosystem.md 'M97 re-runs': blackfriday block.go:654 *string local (then pointer identity markdown.go:236, the shared Node tree node.go:177); md2man blackfriday's; yaml.v3 reflect setters (M92); modfile rule.go:1226 and zip zip.go:922 comma-ok map read of a non-Copy struct in an if header (no plan)"
+      - "hints per package in 0073 implementation notes (T3): field forms only"
+      - "checks: make fmt-check, genroadmap -check (docs and manifest only)"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T4
     description: "0073 decision 5 (delegated, 2026-12-09: accepted): p == q and p != q on two //gbc:shared handles of the same type (rc[cell[T]], arc[mutex[T]]) compare object identity; weak fields compare after their upgrade; a handle compared with a borrowed reference stays rejected"
     deps: []

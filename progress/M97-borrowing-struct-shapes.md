@@ -1,7 +1,7 @@
 # Progress: M97-borrowing-struct-shapes
 
 ## Current State  (rewritten each session)
-T1, T2 done. Next ready task: T3 (corpus measurement of B1-B4 with the suggested hints); the scratch measurements made while verifying T2 are in the Log (blackfriday, yaml.v3, modfile, zip, md2man).
+T1, T2, T3 done (lane a). Next ready tasks: T4 (handle identity, codegen + checker), T6, T7 (no deps). Corpus after T3: blackfriday, go-md2man (2), modfile, zip needs-hints; yaml.v3 blocked:reflect-setter (M92). Not expected but found: modfile/zip's next blocker is a comma-ok map read of a non-Copy struct in an if header (`write prev, ok := need[...] as a statement of its own`), before the shared *Line question.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (planning, delegated): 0073 decision 1 (A): sub-slice fields own copies, only where the source or gbc.hints marks them; lifetimes (B) and shared arrays (C) not pursued.
@@ -32,8 +32,10 @@ T1, T2 done. Next ready task: T3 (corpus measurement of B1-B4 with the suggested
   - yaml.v3 v3.0.1: four field directives (yaml_event_t.anchor, yaml_event_t.tag, yaml_parser_t.stem_comment, yaml_comment_t.foot); all 32 remaining errors are reflect (M92).
   - x/mod v0.43.0 modfile: 4 directives, then `write prev, ok := need[r.Mod.Path] as a statement of its own to copy the entry` (rule.go:1226, work.go:270); zip: the same at zip.go:922 (a comma-ok map read of a non-Copy struct in an if header).
 
+- 2026-12-10: T3 (lane a) — ecosystem re-run of the four modules: blackfriday, go-md2man/v2 and /md2man, x/mod/modfile and zip blocked:borrowing-struct -> needs-hints; yaml.v3 -> blocked:reflect-setter; manifest's six lines edited; docs/ecosystem.md "M97 re-runs"; hints per package in 0073 notes.
+
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
 
 ## Plan change requests
-- (none)
+- 2026-12-10 (T3): modfile's and zip's next blocker is not the expected shared *Line handles but `v, ok := m[k]` of a non-Copy struct in an `if` header (`write prev, ok := need[r.Mod.Path] as a statement of its own to copy the entry`, rule.go:1226, work.go:270, zip.go:922). Proposed: a maintenance fix (hoist the comma-ok read before the if, as the error asks) or an M94 follow-up task; not in M97's scope.

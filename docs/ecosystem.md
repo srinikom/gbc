@@ -146,6 +146,33 @@ check then rejected them.
 T12 aggregates every error, not just the first, into the blocker
 report.
 
+## M97 re-runs (borrowing-struct shapes)
+
+**T3, field `//gbc:clone` and converging suggestions (2026-12-10).**
+Re-run of the four modules after T1-T2 (`GBC_ECOSYSTEM=1
+GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run
+'TestEcosystem$/modules/(github.com_russross_blackfriday_v2|gopkg.in_yaml.v3|golang.org_x_mod|github.com_cpuguy83_go-md2man_v2)$'
+-count=1 -v`); the six changed lines of `ecosystem/manifest.txt` edited
+by hand. Every borrowing-struct rejection now names the field
+directive (`add //gbc:clone above field Node.Literal (node.go:123)`, or
+the `gbc.hints` line in a dependency), so the packages whose only
+errors were those are needs-hints. Next blockers measured with the
+suggestions applied (`gbc translate -w` on scratch copies, or `gbc
+translate -hints` for go-md2man):
+
+| Package | Before | After | Hints needed | Next blocker (first error) | Owner |
+|---|---|---|---|---|---|
+| `russross/blackfriday/v2` | blocked:borrowing-struct | needs-hints | fields `Node.Literal`, `Node.content`, `reference.link`, `reference.title`; 15 statement `//gbc:clone` (sub-slices passed to `p.block`/`p.inline`, `return out[a:b+1]`) | `block.go:654`: a `*string` local assigned a string (`cannot use strings.TrimSpace(...) as *string`); then `nil` as `mut[*string]` (685), a named function also used as a value (725), pointer identity `p.oldTip != ...` (`markdown.go:236`), inlineParser function values (286-306), `mut[Node]` stored as `*Node` (`node.go:177`: the linked tree needs `//gbc:shared` + `//gbc:weak`); 45 errors | M97 T4 (identity); shared tree: hints + the weak-field assignment fix (0073 bugs); `*string` and function values: no plan |
+| `cpuguy83/go-md2man/v2`, `/md2man` | blocked:borrowing-struct | needs-hints | `gbc.hints`: the four blackfriday fields, `method Renderer.RenderNode //gbc:mut` | blackfriday's own errors above (16 of its statement clones cannot be hints) | as blackfriday |
+| `gopkg.in/yaml.v3` | blocked:borrowing-struct | blocked:reflect-setter | fields `yaml_event_t.anchor`, `yaml_event_t.tag`, `yaml_parser_t.stem_comment`, `yaml_comment_t.foot` | all 32 remaining errors are reflect setters (`decode.go:406` `prepare` returns a set `reflect.Value`) | M92 |
+| `x/mod/modfile` | blocked:borrowing-struct | needs-hints | fields `Line.Token`, `LineBlock.Token`, `Comments.Before`; statement `stmt.Line = lines` (`rule.go:1855`, a `[]*Line`) | `rule.go:1226`, `work.go:270`: `write prev, ok := need[r.Mod.Path] as a statement of its own to copy the entry` (a comma-ok map read of a non-Copy struct in an `if` header) | no plan (translator gap; maintenance candidate) |
+| `x/mod/zip` | blocked:borrowing-struct | needs-hints | modfile's | modfile's, then `zip.go:922` (the same comma-ok map read) | as modfile |
+
+`gbc translate -w` on modfile converges: 52 suggestions before T2
+(above uses, asked for again on every run), 4 after, none on a second
+run. The shared `*Line` handles as `Expr` values expected after the
+copies were not reached: the comma-ok reads come first.
+
 ## M94 re-runs (translator corpus gaps, round 4)
 
 **T20, close-out (2026-12-10).** Full corpus run on lane a at main

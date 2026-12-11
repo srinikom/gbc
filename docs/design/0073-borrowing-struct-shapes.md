@@ -618,3 +618,14 @@ arises here.
   against go run), `gosrc/clone_store_site.go`,
   `translate/fail/clone_use_site.go`, `gosrc/hintsclone`
   (`TestCloneFieldHint`), `TestEcoStatus` cases.
+* **T3 (corpus, 2026-12-10).** Hints each package needed (measured
+  with `gbc translate -w`/`-hints` on scratch copies; docs/ecosystem.md
+  "M97 re-runs"): blackfriday v2.1.0 `field Node.Literal`, `field
+  Node.content`, `field reference.link`, `field reference.title` (plus
+  15 statement copies in its own files); go-md2man those four as
+  `gbc.hints` lines; yaml.v3 `field yaml_event_t.anchor`, `field
+  yaml_event_t.tag`, `field yaml_parser_t.stem_comment`, `field
+  yaml_comment_t.foot`; x/mod modfile `field Line.Token`, `field
+  LineBlock.Token`, `field Comments.Before` (plus `stmt.Line = lines`,
+  a `[]*Line` store, as a statement copy). The field form suffices
+  everywhere: the type form was never needed.
