@@ -146,6 +146,33 @@ check then rejected them.
 T12 aggregates every error, not just the first, into the blocker
 report.
 
+## M98 re-run (globals written after start-up, 2026-12-11)
+
+**T4 (hooks), partial run.** `GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go
+test ./internal/gosrc -run
+'TestEcosystem$/modules/github.com_(google_uuid|samber_lo)$' -count=1
+-v` on lane f with T4 (manifest edited by hand for the four lines).
+
+**T7, the round's close.** Full re-run `GBC_ECOSYSTEM=1
+GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$'
+-count=1 -v -update-ecosystem` on main 0fc37893 (T1-T6 and T4), then
+`make ecosystem` against the rewritten manifest (ok). Statuses before
+are the manifest before M98:
+
+| Package | Before | After | Next blocker (cause) | Owner |
+|---|---|---|---|---|
+| `samber/lo/internal/xtime` | blocked:global-mutation | **ok** | none (`clock` is a hook with its own lock, 0074 decision 4) | done |
+| `samber/lo` | blocked:global-mutation | blocked:translate | all its errors are in `golang.org/x/text` v0.22.0: `cases` Transformer modes (`map.go`: `gbc.hints` `//gbc:param` entries for `Transformer.Transform`/`SpanningTransformer.Span`), `unicode/norm` borrowing structs (`input.go`, `iter.go:257` `Iter.multiSeg` compared with nil), `internal/language/parse.go`, `language/match.go` | no plan (x/text) |
+| `samber/lo/it` | blocked:global-mutation | blocked:translate | `it/seq.go:929`, `1064`, `1072`, `1117`, `type_manipulation.go:21`: lo's functions used as values need `//gbc:param ... =own` (suggestions); then x/text as lo | no plan (x/text) |
+| `google/uuid` | blocked:translate | **needs-hints** | five sub-slice returns need `//gbc:clone` (`marshal.go:13`, `28`, `node.go:67`, `89`, `null.go:63`); with them (scratch copy, T4 WIP): `null.go:86`/`107` "cannot move out of package-level variable jsonNull" in a two-value return (`//gbc:clone` on the statement does not help), then `net.Interfaces` is not provided | no plan (jsonNull: translator gap), M99 (`net.Interfaces`) |
+| `mitchellh/go-homedir` | needs-hints | **ok** | none (T1: a guarded package-level string returned is copied, `homedir.go:29`); tests still blocked:translate | done |
+| `russross/blackfriday/v2` tests | blocked:global-mutation | needs-hints | the package's own `Node` field `//gbc:clone` suggestions | as the package |
+| `golang.org/x/mod/zip` tests | blocked:global-mutation | blocked:translate | modfile's borrowing `Line`/`LineBlock` (`print.go:150`-`160`, field `//gbc:clone` suggestions), as the package | as modfile |
+| `bmatcuk/doublestar/v4` tests | blocked:global-mutation | blocked:stdlib:os.DirFS | `os.DirFS` not provided (`doublestar_test.go:513`), then a `view[int]` compared with nil (`517`) | M99 (os coverage), no plan |
+
+M98 moves two packages to ok (xtime, homedir) and uuid to needs-hints;
+lo and lo/it now stop at golang.org/x/text, which no plan owns.
+
 ## M92 re-run (reflect build-then-store, 2026-12-11)
 
 After T1-T4 (`MutValue.Take`, anchors for built values, helpers

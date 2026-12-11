@@ -359,6 +359,15 @@ var ops = map[string]func(int) int{"double": pick(true)}
 func useTriple() { scale = triple }  // written after initialization
 ```
 
+Amended by 0074 decision 4 (M98, 2026-12-11): an unexported variable
+of a package other than `main` that its package's functions write after
+initialization is no longer rejected but becomes a hook behind its own
+lock; a function-typed one (`useTriple` above, outside `main`) becomes
+`mutex[*func(...)]` and may only ever hold named functions and function
+literals that capture nothing, as before; the checker allows only the
+forms `*G.Lock() = f`, `(*G.Lock())(...)` and comparison with nil for a
+user package's `mutex[F]` global (docs/design/0074-globals-written-after-start.md).
+
 Ownership invariants: the variable owns no environment, so there is
 nothing to drop, move or borrow mutably; a call through it reads only
 the code pointer; a local read out of it (`f := ops[k]`, `for _, r :=

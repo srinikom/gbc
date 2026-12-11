@@ -134,5 +134,13 @@ tasks:
       - "docs/design/0074 Status: implemented; 0013, 0047, 0055 cross-references; docs/limitations.md, docs/testing.md (fixture counts) in step"
       - "progress/M98: the x/text finding and anything learned for M105 (0074 decision 6, S3) recorded for the close-out"
       - "make check green (gofmt, go vet ./..., go test ./..., roadmap check), cited in every task's evidence it covers"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane f)"
+    since: 2026-12-11
+    evidence:
+      - "GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$' -count=1 -v -timeout 60m -update-ecosystem on main 0fc37893 (lane f, CC ccache wrapper): ok, ecosystem/manifest.txt rewritten (4 lines beyond T4's hand edit: go-homedir needs-hints -> ok; blackfriday tests blocked:global-mutation -> needs-hints; x/mod/zip tests -> blocked:translate; doublestar tests -> blocked:stdlib:os.DirFS); make ecosystem against it: ok"
+      - "docs/ecosystem.md 'M98 re-run' section: xtime blocked:global-mutation -> ok; lo and lo/it blocked:global-mutation -> blocked:translate (x/text v0.22.0, no plan; lo/it first needs //gbc:param suggestions); uuid blocked:translate -> needs-hints (then jsonNull in a two-value return, no plan; net.Interfaces, M99); homedir -> ok; the three test columns that moved, each with its next blocker and owner"
+      - "docs/design/0074 Status: implemented; 0013 (function-pointer section: amended by 0074 decision 4, function hooks), 0055 decision 4 (own package's initializers, 0074 decision 7), 0047 decision 5 (amended in T2) cross-references; docs/limitations.md in step since T4; docs/testing.md counts recounted (run 306, fail 187 / 623 annotations, gbcsyntax 64 run / 131 fail / 951 annotations, pkgs 19 run / 7 fail with 23 annotations, translate 97, 13 modules)"
+      - "progress/M98: the x/text finding, the uuid jsonNull gap, function hooks with captures (follow-up) and package main hooks (M105) recorded for the close-out"
+      - "make fmt-check, go vet ./..., genroadmap -check: ok (docs and manifest only in this task)"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run; it covers T1-T7"

@@ -38,10 +38,10 @@ gopkg.in/yaml.v3 blocked:reflect-setter tests:blocked:reflect-setter
 github.com/fatih/color blocked:unsafe tests:blocked:global-mutation
 
 # github.com/mitchellh/go-homedir v1.1.0
-github.com/mitchellh/go-homedir needs-hints tests:blocked:translate
+github.com/mitchellh/go-homedir ok tests:blocked:translate
 
 # github.com/russross/blackfriday/v2 v2.1.0
-github.com/russross/blackfriday/v2 needs-hints tests:blocked:global-mutation
+github.com/russross/blackfriday/v2 needs-hints tests:needs-hints
 
 # github.com/julienschmidt/httprouter v1.3.0
 github.com/julienschmidt/httprouter blocked:translate tests:blocked:reflect
@@ -63,7 +63,7 @@ golang.org/x/mod/sumdb/dirhash ok tests:same
 golang.org/x/mod/sumdb/note blocked:translate tests:blocked:translate
 golang.org/x/mod/sumdb/storage blocked:translate tests:blocked:translate
 golang.org/x/mod/sumdb/tlog needs-hints tests:blocked:nil-value
-golang.org/x/mod/zip needs-hints tests:blocked:global-mutation
+golang.org/x/mod/zip needs-hints tests:blocked:translate
 
 # github.com/google/btree v1.1.3
 github.com/google/btree blocked:borrowing-struct tests:blocked:borrowing-struct
@@ -117,7 +117,7 @@ github.com/cpuguy83/go-md2man/v2/md2man needs-hints tests:needs-hints
 github.com/go-logfmt/logfmt needs-hints tests:blocked:reflect
 
 # github.com/bmatcuk/doublestar/v4 v4.10.7
-github.com/bmatcuk/doublestar/v4 blocked:translate tests:blocked:global-mutation
+github.com/bmatcuk/doublestar/v4 blocked:translate tests:blocked:stdlib:os.DirFS
 
 # github.com/google/go-querystring v1.2.0
 github.com/google/go-querystring/query blocked:reflect-setter tests:blocked:reflect-setter

@@ -1,6 +1,6 @@
 # 0074 — Package-level variables written after start-up
 
-Status: accepted (delegated, 2026-12-09). The human decided the
+Status: implemented (M98, 2026-12-11; accepted, delegated, 2026-12-09). The human decided the
 soundness questions on 2026-12-09: decision 3 (B), owned interface values
 anywhere in a package-level variable's type (inside `mutex[T]`, slices,
 maps, structs) are accepted in user packages (the human confirmed the

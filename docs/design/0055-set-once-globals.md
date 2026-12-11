@@ -157,7 +157,9 @@ the write provably happens before every read and only once.
      initializer that started `watch` while later variables were still
      being initialized, and an init calling a helper that read the
      variable made the helper see the zero value instead of the
-     partly filled one.
+     partly filled one. "Other initializer" means an initializer of
+     the variable's own package (0074 decision 7, M98 T6: an importing
+     package's initializers run after this package is initialized).
    * **Helpers.** A package function called from such an `init` that
      reads or writes the init's variables (yaml's `longTag`, a
      `register(name, v)` filling a registry) is given a twin for the
