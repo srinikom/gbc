@@ -4,9 +4,9 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 130 of Go's 176 public packages (125 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 2781 of 3427 (81%), not counting `syscall`.
-* Out of scope by design: 11 packages; not provided yet: 36.
+* Packages: GBC provides 131 of Go's 176 public packages (126 lowered library packages, 5 built into the compiler).
+* Functions and methods of the lowered packages: 2786 of 3432 (81%), not counting `syscall`.
+* Out of scope by design: 11 packages; not provided yet: 35.
 
 ## Lowered packages
 
@@ -76,6 +76,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `image/color/palette` | 0 / 0 | – | 0 / 0 | 0 |
 | `image/draw` | 8 / 8 | 100% | 5 / 5 | 0 |
 | `image/gif` | 5 / 5 | 100% | 2 / 2 | 0 |
+| `image/jpeg` | 5 / 5 | 100% | 4 / 4 | 0 |
 | `image/png` | 8 / 8 | 100% | 6 / 6 | 0 |
 | `index/suffixarray` | 6 / 6 | 100% | 1 / 1 | 0 |
 | `io` | 16 / 44 | 36% | 15 / 27 | 1 |
@@ -183,13 +184,12 @@ Members of provided packages:
 
 ## Not provided
 
-36 packages:
+35 packages:
 
 * `crypto/dsa`, `crypto/ecdsa`, `crypto/elliptic`, `crypto/rsa`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
 * `debug/buildinfo`, `debug/dwarf`, `debug/elf`, `debug/gosym`, `debug/macho`, `debug/pe`, `debug/plan9obj`
 * `encoding/asn1`, `encoding/gob`
 * `go/ast`, `go/build`, `go/build/constraint`, `go/constant`, `go/doc`, `go/doc/comment`, `go/format`, `go/importer`, `go/parser`, `go/printer`, `go/scanner`, `go/token`, `go/types`, `go/version`
-* `image/jpeg`
 * `net/rpc`, `net/rpc/jsonrpc`
 * `testing/quick`, `testing/slogtest`
 * `text/template/parse`

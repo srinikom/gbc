@@ -1443,6 +1443,12 @@ items: [ROADMAP.md](../ROADMAP.md).
   `ReadByte` is read one byte per `Read` (its `ReadByte` mutates it).
   An empty, non-nil `GIF.Disposal` is the same as nil (Go reports
   mismatched lengths).
+  `image/jpeg` (T6): `jpeg.Decode`, `DecodeConfig` and `Encode`
+  borrow the reader, writer and image; the encoder buffers every
+  writer in 4096 bytes (Go writes a writer that has `Flush` and
+  `WriteByte` directly; both then call its `Flush`), so a writer that
+  fails sees its writes in other chunks, and an error the writer
+  returned is kept as a copy with the same text for later writes.
 * `index/suffixarray` (M81 T1, lowered from Go 1.26.2; edits in the
   package comment; 0080 decisions 1-2): `New` copies its data (Go's
   index keeps the caller's slice), so writing `data` after `New`

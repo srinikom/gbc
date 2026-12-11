@@ -1,7 +1,7 @@
 # Progress: M82-image
 
 ## Current State  (rewritten each session)
-T1-T5 done (2026-12-10, lane d). T5: image/gif lowered (decoder through an `input`, gif-local LZW coder with the block reader/writer passed per call, per-frame palette copies, encoder through a 4096-byte `sink`); library nil-able parameters (`ref[T, nil]`) now take a box as `&p`. Next ready task: T6 (jpeg), then T7.
+T1-T6 done (2026-12-10, lane d). T6: image/jpeg lowered (decoder borrows its reader with a named byte buffer taking the reader and bits; Huffman tables by index; visible image built directly per 0081 d6; encoder through a 4096-byte `sink`); `jpeg.Options` a library box. Next ready task: T7 (wrap-up).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (the human, soundness): 0081 decision 1 (A): `SubImage` returns an owned copy of the bytes Go would share, typed `Image[_]` so it keeps the parent shared-borrowed while it lives; drawing into a sub-image is a translate error; `//gbc:clone` gives an independent copy.
@@ -38,9 +38,10 @@ T1-T5 done (2026-12-10, lane d). T5: image/gif lowered (decoder through an `inpu
 - 2026-12-10 (T5): gif's encoder buffers every writer in 4096 bytes and calls a `Flush`/`WriteByte` writer's Flush at the end (Go writes such a writer directly); a frame uses the global table when the encoded tables match (Go's palette-address check never holds in GBC; same output).
 - 2026-12-10 (T5): `draw.Quantizer.Quantize` lends its image (`//gbc:param m=ref`; T2 left it owned).
 - 2026-12-10 (T5): a box passed to a library parameter of type `ref[T, nil]`/`mut[T, nil]` is lent as `&p`/`mut(p)` (was `&*p`, a nil dereference); std summaries mark such parameters `refnil`/`mutnil`. Also affects math/big's nil-able parameters (Exp's m, GCD's x/y, MantExp, Int, Rat), whose differential tests pass.
+- 2026-12-10 (T6): jpeg's encoder buffers every writer in 4096 bytes like gif's (T5) and keeps a copy of a writer's error with the same text for later writes; the visible image is the full-MCU image with `Rect` set (0081 d6 as written).
 
 ## Blockers
-- (none)
+- (open translator gap, not M82 scope) A named function with an interface parameter that is passed to a library callback parameter that lends it (e.g. `image.RegisterFormat`'s decode) and also used as a value elsewhere (stored in a map of a program func type, bound to a local) is reported "cannot dereference interface reference" in funcAdapterRepair's adapter. A draft fix and fixture are on branch lane-d-wip (wip/maint-callbacks.patch, wip/lib_callback_value_func.go); not landed: it changes the modes of such functions and needs a planning look at programs that store them (http handlers).
 
 ## Log
 - 2026-12-09: approved; design 0081 accepted, tasks written.
@@ -50,6 +51,8 @@ T1-T5 done (2026-12-10, lane d). T5: image/gif lowered (decoder through an `inpu
 - 2026-12-10 (lane d): T3 done: format table and image/png lowered; TestStdDifferentialPNG, FuzzPNG (one regression input kept), image_png run fixture.
 - 2026-12-10 (lane d): T4 done: static function parameters (checker, IR, codegen kind mapping, translator func specs), RegisterFormat and ModelFunc turned on; gbcsyntax run/fail `static_funcs`, run `image_register_format` (gocompat), fail `image_register_format`.
 - 2026-12-10 (lane d): T5 done: image/gif lowered; TestStdDifferentialGIF, FuzzGIF (70 s, and 240 s under GBC_SANITIZE=1); `gif.GIF`/`gif.Options` library boxes; nil-able library parameters.
+- 2026-12-10 (lane d): T6 done: image/jpeg lowered; TestStdDifferentialJPEG, FuzzJPEG (200 s, and 240 s under GBC_SANITIZE=1).
+- 2026-12-11 (lane d): T6 work (left uncommitted by an earlier session) reviewed, rebased onto main 09837221 and landed: lowering unchanged by the rebase, differential test, sanitized test and FuzzJPEG re-run. The earlier session's draft maintenance patch for library callbacks also used as values (branch lane-d-wip, wip/maint-callbacks.patch) was not landed: it widens which program functions take the library's parameter modes and is not needed by M82; it is recorded under Blockers as an open translator gap.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

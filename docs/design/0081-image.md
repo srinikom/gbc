@@ -664,3 +664,23 @@ no gate.
   review): an empty `GIF.Disposal` is the same as nil (GBC slices have
   no nil; Go reports "mismatched image and disposal lengths" for a
   non-nil empty one).
+
+### T6 (2026-12-10): image/jpeg
+
+* `image/jpeg` is Go's with the edits in its package comment: the
+  decoder borrows its reader (`newDecoder`); its byte buffer is a
+  named `byteBuf` whose `fill`, `readFull` and `ignore` take the
+  reader and the bit buffer, so that reading into `d.tmp` borrows only
+  the buffer; Huffman tables are named by class and index at each use
+  (a pointer into `d.huff` would borrow the decoder the bit reads
+  write); progressive blocks are reconstructed from a copy; the IDCT
+  and FDCT write their rows through the block.
+* Decision 6 as written: the visible image is the full-MCU image with
+  `Rect` set to the visible bounds (an empty one gives Go's empty
+  image), the same planes, strides and lengths as Go's sub-image.
+* The encoder borrows its writer through a `sink` (as gif's, T5) and
+  returns a stored error as itself while keeping a copy with the same
+  text for later writes (`dupErr`). jpeg registers `codec{}` from
+  `register_gbc.go`.
+* The translator: `jpeg.Options` is a library box (`Encode`'s `o` may
+  be nil; lent as `&p` per T5's nil-able parameters).

@@ -114,8 +114,16 @@ tasks:
       - "TestStdDifferentialJPEG: Go's testdata JPEGs (baseline, progressive, 4:4:4/4:2:2/4:2:0/4:4:0/4:1:1 subsampling, grayscale, CMYK/Adobe, restart intervals) decoded with the same bounds, strides, plane lengths and pixels as Go; Encode of RGBA, Gray and YCbCr images at qualities 1, 50, 75, 100 byte-equal to Go's; error texts equal"
       - "a fuzz target decoding arbitrary input against Go's image/jpeg, run at least 60 s (also with GBC_SANITIZE=1)"
       - "make sanitize for the new tests"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane d)"
+    since: 2026-12-10
+    evidence:
+      - "image/jpeg lowered (stdlib/gosrc/image/jpeg: reader.go, scan.go, huffman.go, dct.go, writer.go, sink.go, register_gbc.go; edits in the package comment); added to stdlib/lower Packages and the translator's stdPkgs; jpeg.Options a library box; go test ./stdlib/lower (TestLoweredCurrent) ok"
+      - "TestStdDifferentialJPEG (internal/driver/stdlib_godiff_jpeg_test.go): image/testdata JPEGs (baseline, progressive, 4:4:4/4:2:2/4:2:0/4:4:0/4:1:1/4:1:0, gray, CMYK/Adobe, RGB, restart intervals, separate DC progression, truncated progressive) through jpeg.Decode/DecodeConfig/image.Decode/DecodeConfig (type, bounds, strides, plane lengths, ratio, pixel and plane CRCs), 23 truncated + 23 corrupted copies each; RGBA/NRGBA/Gray/YCbCr 4:2:0 and 4:4:4/CMYK/Paletted at four bounds encoded at q 1/50/75/100/0/101 and nil Options byte-equal (length, CRC) and decoded back; too large, failing writer, empty input; error texts: ok (go test ./internal/driver -run TestStdDifferentialJPEG$)"
+      - "FuzzJPEG: go test ./internal/driver -run '^$' -fuzz FuzzJPEG -fuzztime 200s: PASS (51422 execs, pre-rebase run, 2026-12-10); after the rebase onto main 09837221 (2026-12-11): -fuzztime 90s PASS (135447 execs), GBC_SANITIZE=1 -fuzztime 120s PASS (244102 execs)"
+      - "after the rebase onto main 09837221 (2026-12-11): go test -count=1 ./internal/driver -run 'TestStdDifferentialJPEG$' ok (9.3 s); GBC_SANITIZE=1 the same: ok (34.5 s)"
+      - "after the rebase: go test ./stdlib/lower ./internal/translate ./internal/gotest ok; make fmt-check, go vet ./..., genroadmap -check ok; go run ./scripts/stdcov refreshed (image/jpeg 5/5, 131 of 176 packages); go run ./stdlib/lower left stdlib/_src unchanged"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T7
     description: "Milestone wrap-up: gocompat run fixtures (decode, draw, encode a thumbnail), bench program (png/jpeg decode and encode, draw.Draw) with docs/performance.md, stdcov, docs/limitations.md, docs/gbc_vs_go.md §10, docs/testing.md counts, full make check"
     deps: [T1, T2, T3, T4, T5, T6]

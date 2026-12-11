@@ -467,6 +467,7 @@ var stdBoxed = map[string]bool{
 	"image/png.EncoderBuffer": true, // EncoderBufferPool.Get may return nil (M82 T3)
 	"image/gif.GIF":           true, // DecodeAll (M82 T5)
 	"image/gif.Options":       true, // Encode's o may be nil
+	"image/jpeg.Options":      true, // Encode's o may be nil (M82 T6)
 	// M76 T4: the ECDH curves and keys
 	"crypto/internal/fips140/ecdh.Curve":      true,
 	"crypto/internal/fips140/ecdh.PrivateKey": true,
