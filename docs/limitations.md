@@ -1247,6 +1247,18 @@ items: [ROADMAP.md](../ROADMAP.md).
   together). Storing `image.Black`, `White`, `Transparent` or
   `Opaque` (in a slice, a field) needs `//gbc:clone`. Go's copies
   within one pixel slice are loops in GBC's `draw` (no `memmove`).
+* `index/suffixarray` (M81 T1, lowered from Go 1.26.2; edits in the
+  package comment; 0080 decisions 1-2): `New` copies its data (Go's
+  index keeps the caller's slice), so writing `data` after `New`
+  changes Go's index and not GBC's (Go's `Bytes` documents that the
+  data must not be modified); `Bytes` returns a borrow of the index's
+  copy. `FindAllIndex` of a literal expression returns each pair as its
+  own slice (Go's pairs are sub-slices of one array, so appending to
+  one could overwrite the next). The construction allocates where Go
+  reuses parts of its arrays (the character frequencies, the
+  recursion's subproblem text and temporary space: up to about the
+  input size in `int32`s more, transiently), and `Read` always
+  allocates new arrays; results and the written index are Go's.
 * `//gbc:shared arc` (M80 T3, 0076 decision 8): handles do not compare
   with `==` (no pointer identity); the type's methods may change only
   `//gbc:guards`-guarded fields, atomics and channels, and its fields

@@ -87,6 +87,20 @@ construction work on a borrowed `intsView` (`view` or `mutview` of the
 active slice), a local value only (0052 decision 3), never a field.
 `maxData32` (a test hook written by Go's tests) becomes a constant.
 
+Implemented (M81 T1): `slice(i, j)` is replaced by offsets rather than
+an `intsView` (lookups return the bounds `[i, j)` and read the index's
+own array; `Read`/`Write` keep an offset), which needs no borrowed
+value at all. The SA-IS construction (`sais.go`, and `sais2.go`
+generated from it by Go's `gen.go`) works on Go's slice parameters,
+with three edits because GBC cannot borrow two parts of one slice
+mutably at once: the frequency cache is its own allocation (Go: the
+first half of `tmp`, with the buckets in the second; a nil cache means
+the buckets hold the counts, summed in place), the bucket slice is
+`tmp[:textMax]` borrowed afresh for each scan, and the recursion copies
+its subproblem text out of `sa` and uses `oldTmp` or Go's fallback
+allocation as temporary space (Go: three disjoint parts of `sa`). The
+results are Go's; the extra memory is transient (docs/limitations.md).
+
 ## Decisions: `expvar`
 
 ### 3. Published variables are shared with the caller
