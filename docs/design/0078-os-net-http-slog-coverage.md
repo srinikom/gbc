@@ -1,6 +1,6 @@
 # 0078 — Filling out os, net, net/http and log/slog
 
-Status: accepted (delegated, 2026-12-09). The human decided the
+Status: implemented (M99, 2026-12-11, except decisions 9-13, which M101 owns; accepted under the human's delegation, 2026-12-09). The human decided the
 soundness question on 2026-12-09: 3 (C), thread-safe owning closures
 `*func(sync, ...)` (the owning form of 0048's borrowing
 `func(sync, ...)`) for `http.HandlerFunc` and `HandleFunc`, falling

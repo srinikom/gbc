@@ -9,8 +9,8 @@ summary: The corpus blockers no plan owns after M94 and M97 (the blocked:transla
 # M108: Translator corpus gaps 5
 
 Queued 2026-12-11 from the close-out of M94 and M97 (planning,
-delegated to the coordinator); rows added at the close-out of M92 and
-M98 (2026-12-11). Not planned or approved yet.
+delegated to the coordinator); rows added at the close-outs of M92,
+M98 and M99 (2026-12-11). Not planned or approved yet.
 
 ## Goal
 Move the first blockers that no plan owns in the corpus packages still
@@ -49,6 +49,14 @@ measured before later fixes, e.g. d049cc32's comma-ok repair).
 | `gopkg.in/yaml.v3` (after its M97/M92 blockers) | `resolve.go` init: `t := resolveTable; t[...] = ...`, a local alias of a package-level variable written in `init` ("resolveTable is used after it was moved") | none (M98 T6's finding) |
 | `julienschmidt/httprouter` (re-measured at M99 T6) | `router.go:121` `ParamsFromContext` returns a `Params` borrowed from the context as owned (first blocker once `FileSystem`/`FileServer` translate) | none (M99 T6's finding; same entry as the row above) |
 | translator (no corpus package yet; M99 T6) | a Go handler literal calling `os.DirFS(dir)` on a captured string used later: "cannot use clone(...) (type string) as type ref[string] in argument to os.DirFS"; a captured string used again needs hoisting (TestStdDifferentialHTTPFiles hoists it) | none (M99 T6's finding) |
+| translator (no corpus package yet; M99 T12, also with `Transport.Proxy`) | a capturing literal that changes a variable the program reads later, written inside the call that builds the options (`slog.New(slog.NewTextHandler(w, &slog.HandlerOptions{ReplaceAttr: func(...) slog.Attr { n++; ... }}))`): "undefined: _n" (the hoisted options temporary is declared before the shared capture's handle) | none (M99 T12's finding) |
+| translator (no corpus package yet; M99 T9, T12) | a named program function given as `HandlerOptions.ReplaceAttr` or `Transport.Proxy` does not translate (the "also used as a function value" limit); a literal calling it does | none (M99's finding) |
+| translator (no corpus package yet; M99 T8) | assigning a field of a `*http.Server` after creating it (`srv.ConnState = f`, also `Addr`, `Handler`): "shared by an arc handle" | none (M99 T8's finding) |
+| translator (no corpus package yet; M99 T8) | a handler or hook literal capturing a channel the program uses again later: the owning closure takes the channel and no clone is inserted (unlike `go` literals); the tests use package-level channels | none (M99 T8's finding) |
+| translator (no corpus package yet; M99 close-out) | `p := get().(*T)` with `T` a program struct and `get` returning an owned `any`: "temporary value dropped while borrowed" (asserttake moves only non-pointer types and, since M99 T13, library pointers GBC holds as values) | none (probed at M99's close-out on main 73612c38) |
+| translator (no corpus package yet; M99 T11) | a method of a program `slog.Handler` returning its receiver (`return h`) as the `Handler` interface does not translate (the test's IndentHandler returns a copy) | none (M99 T11's finding) |
+| `julienschmidt/httprouter`, `gorilla/mux` (re-measured at M99 T15) | after the rows above: httprouter `router.go:275` a `ref[http.ResponseWriter]` passed as `mut`, tests `router_test.go:85` a captured flag changed while used; gorilla/mux `middleware.go:63` a `*http.Request` passed as `mut[*http.Request]` | none (docs/ecosystem.md M99 T15 table) |
+| `x/mod/zip` tests (M99 T15) | `zip_test.go:415` a parallel subtest capturing a range copy | none |
 
 **Other unowned blockers:**
 - **reflect (M92's close-out):** the reflect API gaps the decoders
@@ -77,6 +85,12 @@ measured before later fixes, e.g. d049cc32's comma-ok repair).
 - **M94's deferred request (T24):** pass the once group to methods
   every call of which is dominated by `Do` (sumdb's `checkRecord`),
   the same mechanism as T24's helpers; does not unblock sumdb alone.
+- **stdlib follow-ups found by M99 (not translator work; listed so
+  they are not lost):** `fmt.Appendf` (x/mod `sumdb/tlog/note.go:38`,
+  M99 T11's test); `log`'s entries through the slog bridge after
+  `SetDefault` carry no source where Go gives one when `log` had
+  `Lshortfile`/`Llongfile` (PC 0; docs/limitations.md);
+  `slog.NewLogLogger` (needs an owning `log.Logger`).
 - blackfriday/go-md2man (needs-hints): `*string` locals
   (`block.go:654`), named functions used as values, `Node` pointer
   identity in a shared tree (hints plus M97 T4).
