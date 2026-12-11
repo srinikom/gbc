@@ -1,6 +1,6 @@
 # 0080 — `html/template`, `expvar`, `index/suffixarray`
 
-Status: accepted (delegated, 2026-12-09). The human decided the
+Status: implemented (M81, 2026-12-11; accepted under the human's delegation, 2026-12-09). The human decided the
 soundness questions on 2026-12-09: 3 (a), expvar's published variables
 are thread-safe shared handles (`arc`) through the library-only
 `//gbc:shared arc` directive (0076, the cross-plan decision); 5 (B),

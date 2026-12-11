@@ -8,7 +8,6 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 - [M79-reflection-driven-packages](plans/active/M79-reflection-driven-packages.md): DeepEqual, reflective calls and reflection-driven testing. reflect.DeepEqual, a GBC-only reflect.Func for library calls of run-time functions, testing/quick and testing/slogtest; gob and net/rpc split to M107 _(0/5 tasks done; approved 2026-12-09)_
 - [M82-image](plans/active/M82-image.md): image, color, draw and the gif, jpeg and png codecs. The image packages: Image interfaces over owned pixel buffers, draw, and the three codecs _(6/7 tasks done; approved 2026-12-09)_
-- [M81-html-template-expvar-suffixarray](plans/active/M81-html-template-expvar-suffixarray.md): html/template, expvar and index/suffixarray. html/template over M42's text/template, expvar, index/suffixarray _(6/7 tasks done; approved 2026-12-09)_
 - [M101-net-io](plans/active/M101-net-io.md): Network I/O. Deadlines, dialers, DNS, UDP and Unix sockets, net.Pipe, descriptor hand-off, HTTP timeouts, Hijacker/ResponseController and ClientConn (0078 decisions 9-13) _(0/10 tasks done; approved 2026-12-09)_
 - [M77-go-syntax-packages](plans/active/M77-go-syntax-packages.md): go/token, scanner, ast, parser, printer and format. Go's syntax packages (token, scanner, ast as an owned tree, parser, printer, format; build/constraint, version, doc/comment, constant) for tools written in Go _(0/9 tasks done; approved 2026-12-09)_
 - [M62-stacks-without-guard-regions](plans/active/M62-stacks-without-guard-regions.md): Many goroutines on Linux 6.12 and older. Lift the ~32 000 live-goroutine limit on kernels without MADV_GUARD_INSTALL (Linux <= 6.12), accepting slower spawns or calls, without giving up stack-overflow detection _(2/5 tasks done; approved 2026-12-09)_
@@ -120,6 +119,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 - [M76-curve-public-key-crypto](plans/done/M76-curve-public-key-crypto.md): Curve-based public-key crypto. crypto/ed25519, crypto/ecdh (X25519 and the NIST curves), crypto/mlkem, crypto/hpke and testing/cryptotest from Go's purego sources, differential against Go; unblocks x/mod/sumdb/note _(7/7 tasks done; shipped 2026-12-11)_
 - [M84-os-runtime-extras](plans/done/M84-os-runtime-extras.md): os/user, log/syslog, time/tzdata and the useful parts of runtime/debug. Linux-only system packages: users and groups, syslog, embedded time zones, runtime/debug's portable calls _(7/7 tasks done; shipped 2026-12-06)_
 - [M66-goroutine-stack-reuse](plans/done/M66-goroutine-stack-reuse.md): Cheaper goroutine stack setup and teardown. Close daisy's remaining gap to Go on guard regions and make ending many goroutines as fast as Go by reusing stacks instead of unmapping them _(3/3 tasks done; shipped 2026-12-11)_
+- [M81-html-template-expvar-suffixarray](plans/done/M81-html-template-expvar-suffixarray.md): html/template, expvar and index/suffixarray. html/template over M42's text/template, expvar, index/suffixarray _(7/7 tasks done; shipped 2026-12-11)_
 
 ## Dropped
 

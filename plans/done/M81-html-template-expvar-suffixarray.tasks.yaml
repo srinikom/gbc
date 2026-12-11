@@ -76,6 +76,7 @@ tasks:
       - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialHTMLTemplate$|TestStdDifferentialHTMLEscapers$|TestRunFixtures/html_template_shared$|TestStdDifferentialTemplate$|TestRunFixtures/text_template$': ok (413 s); GBC_SANITIZE=thread ... 'TestRunFixtures/html_template_shared$': ok"
       - "per-task checks (lane c): make fmt-check ok, go vet ./... ok, genroadmap -check ok, go test ./internal/translate ok, go test ./stdlib/lower ./internal/gotest ok, text/template's tests (TestStdDifferentialTemplate, FuzzTemplate seeds, text_template fixture) ok, go run ./scripts/stdcov (html/template 30/30 names, 5 of them //gbc:unsupported); docs: limitations, 0014 row, 0080 implementation note, testing.md"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "full make check: green at 09837221 (coordinator batch run 2026-12-11: make fmt-check vet roadmap-check && go test -count=1 -timeout 180m ./..., EXIT=0, every package ok, internal/driver 5409s; log gbc_lanes/coordcheck-09837221.log)"
   - id: T5
     description: "0080 decisions 3-4: expvar, with Int, Float, String and Map as arc handles of Sync values through 0076's library-only //gbc:shared arc directive (decision 3 (a), the human, 2026-12-09; needs M80's directive task done) and Map.Get returning another handle; the registry as sync.Map (M94 T7) plus an rwmutex-guarded key list; Publish, Get, Do, Handler and the /debug/vars handler registered in init, cmdline and memstats as concrete Vars; library additions slices.Insert, slices.Delete, http.HandlerFunc/HandleFunc with a named function (if M99 has not provided them), runtime.MemStats/ReadMemStats. expvar.Func stays rejected until T6"
     deps: []
@@ -98,6 +99,7 @@ tasks:
       - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialExpvar$|TestRunFixtures/expvar_shared$': ok (182 s); GBC_SANITIZE=thread ... 'TestRunFixtures/expvar_shared$': ok"
       - "per-task checks (lane c): make fmt-check ok, go vet ./... ok, genroadmap -check ok, go test ./internal/translate ok (703 s), go test ./stdlib/lower ./internal/gotest ok, go test ./runtime ok, TestGBCSyntax ok, TestRunFixtures/sync_map, os_root_shared, TestStdDifferentialTemplate ok; go run ./scripts/stdcov (expvar 30/30, runtime 10/51); docs: limitations, 0014 rows, 0080 implementation note, testing.md"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "full make check: green at 09837221 (coordinator batch run 2026-12-11: make fmt-check vet roadmap-check && go test -count=1 -timeout 180m ./..., EXIT=0, every package ok, internal/driver 5409s; log gbc_lanes/coordcheck-09837221.log)"
   - id: T6
     description: "expvar.Func over 0081's static function parameters (0081 decision 4 (a), the human, 2026-12-09; after M82's task T4 has implemented them): Func of a named function or a capture-free literal published and served"
     deps: [T5]
@@ -117,6 +119,7 @@ tasks:
       - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/expvar_func$|TestStdDifferentialExpvar$': ok; GBC_SANITIZE=thread ... 'TestRunFixtures/expvar_func$': ok"
       - "per-task checks (lane c): make fmt-check ok, go vet ./... ok, genroadmap -check ok, go test ./stdlib/lower ./internal/gotest ok, the T5 expvar tests (TestStdDifferentialExpvar, expvar_shared, expvar_var_mutating) ok; stdcov unchanged (Func already counted); docs: limitations, 0014 row, 0080 T6 note, testing.md (run 319, fail 197, 635 ERROR lines)"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "full make check: green at 09837221 (coordinator batch run 2026-12-11: make fmt-check vet roadmap-check && go test -count=1 -timeout 180m ./..., EXIT=0, every package ok, internal/driver 5409s; log gbc_lanes/coordcheck-09837221.log)"
   - id: T7
     description: "Milestone wrap-up: gocompat fixtures for each package, stdcov, docs/limitations.md, docs/gbc_vs_go.md §10, docs/testing.md counts, docs/stdlib-coverage.md, full make check"
     deps: [T1, T4, T5, T6]
@@ -124,7 +127,7 @@ tasks:
       - "at least one gocompat run fixture per package (html/template, expvar, index/suffixarray), outputs equal to go run's"
       - "make stdcov refreshed; docs/limitations.md, docs/gbc_vs_go.md §10, docs/testing.md counts and docs/stdlib-coverage.md updated"
       - "make sanitize over the new fixtures and differential tests; full make check green, cited in every task's evidence"
-    status: in_progress
+    status: done
     owner: "agent (lane c)"
     since: 2026-12-11
     evidence:
@@ -133,3 +136,4 @@ tasks:
       - "make sanitize over the new fixtures and differential tests: GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/(suffixarray_lookup|html_template_shared|expvar_shared|expvar_func)$|TestStdDifferential(Suffixarray|HTMLTemplate|HTMLEscapers|Template|Expvar)$': ok (431 s); GBC_SANITIZE=thread ... 'TestRunFixtures/(html_template_shared|expvar_shared|expvar_func)$': ok; the same tests plus the four TestGoCompat fixtures and the expvar fail fixtures without sanitizers: ok"
       - "per-task checks (lane c): make fmt-check ok, go vet ./... ok, genroadmap -check ok"
       - "full make check: PENDING, run by the coordinator on main once T7 has landed (human 2026-12-10/2026-12-11); the coordinator then cites it in every task's evidence and closes the plan out"
+      - "full make check: green at 09837221 (coordinator batch run 2026-12-11: make fmt-check vet roadmap-check && go test -count=1 -timeout 180m ./..., EXIT=0, every package ok, internal/driver 5409s; log gbc_lanes/coordcheck-09837221.log)"

@@ -10,7 +10,7 @@ summary: The corpus blockers no plan owns after M94 and M97 (the blocked:transla
 
 Queued 2026-12-11 from the close-out of M94 and M97 (planning,
 delegated to the coordinator); rows added at the close-outs of M92,
-M98 and M99 (2026-12-11). Not planned or approved yet.
+M98, M99 and M81 (2026-12-11). Not planned or approved yet.
 
 ## Goal
 Move the first blockers that no plan owns in the corpus packages still
@@ -57,6 +57,14 @@ measured before later fixes, e.g. d049cc32's comma-ok repair).
 | translator (no corpus package yet; M99 T11) | a method of a program `slog.Handler` returning its receiver (`return h`) as the `Handler` interface does not translate (the test's IndentHandler returns a copy) | none (M99 T11's finding) |
 | `julienschmidt/httprouter`, `gorilla/mux` (re-measured at M99 T15) | after the rows above: httprouter `router.go:275` a `ref[http.ResponseWriter]` passed as `mut`, tests `router_test.go:85` a captured flag changed while used; gorilla/mux `middleware.go:63` a `*http.Request` passed as `mut[*http.Request]` | none (docs/ecosystem.md M99 T15 table) |
 | `x/mod/zip` tests (M99 T15) | `zip_test.go:415` a parallel subtest capturing a range copy | none |
+| translator (no corpus package yet; M81 T5) | `//gbc:recv ref` cannot pin the receiver of a `//gbc:shared arc` type ("passed by value"); expvar's `Map.Init` is written in a gbc file instead | none (M81 T5's finding) |
+| translator (no corpus package yet; M81 T5) | `g.keys = g.keys[:0]` on a field reached through a lock guard yields a read-only view and is rejected; expvar's `Init` assigns `nil` | none (M81 T5's finding) |
+| translator (no corpus package yet; M81 T5) | `var m = new(expvar.Map).Init()` at package level is rejected (a temporary arc receiver of a receiver-returning method is bound only inside functions since T5) | none (M81 T5's finding) |
+| translator (no corpus package yet; M81 T6) | a plain-Go method calling its function-typed receiver (`func (f Func) Value() any { return f() }`) lowers to a `mut` receiver; calling a copy (`g := f; g()`) keeps it shared | none (M81 T6's finding) |
+| checker diagnostics (M81 T6) | the static-function conversion errors (0081 4 (a), e.g. `expvar.Func` of a capturing literal) are reported in the `send` category | none (M81 T6's finding) |
+| translator (no corpus package yet; M81 T1) | a returned view compared with nil (`idx.Bytes() == nil`) is rejected | none (M81 T1's finding) |
+| translator (no corpus package yet; M81 T3) | `reflect.Value.Interface()`'s result passed to a `ref[any]` parameter is borrowed again ("references to references"); html/template uses a gbc-tagged `marshalValue` | none (M81 T3's finding) |
+| translator (no corpus package yet; M81 T4) | `return c` of a value not used afterwards still needs `//gbc:clone` (html/template's `escapeText`) | none (M81 T4's finding) |
 
 **Other unowned blockers:**
 - **reflect (M92's close-out):** the reflect API gaps the decoders
@@ -91,6 +99,16 @@ measured before later fixes, e.g. d049cc32's comma-ok repair).
   `SetDefault` carry no source where Go gives one when `log` had
   `Lshortfile`/`Llongfile` (PC 0; docs/limitations.md);
   `slog.NewLogLogger` (needs an owning `log.Logger`).
+- **stdlib follow-ups found by M81 (not translator work; listed so
+  they are not lost):** `runtime.ReadMemStats` leaves `HeapAlloc` and
+  `Sys` zero (the allocator does not record freed sizes;
+  docs/limitations.md); html/template's handle API (the `New` method,
+  `Lookup`, `Templates`: 0080 d5 (A), handles on `//gbc:shared arc`)
+  and `Funcs` in html/ and text/template (0080 d8, needs M79's
+  `reflect.Func`) are `//gbc:unsupported`; `AddParseTree` and the
+  `Tree` field wait for M104's `text/template/parse`; a
+  `strings.Builder` cannot be a template's writer (`&sb` rejected as
+  an `io.Writer`; docs/limitations.md).
 - blackfriday/go-md2man (needs-hints): `*string` locals
   (`block.go:654`), named functions used as values, `Node` pointer
   identity in a shared tree (hints plus M97 T4).

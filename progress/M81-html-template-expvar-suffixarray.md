@@ -1,7 +1,9 @@
 # Progress: M81-html-template-expvar-suffixarray
 
 ## Current State  (rewritten each session)
-T1-T6 done; T7 (wrap-up) in_progress: fixtures, stdcov, docs and sanitizer runs done (2026-12-11, lane c); its only open item is the coordinator's full make check on main, after which the coordinator sets T7 done, cites the run in every task and closes the plan out.
+**Closed 2026-12-11** (close-out under the human's delegation, for the coordinator by lane e): T1-T7 done (lane c; commits in the plan's retrospective); full make check green at 09837221 (coordinator batch run, EXIT=0), cited in the evidence of T4-T7 (T1-T3 cite the check at 7189c5cf); plan in plans/done/ with a retrospective; 0080 implemented. Counts (docs/stdlib-coverage.md): html/template 30 of 30 names (5 `//gbc:unsupported`), expvar 30 of 30, index/suffixarray 6 of 6.
+
+Open for the human: the defaults taken under the delegation of 2026-12-10 (Decisions, "pending review"). Follow-ups in M108's blocker table: `//gbc:recv` on a `//gbc:shared arc` type, a guarded field's `x = x[:0]`, a method calling its function-typed receiver, the static-conversion errors' `send` category, `new(expvar.Map).Init()` at package level, a returned view compared with nil, `reflect.Value.Interface()` to a `ref[any]` parameter, `//gbc:clone` on `return c`; stdlib: `ReadMemStats`'s `HeapAlloc`/`Sys`, html/template handles and `Funcs`, `AddParseTree`/`Tree` (M104), `strings.Builder` as a template writer.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (the human, soundness): 0080 decision 3 (a): expvar's `*Int`, `*Float`, `*String`, `*Map` are `arc` handles of Sync values through 0076's library-only `//gbc:shared arc` directive (the cross-plan decision); `Map.Get` returns another handle.
@@ -47,6 +49,7 @@ T1-T6 done; T7 (wrap-up) in_progress: fixtures, stdcov, docs and sanitizer runs 
 - 2026-12-11 (lane c) T5: expvar lowered (stdlib/gosrc/expvar: expvar.go with edits, var_gbc.go, map_gbc.go); runtime.MemStats/ReadMemStats (mstats.go, three allocator-counter externs in gbc_std.h); translator: runtime in stdPkgs, temporary arc receivers bound as temporary boxes; TestStdDifferentialExpvar, run fixture expvar_shared (gocompat, both runtimes), fail fixture expvar_var_mutating; docs (limitations, 0014, 0080 implementation note, testing.md, stdcov). Surprises: runtime was not in the translator's stdPkgs, so a runtime function's pointer parameter was lent as ref (ReadMemStats(&m) rejected); `//gbc:recv ref` cannot pin a //gbc:shared arc type's receiver ("passed by value"), so Init is written in a gbc file; `g.keys = g.keys[:0]` through a guard is a view (rejected), Init assigns nil.
 - 2026-12-11 (lane c) T6: expvar.Func as a static function value (func_gbc.go, func.go); run fixture expvar_func (gocompat, both runtimes), fail fixture expvar_func_capture; docs. Surprise: a Go twin method calling its func-typed receiver (f()) lowers to a mut receiver; calling a copy (g := f; g()) keeps it shared. The checker reports the static-conversion errors in category send.
 - 2026-12-11 (lane c) T7: wrap-up except the full make check: docs/gbc_vs_go.md section 10 (package counts, M81 paragraph, text/template row); combined ASan/UBSan and TSan runs of every M81 fixture and differential test green; T7 left in_progress for the coordinator's full make check.
+- 2026-12-11 (lane e): close-out (planning, delegated): the coordinator's full check at 09837221 (EXIT=0) cited in T4-T7; T7 done; retrospective; plan moved to plans/done/; 0080 implemented; follow-ups added to M108.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
