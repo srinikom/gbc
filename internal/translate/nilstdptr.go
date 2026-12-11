@@ -18,8 +18,15 @@ import (
 // rejected. Storing nil later (w = nil, comparisons with nil) is
 // rejected by GBC's type check of the translation. Library types whose
 // methods accept a nil receiver (ref[T, nil]) are stdBoxed instead, so
-// nil stays nil (TestNilableStdTypesBoxed). errors.As targets are the
-// errors.As rewrite's (errwrap.go).
+// nil stays nil (TestNilableStdTypesBoxed), and container/list's
+// Element and container/ring's Ring are handles with a nil of their own
+// (0067: e.IsNil(), ring.New(0)), so they are not checked here either.
+// errors.As targets are the errors.As rewrite's (errwrap.go), and so
+// are the targets passed to an errors.As forwarder (asforward.go, in
+// this package or an imported one); a target passed to a function that
+// hands its interface{} parameter to errors.As without being a
+// forwarder is left to that function's own rejection (an interface
+// target is not supported), which already rejects the program.
 
 // checkNilStdLocals rejects the uses of nil library-pointer locals.
 func (t *translator) checkNilStdLocals() {
@@ -73,7 +80,7 @@ func (t *translator) nilStdDecls(s ast.Stmt) []*types.Var {
 		}
 		for _, n := range vs.Names {
 			v, _ := t.info.Defs[n].(*types.Var)
-			if v != nil && t.stdPtr(v.Type()) && !t.errorsAsTarget(v) {
+			if v != nil && t.stdPtr(v.Type()) && !isListElem(v.Type()) && !isRingType(v.Type()) && !t.errorsAsTarget(v) {
 				out = append(out, v)
 			}
 		}
@@ -81,18 +88,60 @@ func (t *translator) nilStdDecls(s ast.Stmt) []*types.Var {
 	return out
 }
 
-// errorsAsTarget reports whether &v is passed to errors.As.
+// errorsAsTarget reports whether &v is passed to errors.As, to an
+// errors.As forwarder, or as the target of a function that passes it on
+// to errors.As (rejected there: an interface target).
 func (t *translator) errorsAsTarget(v *types.Var) bool {
+	if t.asForwarders == nil {
+		t.planAsForwarders() // planned again by infer, after this check
+	}
 	for _, u := range t.uses[v] {
 		ue, ok := t.parent[u].(*ast.UnaryExpr)
 		if !ok || ue.Op != token.AND {
 			continue
 		}
-		if call, ok := t.parent[ue].(*ast.CallExpr); ok && t.isErrorsFunc(call, "As") {
+		call, ok := t.parent[ue].(*ast.CallExpr)
+		if !ok {
+			continue
+		}
+		if t.isErrorsFunc(call, "As") || t.asForwarderCall(call) || t.asTargetParam(call, ue) {
 			return true
 		}
 	}
 	return false
+}
+
+// asTargetParam reports whether arg is passed, in call, as an interface
+// parameter that the callee's body passes as errors.As's target. The
+// callee's errors.As then has an interface target, which only a
+// forwarder's may have; any other is rejected (genErrorsAs).
+func (t *translator) asTargetParam(call *ast.CallExpr, arg ast.Expr) bool {
+	fn := t.calleeFunc(call)
+	if fn == nil {
+		return false
+	}
+	fd := t.funcs[fn]
+	if fd == nil || fd.Body == nil {
+		return false
+	}
+	sig := fn.Type().(*types.Signature)
+	var param *types.Var
+	for i, a := range call.Args {
+		if a == arg && i < sig.Params().Len() && !(sig.Variadic() && i >= sig.Params().Len()-1) {
+			param = sig.Params().At(i)
+		}
+	}
+	if param == nil || !isIfaceType(param.Type()) {
+		return false
+	}
+	found := false
+	ast.Inspect(fd.Body, func(n ast.Node) bool {
+		if c, ok := n.(*ast.CallExpr); ok && t.isErrorsFunc(c, "As") && len(c.Args) == 2 && t.varOf(c.Args[1]) == param {
+			found = true
+		}
+		return !found
+	})
+	return found
 }
 
 // nilScan follows one nil library-pointer local through the statements

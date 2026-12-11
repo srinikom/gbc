@@ -28,7 +28,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   then used, where Go would panic with a nil dereference, is not
   detected: GBC uses a zero value there (fix 2026-12-10; types whose
   methods accept a nil receiver, as `*net.UDPAddr`, stay boxes, so
-  Go's `<nil>` results hold for them everywhere).
+  Go's `<nil>` results hold for them everywhere; `*list.Element` and
+  `*ring.Ring` are handles with a nil of their own and are not checked;
+  `&x` passed to `errors.As` or to an errors.As forwarder counts as its
+  assignment, as the errors.As rewrite declares it).
 * A `wg.Go` literal can call a `func` value only when it is a local bound
   once to a function literal (its captures are checked), a named
   function, or a thread-safe function value: a plain `func` value of

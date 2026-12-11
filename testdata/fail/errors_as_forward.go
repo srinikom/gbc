@@ -27,5 +27,5 @@ func AsKept(err error, target interface{}) bool {
 func main() {
 	var pe *fs.PathError
 	err := errors.New("x")
-	fmt.Println(AsLogged(err, &pe), AsKept(err, &pe)) // ERROR translate "pe may be nil here"
+	fmt.Println(AsLogged(err, &pe), AsKept(err, &pe))
 }

@@ -48,4 +48,13 @@ func main() {
 	r4 = log.New(os.Stdout, "x", 0)
 L:
 	r4.Println("x") // CANNOT "r4 may be nil here"
+
+	// &r5 passed to a function that is not errors.As or a forwarder of
+	// it is a use while r5 is nil (fix 2026-12-10: only errors.As
+	// targets and their forwarders' are exempt)
+	var r5 *log.Logger
+	setLogger(&r5) // CANNOT "r5 may be nil here"
+	r5.Println("x")
 }
+
+func setLogger(p **log.Logger) { *p = log.New(os.Stdout, "set", 0) }

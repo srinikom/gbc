@@ -460,7 +460,10 @@ rejected) (`TestTranslateCorpus`); 15 mode-inference unit cases
   first use, else it is rejected, "x may be nil here"; a library type
   whose methods accept a nil receiver, `ref[T, nil]`, stays a box `*T`
   that can be nil, as `*net.UDPAddr`, `*net.IPNet`, `*big.Int`, `*runtime.Func`;
-  `TestNilableStdTypesBoxed`; fix 2026-12-10); `defer f.Close()` of an `*os.File` is dropped
+  `TestNilableStdTypesBoxed`; fix 2026-12-10; `*list.Element` and
+  `*ring.Ring` handles have their own nil and are not checked, and an
+  `errors.As` or forwarder target, `&x`, is assigned by the errors.As
+  rewrite); `defer f.Close()` of an `*os.File` is dropped
   when `f` is an owning local of the function the defer is in (files
   close on destruction); on a parameter, which only borrows the caller's
   file, it becomes `defer func() { f.Close() }()` and closes the file
