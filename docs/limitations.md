@@ -1018,9 +1018,18 @@ items: [ROADMAP.md](../ROADMAP.md).
   takes its whole value and leaves it nil. Go input: a `reflect.Value` that
   is set is translated to a `MutValue` (0057 decision 9) when it lives
   in variables and parameters, is made by `reflect.ValueOf` of a
-  pointer and is not returned; constructors and `reflect.Append` only
-  as `Set`'s argument; `Set` from another `Value` copies, so it needs
-  `//gbc:clone` or `-clone`; other shapes are reported. No `Addr`, `MapKeys` (use
+  pointer and is not returned; `reflect.Append` only as `Set`'s
+  argument (or `x = reflect.Append(x, e)` on a built `x`, appended in
+  place); `Set` from another `Value` copies, so it needs `//gbc:clone`
+  or `-clone`; other shapes are reported. A constructor's result that is
+  navigated, set or stored (M92, 0075) is kept in a hoisted local and
+  moved into its target with `Take` when stored: using it after the
+  store, storing it twice or into itself is reported (Go shares the
+  value), as are setters Go refuses on `MakeMap`/`MakeSlice`/`Zero`
+  results, and a constructor assigned to a variable of an outer block;
+  `reflect.New(t).Interface()` is the owned `any`, and
+  `reflect.Zero(t).Interface() == v.Interface()` becomes `v.Equal`
+  (GBC compares no interface values). No `Addr`, `MapKeys` (use
   `MapRange`), `DeepEqual`, `Convert`, `Implements`, methods (`Method`,
   `Call`, `NumMethod`) or type constructors. `reflect.Type` compares with `==` as with `Equal` (M89, struct equality; Go source
   comparing types translates). `reflect.ValueOf(p)` of a pointer

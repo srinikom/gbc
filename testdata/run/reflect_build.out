@@ -1,0 +1,15 @@
+live: 0
+errors: [y: bad value]
+built: true
+early: false
+bad: false
+recovered: before the store
+ Ints x 3 1
+ Ints z 5 1
+ Box 3 box
+ List 0 10 r10
+ List 1 11 r11
+ Maps map[m:map[k0:0 k1:1]] Ptr nil: true Count 44
+stamp=0
+true
+false

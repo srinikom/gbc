@@ -1,0 +1,23 @@
+GBC decisions:
+  reflect_build.go:21: type Res struct{ name string }
+  reflect_build.go:24: func (r mut[Res]) Drop()
+  reflect_build.go:26: type Inner struct { N int; Bag []Res }
+  reflect_build.go:31: type Config struct { Ints map[string]Inner; Box *Inner; List []Inner; Name string; Maps map[string]map[string]int; Ptr *Inner; Count int }
+  reflect_build.go:41: type Encoder interface { EncodeValues(key ref[string]) string }
+  reflect_build.go:45: type Stamp struct{ N int }
+  reflect_build.go:47: func (s ref[Stamp]) EncodeValues(key ref[string]) string
+  reflect_build.go:49: type Pt struct{ X, Y int }
+  reflect_build.go:52: func decode(data ref[any], v reflect.MutValue) error
+  reflect_build.go:72: func fill(rv reflect.MutValue, i int)
+  reflect_build.go:79: func unifyMap(keys view[string], rv reflect.MutValue)
+  reflect_build.go:94: func decodeMap(data ref[map[string]string], val reflect.MutValue) []string
+  reflect_build.go:120: func setNil(val reflect.MutValue)
+  reflect_build.go:129: func nested(outer reflect.MutValue, key ref[string], n int)
+  reflect_build.go:144: func buildBox(field reflect.MutValue, name ref[string], stop ref[string]) bool
+  reflect_build.go:160: func grow(field reflect.MutValue, n int)
+  reflect_build.go:170: func isEmpty(rv ref[reflect.Value]) bool
+  reflect_build.go:175: func copyInt(data ref[reflect.Value], rv reflect.MutValue)
+  reflect_build.go:179: func show(c ref[Config])
+  reflect_build.go:197: func main()
+
+ok: translates with no directives needed

@@ -141,7 +141,27 @@ func show(label string, x any) {
 	fmt.Printf("%s:\n%s", label, b.String())
 }
 
+// equal is Value.Equal (M92): Go's == of the values, a panic for an
+// uncomparable type.
+func equal(a, b any) {
+	defer func() {
+		if r := recover(); r != nil {
+			fmt.Println("equal panics:", r)
+		}
+	}()
+	fmt.Println("equal:", reflect.ValueOf(a).Equal(reflect.ValueOf(b)))
+}
+
 func main() {
+	equal(1, 1)
+	equal(1, 2)
+	equal(1, int64(1))
+	equal("a", "a")
+	equal(Point{1, 2}, Point{1, 2})
+	equal(Point{1, 2}, Point{2, 2})
+	equal(math.Copysign(0, -1), 0.0)
+	equal([2]int{1, 2}, [2]int{1, 2})
+	equal([]int{1}, []int{1})
 	show("int", 42)
 	show("int8", int8(-8))
 	show("int16", int16(-1600))

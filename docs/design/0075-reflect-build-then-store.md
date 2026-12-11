@@ -184,6 +184,33 @@ the pointer view of a variable that is not an `any` panics (it is not
 a box GBC could move out). Fixtures: `gbcsyntax/run/reflect_take`,
 `reflect_take_panics`, `gbcsyntax/fail/reflect_take`.
 
+Implementation (M92 T2, translator: `internal/translate/reflbuild.go`).
+Defaults taken under the human's delegation of 2026-12-10 (pending
+review):
+
+* The anchor is the translator's ordinary hoisted temporary (`_tN :=
+  reflect.New(t)` before the statement); its Go variable becomes
+  `reflect.MutValueOf(mut(_tN))` (New) or `...Elem()` (the others).
+  A constructor assigned with `=` to a variable declared in an outer
+  block is reported (the anchor would not live as long as the
+  variable); decision 8's "anchor declared next to the variable" and
+  decision 4's function-scope anchor for read-only variables
+  (go-querystring's `sv`) are not implemented.
+* `Take()` is emitted in place (`rv.SetMapIndex(k.Take(), v.Take())`)
+  rather than hoisted: the source is a different variable from the
+  target, and the checker accepts it.
+* A store's argument is moved out only when it is a local variable (or
+  navigation of one) whose every assignment reflects the same anchor;
+  parameters keep 0057's reports (decision 7).
+* GBC compares no interface values, so `reflect.Zero(t).Interface() ==
+  v.Interface()` becomes `v.Equal(reflect.ValueOf(&z))` with `z` the
+  hoisted zero value; `reflect.Value.Equal` (Go 1.20's) was added to
+  GBC's reflect for it (struct and array `==` functions are emitted in
+  programs that call it). `reflect.New(t).Interface()` becomes the
+  hoisted owned `any`, which an assertion borrows.
+* Mixed declarations: parameter lists get one type per name; `var a, b
+  reflect.Value = x, y` becomes one `var` per name.
+
 #### Accepted examples (Go input, translated)
 
 ```go

@@ -104,9 +104,12 @@ type gen struct {
 	// reflectClone: the program uses reflect's SetFrom, so cloneable
 	// types' reflection data carries a clone thunk (0057 decision 6)
 	reflectClone bool
-	rts          map[string]string
-	ifaceRT      map[string]string
-	nGo          int // go statements emitted (entry function names)
+	// reflectEq: the program calls reflect's Equal, so comparable
+	// structs and arrays carry an == function (0075, Value.Equal)
+	reflectEq bool
+	rts       map[string]string
+	ifaceRT   map[string]string
+	nGo       int // go statements emitted (entry function names)
 }
 
 // computeNoPanic finds the functions that can never raise a panic: no
@@ -236,7 +239,8 @@ func Generate(prog *ir.Program) *Output {
 	g.reflect = g.usesReflect()
 	g.template = g.reflect && g.usesTemplate()
 	g.anyKeys = prog.Info.SyncMapUsed
-	g.reflectClone = g.reflect && g.usesReflectClone()
+	g.reflectClone = g.reflect && g.usesReflectCall("SetFrom")
+	g.reflectEq = g.reflect && g.usesReflectCall("Equal")
 	g.rts, g.ifaceRT = map[string]string{}, map[string]string{}
 	funcs := reachable(prog)
 	for _, fn := range funcs {

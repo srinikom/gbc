@@ -255,11 +255,13 @@ func (g *gen) rtypeOf(t *types.Type) string {
 	return "&" + name
 }
 
-// usesReflectClone reports whether code outside package reflect calls
-// MutValue.SetFrom, which clones through the reflection data's clone
-// thunks (docs/design/0057-reflect-mutvalue.md decision 6). Methods are
-// always compiled, so the call sites decide, not reachability.
-func (g *gen) usesReflectClone() bool {
+// usesReflectCall reports whether code outside package reflect calls a
+// reflect function or method name: SetFrom clones through the
+// reflection data's clone thunks (docs/design/0057-reflect-mutvalue.md
+// decision 6), Equal compares through the descriptors' == functions.
+// Methods are always compiled, so the call sites decide, not
+// reachability.
+func (g *gen) usesReflectCall(name string) bool {
 	for _, fn := range g.prog.Funcs {
 		if fn.Src != nil && fn.Src.Pkg != nil && fn.Src.Pkg.Path == "reflect" {
 			continue
@@ -273,7 +275,7 @@ func (g *gen) usesReflectClone() bool {
 				case *ir.Eval:
 					rv = s.Src
 				}
-				if c, ok := rv.(*ir.Call); ok && c.Func != nil && c.Func.Name == "SetFrom" && c.Func.Pkg != nil && c.Func.Pkg.Path == "reflect" {
+				if c, ok := rv.(*ir.Call); ok && c.Func != nil && c.Func.Name == name && c.Func.Pkg != nil && c.Func.Pkg.Path == "reflect" {
 					return true
 				}
 			}

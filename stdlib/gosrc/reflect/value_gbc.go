@@ -33,6 +33,7 @@ func vLen(v ref[any]) int
 func vCap(v ref[any]) int
 func vIsNil(v ref[any]) bool
 func vIsZero(v ref[any]) bool
+func vEqual(x ref[any], y ref[any]) int
 func vInt(v ref[any]) int64
 func vUint(v ref[any]) uint64
 func vFloat(v ref[any]) float64
@@ -313,6 +314,19 @@ func (v Value[a]) IsZero() bool {
 		panic("reflect: call of reflect.Value.IsZero on zero Value")
 	}
 	return vIsZero(v.v)
+}
+
+// Equal reports whether v is equal to u: Go's == of the values they
+// hold (interfaces compared by their dynamic values; two invalid Values
+// are equal). It panics for a type that is not comparable, as Go's
+// does, and for a comparable type GBC keeps no == for (a pointer
+// reflects its pointee, 0005).
+func (v Value[a]) Equal(u Value) bool {
+	r := vEqual(vIface(v.v), vIface(u.v))
+	if r < 0 {
+		panic("reflect.Value.Equal: values of type " + v.Type().String() + " are not comparable")
+	}
+	return r == 1
 }
 
 // Len returns v's length (array, map, slice or string).

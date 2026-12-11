@@ -90,7 +90,7 @@ func (g *gen) typeEqFn(d *dynInfo) string {
 	switch {
 	case u.Kind == types.Struct && len(u.Fields) == 0:
 		body = "(void)a; (void)b; return true;"
-	case (g.template || g.anyKeys || errorValueType(d.t)) && (u.Kind == types.Struct || u.Kind == types.Array) && types.Hashable(d.t):
+	case (g.template || g.anyKeys || g.reflectEq || errorValueType(d.t)) && (u.Kind == types.Struct || u.Kind == types.Array) && types.Hashable(d.t):
 		ct := g.ctype(d.t)
 		body = fmt.Sprintf("return %s((const %s *)a, (const %s *)b);", g.keyEq(d.t), ct, ct)
 	case types.IsString(u):

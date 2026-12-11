@@ -5,7 +5,7 @@
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
 * Packages: GBC provides 129 of Go's 176 public packages (124 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 2563 of 3397 (75%), not counting `syscall`.
+* Functions and methods of the lowered packages: 2564 of 3397 (75%), not counting `syscall`.
 * Out of scope by design: 11 packages; not provided yet: 37.
 
 ## Lowered packages
@@ -112,7 +112,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `os/user` | 10 / 10 | 100% | 6 / 6 | 0 |
 | `path` | 8 / 8 | 100% | 0 / 0 | 0 |
 | `path/filepath` | 17 / 21 | 81% | 0 / 1 | 0 |
-| `reflect` | 49 / 158 | 31% | 6 / 13 | 45 |
+| `reflect` | 50 / 158 | 32% | 6 / 13 | 45 |
 | `regexp` | 40 / 48 | 83% | 1 / 1 | 0 |
 | `regexp/syntax` | 20 / 20 | 100% | 9 / 9 | 0 |
 | `runtime` | 9 / 51 | 18% | 1 / 12 | 1 |
@@ -325,7 +325,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### reflect
 
-`Append`, `AppendSlice`, `ArrayOf`, `ChanDir.String`, `ChanOf`, `Copy`, `DeepEqual`, `FuncOf`, `MakeChan`, `MakeFunc`, `MapIter.Reset`, `MapOf`, `Method.IsExported`, `NewAt`, `PointerTo`, `PtrTo`, `Select`, `SliceAt`, `SliceOf`, `StructOf`, `Swapper`, `Type.Align`, `Type.AssignableTo`, `Type.Bits`, `Type.CanSeq`, `Type.CanSeq2`, `Type.ChanDir`, `Type.Comparable`, `Type.ConvertibleTo`, `Type.FieldAlign`, `Type.FieldByIndex`, `Type.FieldByNameFunc`, `Type.Fields`, `Type.Implements`, `Type.In`, `Type.Ins`, `Type.IsVariadic`, `Type.Method`, `Type.MethodByName`, `Type.Methods`, `Type.NumIn`, `Type.NumMethod`, `Type.NumOut`, `Type.Out`, `Type.Outs`, `Type.OverflowComplex`, `Type.OverflowFloat`, `Type.OverflowInt`, `Type.OverflowUint`, `TypeAssert`, `TypeFor`, `Value.Addr`, `Value.Bytes`, `Value.Call`, `Value.CallSlice`, `Value.CanComplex`, `Value.CanConvert`, `Value.CanFloat`, `Value.CanInt`, `Value.CanUint`, `Value.Clear`, `Value.Close`, `Value.Comparable`, `Value.Complex`, `Value.Convert`, `Value.Equal`, `Value.FieldByIndex`, `Value.FieldByIndexErr`, `Value.FieldByNameFunc`, `Value.Fields`, `Value.Grow`, `Value.InterfaceData`, `Value.MapKeys`, `Value.Method`, `Value.MethodByName`, `Value.Methods`, `Value.NumMethod`, `Value.OverflowComplex`, `Value.OverflowFloat`, `Value.OverflowInt`, `Value.OverflowUint`, `Value.Pointer`, `Value.Recv`, `Value.Send`, `Value.Seq`, `Value.Seq2`, `Value.Set`, `Value.SetBool`, `Value.SetBytes`, `Value.SetCap`, `Value.SetComplex`, `Value.SetFloat`, `Value.SetInt`, `Value.SetIterKey`, `Value.SetIterValue`, `Value.SetLen`, `Value.SetMapIndex`, `Value.SetPointer`, `Value.SetString`, `Value.SetUint`, `Value.SetZero`, `Value.Slice`, `Value.Slice3`, `Value.TryRecv`, `Value.TrySend`, `Value.UnsafeAddr`, `Value.UnsafePointer`, `ValueError.Error`, `VisibleFields`
+`Append`, `AppendSlice`, `ArrayOf`, `ChanDir.String`, `ChanOf`, `Copy`, `DeepEqual`, `FuncOf`, `MakeChan`, `MakeFunc`, `MapIter.Reset`, `MapOf`, `Method.IsExported`, `NewAt`, `PointerTo`, `PtrTo`, `Select`, `SliceAt`, `SliceOf`, `StructOf`, `Swapper`, `Type.Align`, `Type.AssignableTo`, `Type.Bits`, `Type.CanSeq`, `Type.CanSeq2`, `Type.ChanDir`, `Type.Comparable`, `Type.ConvertibleTo`, `Type.FieldAlign`, `Type.FieldByIndex`, `Type.FieldByNameFunc`, `Type.Fields`, `Type.Implements`, `Type.In`, `Type.Ins`, `Type.IsVariadic`, `Type.Method`, `Type.MethodByName`, `Type.Methods`, `Type.NumIn`, `Type.NumMethod`, `Type.NumOut`, `Type.Out`, `Type.Outs`, `Type.OverflowComplex`, `Type.OverflowFloat`, `Type.OverflowInt`, `Type.OverflowUint`, `TypeAssert`, `TypeFor`, `Value.Addr`, `Value.Bytes`, `Value.Call`, `Value.CallSlice`, `Value.CanComplex`, `Value.CanConvert`, `Value.CanFloat`, `Value.CanInt`, `Value.CanUint`, `Value.Clear`, `Value.Close`, `Value.Comparable`, `Value.Complex`, `Value.Convert`, `Value.FieldByIndex`, `Value.FieldByIndexErr`, `Value.FieldByNameFunc`, `Value.Fields`, `Value.Grow`, `Value.InterfaceData`, `Value.MapKeys`, `Value.Method`, `Value.MethodByName`, `Value.Methods`, `Value.NumMethod`, `Value.OverflowComplex`, `Value.OverflowFloat`, `Value.OverflowInt`, `Value.OverflowUint`, `Value.Pointer`, `Value.Recv`, `Value.Send`, `Value.Seq`, `Value.Seq2`, `Value.Set`, `Value.SetBool`, `Value.SetBytes`, `Value.SetCap`, `Value.SetComplex`, `Value.SetFloat`, `Value.SetInt`, `Value.SetIterKey`, `Value.SetIterValue`, `Value.SetLen`, `Value.SetMapIndex`, `Value.SetPointer`, `Value.SetString`, `Value.SetUint`, `Value.SetZero`, `Value.Slice`, `Value.Slice3`, `Value.TryRecv`, `Value.TrySend`, `Value.UnsafeAddr`, `Value.UnsafePointer`, `ValueError.Error`, `VisibleFields`
 
 ### regexp
 

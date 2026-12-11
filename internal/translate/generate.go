@@ -643,6 +643,11 @@ func (t *translator) genFields(fl *ast.FieldList) {
 			if t.nilable[v] {
 				pt = nilableType(pt) // 0058 decision 4
 			}
+			if v != nil && t.rmVars[v] && isReflectValue(ty) {
+				// a settable Value (0057 decision 9), split from read-only
+				// ones declared with it (0075 decision 5)
+				pt = strings.Replace(pt, "reflect.Value", "reflect.MutValue", 1)
+			}
 			if l := t.paramLifetime(v); l != "" && strings.HasSuffix(pt, "]") {
 				pt = strings.TrimSuffix(pt, "]") + ", " + l + "]" // a named lifetime (0025)
 			} else if m == mRef && t.syncIfaces[v] && strings.HasSuffix(pt, "]") {

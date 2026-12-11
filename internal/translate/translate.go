@@ -434,6 +434,7 @@ type translator struct {
 	rmValueOf map[*ast.CallExpr]bool
 	rmArgs    map[*ast.CallExpr]bool
 	rmOwnArg  map[*ast.CallExpr]bool // reflect.ValueOf(x) unwrapped to an owned x
+	rb        reflBuild              // values built by reflect (reflbuild.go, 0075)
 	uses      map[*types.Var][]*ast.Ident
 	funcs     map[*types.Func]*ast.FuncDecl
 	neverNil  map[*types.Var]bool // pointer parameters no call passes nil (nilfold.go)

@@ -28,8 +28,18 @@ tasks:
       - "fail fixtures (Go input, translate/fail with CANNOT at Go positions or fail/ with ERROR): a built pointer used after it is stored, a built value stored twice, a built value stored into its own field, SetInt on a reflect.Zero result and SetLen on a MakeSlice result (Go panics: unaddressable), a store of a built value from another function's parameter keeps today's report; each with its message"
       - "make sanitize green on the run fixture; go test ./internal/translate ./internal/driver (reflect, translate fixtures) green"
       - "docs/limitations.md (reflect: built values moved into their target, no use after the store), docs/gbc_vs_go.md and docs/testing.md updated in the same commit"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane f)"
+    since: 2026-12-11
+    evidence:
+      - "internal/translate/reflbuild.go (anchors as hoisted temporaries, Take on stores, use-after-store and self-store reports, unaddressable setters on MakeMap/MakeSlice/Zero reported, x = reflect.Append(x, e) in place, New(t).Interface() owned, Zero(t).Interface() == v.Interface() as v.Equal, mixed var specs split); reflectmut.go hooks; generate.go: settable parameters split from read-only ones in a parameter list"
+      - "reflect.Value.Equal added (stdlib/gosrc/reflect/value_gbc.go, runtime vEqual, codegen emits struct/array == in programs calling it); TestStdDifferentialReflect gains Equal cases (equal ints, mismatched types, structs, -0 == 0, arrays, slices panic): ok"
+      - "testdata/run/reflect_build.go (gocompat; output equal to go run, checked 2026-12-11): unifyMap, currentKey/currentVal with skipped entries, nilValue, addrVal, pointer field built/stored, early return and recovered panic before the store, x = reflect.Append(x, reflect.Zero(t)), New(t).Interface().(Encoder), Zero(t).Interface() == v.Interface(), func(data, rv reflect.Value), var dst, src reflect.Value; Res Drop counter read while built values live (0 in both), leak check clean"
+      - "testdata/translate/reflect_build.go with .gbc.golden and .report.golden; testdata/translate/fail/reflect_build.go (used after store, stored twice, into itself, SetInt on Zero, SetLen on MakeSlice, outer-block assignment, store from another function's parameter keeps the SetFrom/clone report); translate/fail/reflect_setters.go lost fromNew, makerOutside and mixedDecl (now translated)"
+      - "go test ./internal/driver -run 'TestRunFixtures/.*reflect.*|TestFailFixtures/.*reflect.*|TestStdDifferential(Binary)?Reflect|TestGBCSyntax': ok; GBC_SANITIZE=1 -run 'TestRunFixtures/.*reflect.*|TestGBCSyntaxRunFixtures/reflect.*': ok"
+      - "go test -timeout 60m ./internal/translate ./stdlib/lower ./internal/gotest: ok; go vet ./..., gofmt: ok; go run ./scripts/stdcov (docs/stdlib-coverage.md refreshed)"
+      - "defaults taken under the human's delegation of 2026-12-10 (pending review): recorded in 0075 'Implementation (M92 T2)'"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T3
     description: "0075 decision 2 (B), the human 2026-12-09 (translator): a translated function whose result is a settable reflect.Value returns reflect.MutValue[a] with a the lifetime of its one settable Value parameter, or of its one any/pointer parameter lent mutably; callers that use their argument again pass a reborrow; functions whose settable result may come from two parameters, or from a local, stay reported with the reason"
     deps: [T2]

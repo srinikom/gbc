@@ -75,6 +75,7 @@ func (t *translator) planReflectMut() {
 	t.rmValueOf = map[*ast.CallExpr]bool{}
 	t.rmArgs = map[*ast.CallExpr]bool{}
 	t.rmOwnArg = map[*ast.CallExpr]bool{}
+	t.resetReflBuild()
 	parent := map[any]any{}
 	var order []any // nodes in source order (deterministic reports)
 	var find func(k any) any
@@ -134,6 +135,7 @@ func (t *translator) planReflectMut() {
 		node any
 	}
 	var seeds []seed
+	var stored []any // stored Values (Set and SetMapIndex arguments)
 	var curFn []*types.Func
 	for _, f := range t.files {
 		ast.Inspect(f, func(n ast.Node) bool {
@@ -142,6 +144,12 @@ func (t *translator) planReflectMut() {
 				fn, _ := t.info.Defs[n.Name].(*types.Func)
 				curFn = append(curFn[:0], fn)
 			case *ast.AssignStmt:
+				if t.reflSelfAppend(n) {
+					// x = reflect.Append(x, e): in place on a built
+					// x (0075 decision 6), checked below
+					t.rb.selfApp[n] = true
+					return true
+				}
 				if len(n.Lhs) == len(n.Rhs) {
 					for i, l := range n.Lhs {
 						id, ok := l.(*ast.Ident)
@@ -192,6 +200,20 @@ func (t *translator) planReflectMut() {
 						}
 					}
 				}
+				if recv, name := t.reflMethod(n); recv != nil && (name == "Set" || name == "SetMapIndex") {
+					// a stored Value: its group is settable if a
+					// constructor built it (decided below)
+					for _, a := range n.Args {
+						if t.reflValueOfArg(a) == nil && t.reflMakerArg(a) == nil && !t.reflZeroArg(a) && t.reflCallOf(a, "Append") == nil && !t.reflNilValue(a) {
+							// a parameter's Value is not built here
+							// (0075 decision 7: today's reports)
+							if r := root(a); r != nil && !t.reflParam(r) {
+								find(r)
+								stored = append(stored, r)
+							}
+						}
+					}
+				}
 				if recv, name := t.reflMethod(n); recv != nil && reflSetters[name] {
 					r := root(recv)
 					if r == nil {
@@ -209,6 +231,17 @@ func (t *translator) planReflectMut() {
 	mutRoots := map[any]bool{}
 	for _, s := range seeds {
 		mutRoots[find(s.node)] = true
+	}
+	built := map[any]bool{} // groups holding a constructor's result
+	for _, k := range order {
+		if c, ok := k.(*ast.CallExpr); ok && reflMakers[t.reflFunc(c)] {
+			built[find(k)] = true
+		}
+	}
+	for _, r := range stored {
+		if built[find(r)] {
+			mutRoots[find(r)] = true
+		}
 	}
 	for _, k := range order {
 		if !mutRoots[find(k)] {
@@ -228,11 +261,20 @@ func (t *translator) planReflectMut() {
 				}
 				t.rmValueOf[k] = true
 			case reflMakers[name]:
+				// an owned anchor (0075 decisions 1 and 8)
 				reported[k] = true
-				t.errorf(k.Pos(), "reflect.%s's result is navigated and set: in GBC it is an owned any (docs/design/0057-reflect-mutvalue.md decision 7); pass it directly to Set", name)
+				if t.reflAnchorable(k, name) {
+					t.rb.anchor[k] = true
+				}
 			default:
 				t.errorf(k.Pos(), "a reflect.Value made by this call is set: GBC's reflect.MutValue is made only by reflect.ValueOf of a pointer (docs/design/0057-reflect-mutvalue.md)")
 			}
+		}
+	}
+	t.planVarAnchors()
+	for as := range t.rb.selfApp {
+		if t.rb.varAnchor[t.varOf(as.Lhs[0])] == nil {
+			delete(t.rb.selfApp, as) // not built here: reported below
 		}
 	}
 	t.planReflSetArgs(reported)
@@ -262,7 +304,7 @@ func (t *translator) reflMutExpr(e ast.Expr) bool {
 		if t.reflFunc(e) == "Indirect" && len(e.Args) == 1 {
 			return t.reflMutExpr(e.Args[0])
 		}
-		return t.rmValueOf[e]
+		return t.rmValueOf[e] || t.rb.anchor[e]
 	}
 	return false
 }
@@ -276,6 +318,19 @@ func (t *translator) planReflSetArgs(reported map[*ast.CallExpr]bool) {
 	for c := range reported {
 		ok[c] = true
 	}
+	stores := map[ast.Expr]*ast.CallExpr{}
+	for as := range t.rb.selfApp {
+		c := t.reflCallOf(as.Rhs[0], "Append")
+		ok[c] = true
+		switch a := unparen(c.Args[1]); {
+		case t.reflValueOfArg(a) != nil:
+			t.rmOwnArg[a.(*ast.CallExpr)] = true
+		case t.reflZeroArg(a):
+			ok[a.(*ast.CallExpr)] = true
+		default:
+			t.errorf(a.Pos(), "reflect.Append of a Value other than reflect.ValueOf(x) or reflect.Zero(t) to a value built by reflect: GBC appends an owned value in place (docs/design/0075-reflect-build-then-store.md decision 6)")
+		}
+	}
 	for _, f := range t.files {
 		ast.Inspect(f, func(n ast.Node) bool {
 			call, isCall := n.(*ast.CallExpr)
@@ -283,7 +338,22 @@ func (t *translator) planReflSetArgs(reported map[*ast.CallExpr]bool) {
 				return true
 			}
 			recv, name := t.reflMethod(call)
-			if recv == nil || !t.reflMutExpr(recv) {
+			if recv == nil {
+				return true
+			}
+			if name == "Interface" && len(call.Args) == 0 {
+				// reflect.New(t).Interface(): the owned any itself
+				// (0075 decision 4)
+				if c, isC := unparen(recv).(*ast.CallExpr); isC && reflMakers[t.reflFunc(c)] && !t.rb.anchor[c] {
+					ok[c] = true
+					t.rb.ifaceOwn[c] = call
+				}
+				return true
+			}
+			if !t.reflMutExpr(recv) {
+				return true
+			}
+			if reflSetters[name] && t.reflNotAddressable(call, recv, name) {
 				return true
 			}
 			switch name {
@@ -302,6 +372,14 @@ func (t *translator) planReflSetArgs(reported map[*ast.CallExpr]bool) {
 				case t.reflAppendArg(recv, a) != nil:
 					ok[unparen(a).(*ast.CallExpr)] = true
 					t.rmOwnArg[unparen(unparen(a).(*ast.CallExpr).Args[1]).(*ast.CallExpr)] = true
+				case t.reflAnchorOf(a) != nil:
+					// a value built here: moved out (0075 decision 1 (B))
+					if t.reflAnchorOf(a) == t.reflAnchorOf(recv) {
+						t.errorf(a.Pos(), "reflect.Value.Set of a value built by reflect into itself: GBC cannot move a value into a place inside it (docs/design/0075-reflect-build-then-store.md)")
+						return true
+					}
+					t.rb.take[a] = true
+					stores[a] = call
 				case t.reflCallOf(a, "Append") != nil:
 					ok[t.reflCallOf(a, "Append")] = true
 					t.errorf(a.Pos(), "reflect.Append of a Value other than the one set, or of several values: GBC's Append appends one value to the Value it is called on; write v.Set(reflect.Append(v, reflect.ValueOf(x)))")
@@ -335,8 +413,15 @@ func (t *translator) planReflSetArgs(reported map[*ast.CallExpr]bool) {
 					case t.reflNilValue(a):
 					case t.reflMakerArg(a) != nil:
 						ok[t.reflMakerArg(a)] = true
+					case t.reflAnchorOf(a) != nil:
+						if t.reflAnchorOf(a) == t.reflAnchorOf(recv) {
+							t.errorf(a.Pos(), "reflect.Value.SetMapIndex of a value built by reflect into itself: GBC cannot move a value into a place inside it (docs/design/0075-reflect-build-then-store.md)")
+							return true
+						}
+						t.rb.take[a] = true
+						stores[a] = call
 					default:
-						t.errorf(a.Pos(), "reflect.Value.SetMapIndex argument: GBC's SetMapIndex takes owned values; pass reflect.ValueOf(x), reflect.Value{} or a reflect constructor")
+						t.errorf(a.Pos(), "reflect.Value.SetMapIndex argument: GBC's SetMapIndex takes owned values; pass reflect.ValueOf(x), reflect.Value{}, a reflect constructor or a value built by one in this function")
 						return true
 					}
 				}
@@ -345,6 +430,10 @@ func (t *translator) planReflSetArgs(reported map[*ast.CallExpr]bool) {
 			return true
 		})
 	}
+	for c := range t.rb.anchor {
+		ok[c] = true
+	}
+	t.planReflStoreUses(stores)
 	for _, f := range t.files {
 		ast.Inspect(f, func(n ast.Node) bool {
 			if call, isCall := n.(*ast.CallExpr); isCall && !ok[call] {
@@ -442,6 +531,7 @@ func (t *translator) reflPureNav(e ast.Expr) bool {
 
 // genReflectMut writes file f's rewrites for the mutable groups.
 func (t *translator) genReflectMut(f *ast.File) {
+	t.genReflBuild(f)
 	if len(t.rmVars) == 0 && len(t.rmValueOf) == 0 {
 		return
 	}
@@ -449,10 +539,10 @@ func (t *translator) genReflectMut(f *ast.File) {
 	ast.Inspect(f, func(n ast.Node) bool {
 		switch n := n.(type) {
 		case *ast.Field:
-			t.reflRetype(n.Type, n.Names)
+			t.reflRetype(n.Type, n.Names, nil)
 		case *ast.ValueSpec:
 			if n.Type != nil {
-				t.reflRetype(n.Type, n.Names)
+				t.reflRetype(n.Type, n.Names, n)
 			}
 		case *ast.CallExpr:
 			calls = append(calls, n)
@@ -528,7 +618,7 @@ func (t *translator) genReflectMut(f *ast.File) {
 
 // reflRetype rewrites the type reflect.Value of a declaration whose
 // names are settable to reflect.MutValue.
-func (t *translator) reflRetype(typ ast.Expr, names []*ast.Ident) {
+func (t *translator) reflRetype(typ ast.Expr, names []*ast.Ident, spec *ast.ValueSpec) {
 	sel, ok := unparen(typ).(*ast.SelectorExpr)
 	if !ok || !isReflectValue(t.typeOf(typ)) || len(names) == 0 {
 		return
@@ -543,7 +633,27 @@ func (t *translator) reflRetype(typ ast.Expr, names []*ast.Ident) {
 	case n == len(names):
 		t.replaceNode(sel.Sel, "MutValue")
 	case n > 0:
-		t.errorf(names[0].Pos(), "settable and read-only reflect.Values declared together: declare them separately")
+		// split when emitted (0075 decision 5): each name gets its own
+		// type, the last one keeps the declared type's text
+		pkg := t.srcOf(sel.X)
+		if spec != nil {
+			t.reflSplitSpec(spec, pkg)
+			return
+		}
+		for i, id := range names {
+			v, _ := t.info.Defs[id].(*types.Var)
+			ty := "Value"
+			if v != nil && t.rmVars[v] {
+				ty = "MutValue"
+			}
+			if i == len(names)-1 {
+				if ty == "MutValue" {
+					t.replaceNode(sel.Sel, ty)
+				}
+				continue
+			}
+			t.wrapNode(id, "", " "+pkg+"."+ty, lvAdapt)
+		}
 	}
 }
 
@@ -602,6 +712,8 @@ func (t *translator) reflSetArgs(call *ast.CallExpr, recv ast.Expr, name string)
 		case t.reflAppendArg(recv, a) != nil:
 			t.replaceNode(sel.Sel, "Append")
 			unwrap(a, t.reflAppendArg(recv, a))
+		case t.rb.take[a]:
+			// moved out with Take (genReflBuild)
 		default:
 			t.replaceNode(sel.Sel, "SetFrom") // a read-only Value: cloned
 		}

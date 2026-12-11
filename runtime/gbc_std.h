@@ -1386,6 +1386,15 @@ static inline int64_t gbc_std_reflect_tFieldFlags(uint64_t p, int64_t i) { retur
 static inline uint64_t gbc_std_reflect_vKind(gbc_iface v) { const gbc_rtype *r = gbc_rf_rt(v); return r ? r->kind : 0; }
 static inline uint64_t gbc_std_reflect_vType(gbc_iface v) { return (uint64_t)(uintptr_t)gbc_rf_rt(v); }
 static inline gbc_iface gbc_std_reflect_vNil(gbc_iface v) { (void)v; return (gbc_iface){NULL, NULL}; }
+/* Value.Equal: x == y as Go's == (both dynamic values already): 1 or 0,
+ * -1 when the type has no == (not comparable, or none kept: codegen
+ * emits struct and array == in programs calling reflect's Equal) */
+static int64_t gbc_std_reflect_vEqual(gbc_iface x, gbc_iface y) {
+	if (!x.vt || !y.vt) return !x.vt && !y.vt;
+	if (x.vt->type->rt != y.vt->type->rt) return 0;
+	if (!y.vt->type->eq) return -1;
+	return y.vt->type->eq(x.data, y.data) ? 1 : 0;
+}
 /* an interface-kind value's dynamic value; any other value itself */
 static inline gbc_iface gbc_std_reflect_vIface(gbc_iface v) {
 	const gbc_rtype *r = gbc_rf_rt(v);
