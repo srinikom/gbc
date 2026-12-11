@@ -129,6 +129,11 @@ testdata/translate/fail/nilarg.go).
    dereferenced before any nil test is now rejected by decision 3 where
    M37 accepted it and panicked at run time when nil (Go panics too); the
    corpus and fixtures are re-run to measure it (milestone acceptance).
+   Amendment (maintenance fix, 2026-12-11): a pointer parameter the
+   body never uses is nil-able too when its function is called only by
+   name (not a method, not a function value), so a nil argument is lent
+   as the nil box instead of a dereference that panicked where Go does
+   not (`testdata/run/nil_unused_params.go`).
 
 5. **Interfaces holding a nil `*T` stay as today.** GBC converts a nil
    box to a nil interface (a known divergence: `var i I = p` with `p ==

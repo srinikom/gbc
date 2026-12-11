@@ -22,6 +22,14 @@ import (
 // named lifetime.
 func (t *translator) planNilable() {
 	t.nilable = map[*types.Var]bool{}
+	// functions used other than by a call of their name (function
+	// values, also those a library call takes as handlers)
+	notCalled := map[*types.Func]bool{}
+	for id, obj := range t.info.Uses {
+		if fn, ok := obj.(*types.Func); ok && !t.calledName(id) {
+			notCalled[fn.Origin()] = true
+		}
+	}
 	for _, fn := range t.funcList {
 		fd := t.funcs[fn]
 		if fd.Recv != nil {
@@ -37,13 +45,24 @@ func (t *translator) planNilable() {
 				}
 			}
 		}
+		// A parameter the body never uses is nil-able too (maintenance
+		// fix of 2026-12-11): Go passes a nil pointer to it without a
+		// dereference, so GBC lends the box (&p, nil when p is) rather
+		// than its pointee (&*p, which panics on nil). Only for functions
+		// called by name: a method may implement an interface and a
+		// function value must match its func type, whose parameters are
+		// not nil-able. Not when lowering the standard library, whose
+		// !gbc twins (stub bodies with unused parameters) must keep the
+		// modes their gbc files declare.
+		unusedOK := t.opts.StdPath == "" && fd.Recv == nil && !t.valueFuncs[fn] && !notCalled[fn]
 		for _, fl := range fd.Type.Params.List {
 			for _, n := range fl.Names {
 				v, _ := t.info.Defs[n].(*types.Var)
 				if v == nil || !t.nilableTarget(v) {
 					continue
 				}
-				if _, life := t.lifeParams[v]; life || !t.comparedWithNil(v) {
+				unused := unusedOK && len(t.uses[v]) == 0
+				if _, life := t.lifeParams[v]; life || !t.comparedWithNil(v) && !unused {
 					continue // M37's box form: only a field of it is compared
 				}
 				switch t.modes[v] {
@@ -51,6 +70,10 @@ func (t *translator) planNilable() {
 					t.modes[v], t.nilable[v] = mRef, true
 				case mMutBox:
 					t.modes[v], t.nilable[v] = mMut, true
+				case mRef, mMut:
+					if unused {
+						t.nilable[v] = true
+					}
 				}
 			}
 		}
