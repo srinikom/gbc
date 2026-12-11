@@ -1,0 +1,7 @@
+h1:01e6b126353e85496fb6fefd014d9fd0ad5fff424b16cf863bc07c8a479a40d7 <nil>
+a.txt="again";sub/b.txt="beta";a.txt="again"; <nil>
+ file "nope.txt" not found in zip
+true
+h1:29cc624814970c1fce0907f311427806decc3af4402a071744c936ffcabc9514 <nil>
+mod@v1/a.txt="alpha";mod@v1/sub/b.txt="beta"; <nil>
+true

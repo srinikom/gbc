@@ -331,8 +331,16 @@ tasks:
       - "run fixture (gocompat): dirhash's HashZip shape over a zip written to a temporary file (zfiles lookups, a missing name's error) and HashDir's osOpen closure capturing dir and prefix, through a Hash-typed parameter; output equal to go run"
       - "fail fixtures: the slice changed while the index map is live keeps a borrow error; a Hash implementation that stores open keeps an error"
       - "re-run x/mod/sumdb/dirhash and record its next blocker in progress/M94 and docs/ecosystem.md"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane a)"
+    since: "2026-12-10"
+    evidence:
+      - "decision: (A), recorded in planning (2026-12-09, progress/M94 Decisions) and confirmed as the default taken under the human's delegation of 2026-12-10 (pending review); 0072 'Implementation (M94 T19)'. translator indexmaps.go (Go-source pre-pass: map[K]*T of range values of one slice -> map[K]int of index+1, reads f := m[k]; if f == nil {...} -> index, nil-element test and f := S[i-1]), lentfuncs.go lentFuncArg + modes.go argEffect (a closure passed to a func(...) parameter is lent, so osOpen/zipOpen stay borrowing closures); docs limitations.md, testing.md"
+      - "run fixture testdata/run/index_map.go (gocompat): HashZip over a zip written to a temporary file (zfiles lookups through Hash1 and a listing Hash, a missing name's error, a duplicate name whose last entry wins, a named range index), HashDir's osOpen capturing dir and prefix through a Hash-typed parameter, a missing file's error; output equal to go run; leak check ok (go test ./internal/driver -run 'TestRunFixtures/index_map$' and TestGoCompat/index_map$ ok)"
+      - "fail fixtures: testdata/fail/index_map_changed.go (the slice re-sliced, or an element replaced, while the map lives keeps the map of pointers and its 'cannot copy element of non-copyable type *File' error), testdata/fail/lent_func_arg_kept.go (a Hash implementation that stores open takes *func and cannot be converted to Hash: 'cannot use Keep (type func([]string, *func(string) string) string) as type func([]string, func(string) string) string'); go test ./internal/driver -run 'TestFailFixtures/(index_map_changed|lent_func_arg_kept)$' ok"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/index_map$' ok"
+      - "corpus: GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/golang.org_x_mod$' -count=1 -v: x/mod/sumdb/dirhash blocked:translate -> ok, tests blocked:translate -> tests:same (manifest line edited); no other x/mod status changed; progress/M94 and docs/ecosystem.md 'M94 re-runs' T19"
+      - "checks: make fmt-check, go vet ./..., genroadmap -check ok; go test ./stdlib/lower ok (130 s); go test ./internal/translate: every test ok except TestTranslateCorpus/run/put_back_capture, T21's fixture already in the worktree while the package was compiled before T21's code (it passes with T21, see T21's evidence); full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T21
     description: "x/mod/module's deferred closure that wraps a named error result: `defer func() { if err != nil { err = &E{Err: err} } }()` is rejected with \"cannot move captured variable err out of a borrowing closure\" (repro: progress/M94 T1, scratch m94-t1/m1; the same shape as M18's named-results deferred closures). Lower it so the closure moves the result out and back (or rewrite the defer at the function's exits as M91 T3 does), without weakening any rejection of a closure that keeps the moved value."
     deps: []

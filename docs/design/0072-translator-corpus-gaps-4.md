@@ -1230,6 +1230,42 @@ parameter of the `Hash` function type.
 **Recommendation: (A)**: sound by construction, translator-only; (B)
 left for a plan that needs borrowing containers more broadly.
 
+**Implementation (M94 T19).** Decision: (A), recorded in planning
+(2026-12-09) and confirmed as the default taken under the human's
+delegation of 2026-12-10 (pending review).
+
+* The index map is a Go-source pre-pass (indexmaps.go, beside
+  offsetfields.go's rewrites). A local `m := make(map[K]*T)` (or
+  `map[K]*T{}`) qualifies when every use of `m` is a store `m[k] = v`
+  with `v` the value variable of a `for _, v := range S` around it (`S`
+  a `[]*T`, the same `S` for every store, neither `v` nor a named index
+  written in the body) or a read `f := m[k]` directly followed by `if f
+  == nil { ... }` (no init, no else, ending in a return or a panic, `f`
+  not used inside it nor written later). `S` is a path of fields from a
+  local variable or parameter `r` that every read sees as itself, and
+  `r` is used, outside deferred calls, only to read: no assignment of
+  `r`, of a field or an element on its path, no `&`, no method call, no
+  call argument, no copy of a slice header. Then
+  `map[K]*T` becomes `map[K]int`, the store `m[k] = i + 1` (`i` the
+  range's index, a fresh `_gbcixN` for `_`), and the read
+  `_gbcixN := m[k]; if _gbcixN == 0 || S[_gbcixN-1] == nil { ... };
+  f := S[_gbcixN-1]`: a nil element of `S` takes the nil branch as in
+  Go, and a later store of the same key wins as in Go. Any other shape
+  keeps the map of pointers and its error.
+* 7o for the closures: an argument of unnamed function type is lent
+  (not moved, so a local variable holding a literal stays a borrowing
+  closure) when the parameter it is passed to has the borrowed type
+  `func(...)`: a `func(...)` parameter of a declared function that does
+  not own it (not stored, nil-compared or captured by a goroutine, 0066
+  decision 7, 0072 7c, d), a lent parameter (7o), or a `func(...)`
+  parameter of the signature of a local variable or parameter whose
+  type is a defined function type of the program or an unnamed function
+  type (`hash(files, osOpen)` with `hash Hash`). `Hash`'s `open` was
+  already the borrowed `func(...)` (a parameter inside a function type);
+  a function of type `Hash` that keeps `open` takes an owning `*func`
+  and cannot be converted to `Hash` (the existing "cannot use ... as
+  type" error), so no check of the type's functions is needed.
+
 ## Examples
 
 Accepted after M94 (subject to the decisions above):

@@ -250,3 +250,57 @@ func (t *translator) lentFuncType(ty types.Type) string {
 	}
 	return b.String()
 }
+
+// lentFuncArg reports whether argument e of call, a closure of an
+// unnamed function type, is lent to the callee: the parameter it is
+// passed to has the borrowed GBC type func(...) (0072 decision 13,
+// dirhash's hash(files, osOpen) through a Hash). Such a parameter is a
+// func(...) parameter of a declared function of the program that does
+// not own it (goCapturedParam), a lent parameter (lentParam), or a
+// func(...) parameter of the signature of a local variable or parameter
+// of a defined function type of the program or of an unnamed function
+// type, called directly. A variable holding a literal passed only there
+// stays a borrowing closure; the checker verifies the callee does not
+// keep it.
+func (t *translator) lentFuncArg(call *ast.CallExpr, e ast.Expr) bool {
+	if _, ok := t.typeOf(e).(*types.Signature); !ok {
+		return false
+	}
+	if _, ok := t.parent[call].(*ast.GoStmt); ok {
+		return false
+	}
+	if v := t.argParam(call, e); v != nil {
+		if _, ok := v.Type().(*types.Signature); ok {
+			return !t.goCapturedParam(v)
+		}
+		return t.lentParam(v)
+	}
+	if t.calleeFunc(call) != nil {
+		return false // a library function, a method or a variadic slot
+	}
+	if tv, ok := t.info.Types[call.Fun]; ok && tv.IsType() {
+		return false
+	}
+	id, ok := unparen(call.Fun).(*ast.Ident)
+	if !ok {
+		return false
+	}
+	fv, ok := t.info.Uses[id].(*types.Var)
+	if !ok || fv.Pkg() == nil || !t.local(fv.Pkg()) || t.global(fv) {
+		return false
+	}
+	ft := fv.Type()
+	if _, named := ft.(*types.Named); named && !t.namedFuncType(ft) {
+		return false
+	}
+	sig, ok := ft.Underlying().(*types.Signature)
+	if !ok {
+		return false
+	}
+	i := argIndex(call, e)
+	if i < 0 || i >= sig.Params().Len() || sig.Variadic() && i >= sig.Params().Len()-1 {
+		return false
+	}
+	_, ok = sig.Params().At(i).Type().(*types.Signature)
+	return ok
+}

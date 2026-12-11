@@ -923,6 +923,9 @@ func (t *translator) argEffect(call *ast.CallExpr, n ast.Expr, escape func() eff
 		}
 		return effRead
 	}
+	if t.lentFuncArg(call, n) {
+		return effRead // a closure lent to a func(...) parameter (lentfuncs.go)
+	}
 	if fn := t.calleeFunc(call); fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "fmt" {
 		if strings.HasPrefix(fn.Name(), "Fprint") && i == 0 {
 			if t.writerIsMut(t.typeOf(n)) {

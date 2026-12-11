@@ -228,6 +228,16 @@ items: [ROADMAP.md](../ROADMAP.md).
   `slices.Delete` says `[:j] with capacity len` where GBC says
   `[j:len]`, and Go's `slices.Insert` with `i` past the capacity says
   `[i:len]` where GBC says `[:i] with capacity cap`.
+  A local `map[K]*T` of pointers into one slice of `*T` (M94 T19, 0072
+  decision 13 (A), dirhash's `zfiles`) is lowered to a map of indexes
+  only in one shape: stores `m[k] = v` of the value variable of a range
+  over the slice, reads `f := m[k]` directly followed by `if f == nil`
+  leaving the function, the slice a field path of a local or parameter
+  that the function only reads (deferred calls aside). Other uses of
+  the map (`len`, `delete`, a range over it, a read elsewhere) or a
+  slice changed while it lives keep the map of pointers, rejected as a
+  copy of a non-copyable element. Maps holding borrows in general
+  (`map[K]ref[T]`, 13 (B)) are not provided.
   An owned local slice assigned a view of itself that is neither
   resized nor copied (`x = x[1:]` of elements whose copy is not exact,
   `s1, s2 = trim(s1, s2)` with results borrowing the arguments) is

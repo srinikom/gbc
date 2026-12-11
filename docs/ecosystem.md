@@ -351,6 +351,15 @@ changed.
 |---|---|---|---|---|
 | `samber/lo/parallel` | blocked:translate | unchanged | `make([]R, n)`, `var z T` and the range copies of `T` translate (`R zeroable`, `T copyable`); `slice.go:15`/`56` goroutines writing `result[_i]` ("cannot borrow result as mutable more than once at a time": disjoint elements written from goroutines), then `slice.go:76`/`96` `GroupBy`/`PartitionBy` calling that `Map` ("func literal does not match inferred type"; not seen with a `Map` without goroutines, so tied to its `go` statement) | no plan |
 
+**T19, dirhash: an index map and closures lent through `Hash` (0072
+decision 13 (A), 2026-12-10).** Re-run of x/mod (same command, `-run
+'TestEcosystem$/modules/golang.org_x_mod$'`); dirhash's line edited in
+`ecosystem/manifest.txt`, no other x/mod status changed.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `x/mod/sumdb/dirhash` | blocked:translate, tests blocked:translate | ok, tests ok (`tests:same`) | — (`zfiles` is a map of indexes into `z.File`; `osOpen` and `zipOpen` borrow, lent to `hash`'s `open`) | — |
+
 ## M82 re-runs (image)
 
 **T1 decision 5 (a `//gbc:unsupported` library call is a translate
