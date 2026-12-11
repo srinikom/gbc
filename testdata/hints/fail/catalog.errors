@@ -1,5 +1,5 @@
 gbc.hints:2: unknown directive //gbc:shard (did you mean //gbc:shared?)
-gbc.hints:3: //gbc:clone applies to a statement, which a hint cannot address
+gbc.hints:3: //gbc:clone applies to a field or a type, not a function
 gbc.hints:4: //gbc:take applies to a statement, which a hint cannot address
 gbc.hints:5: //gbc:weak applies to a field, not a type
 gbc.hints:6: //gbc:param applies to a function or an interface method, not a field

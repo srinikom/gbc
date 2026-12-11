@@ -35,6 +35,8 @@ func TestParseHints(t *testing.T) {
 		"field|Node||parent|//gbc:weak",
 		"interface method|Store||Put|//gbc:mut",
 		`function|||Dump|//gbc:unsupported "uses reflect"`,
+		"field|Node||label|//gbc:clone",
+		"type|||Leaf|//gbc:clone",
 		"example.com/other/pool@v0.3.1-0.20240101000000-abcdef123456",
 		"type|||Pool|//gbc:shared sync",
 		"field|Pool||mu|//gbc:guards items free",

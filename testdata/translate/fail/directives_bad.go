@@ -92,7 +92,7 @@ func (c *Config) Close() error { return nil }
 //gbc:unsupported // CANNOT "//gbc:unsupported: one \"reason\" expected"
 func F() {}
 
-//gbc:clone // CANNOT "//gbc:clone applies to a statement, not a function"
+//gbc:clone // CANNOT "//gbc:clone applies to a statement or a field or a type, not a function"
 func G() {}
 
 //gbc:move // CANNOT "//gbc:move applies to a statement, not a function"

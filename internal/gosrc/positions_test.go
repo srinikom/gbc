@@ -25,6 +25,7 @@ func fixtureFlags(src []byte) translate.Options {
 			for _, w := range strings.Fields(f) {
 				o.Clone = o.Clone || w == "-clone"
 				o.RC = o.RC || w == "-rc"
+				o.Strict = o.Strict || w == "-strict"
 			}
 		}
 	}

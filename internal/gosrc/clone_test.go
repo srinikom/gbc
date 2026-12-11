@@ -62,6 +62,55 @@ func TestCloneSites(t *testing.T) {
 	}
 }
 
+// TestCloneFields (M97 T1): testdata/gosrc/clone_fields.go marks a
+// field, a type and a field //gbc:clone (docs/design/0073-borrowing-
+// struct-shapes.md decisions 1 (A) and 2); gbc prints clone_fields.out
+// and go run what the file's comment documents (the class 2 difference:
+// writes after the store, an append into a stored sub-slice's spare
+// capacity). -explain lists one note per marked field; without the
+// directives the program is rejected.
+func TestCloneFields(t *testing.T) {
+	const file = "../../testdata/gosrc/clone_fields.go"
+	src, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	section := func(head string) string {
+		_, rest, _ := strings.Cut(string(src), "// "+head+"\n//\n")
+		var b strings.Builder
+		for _, l := range strings.Split(rest, "\n") {
+			if !strings.HasPrefix(l, "//\t") {
+				break
+			}
+			b.WriteString(strings.TrimPrefix(l, "//\t") + "\n")
+		}
+		return b.String()
+	}
+	got := buildRun(t, Compile([]string{file}, Options{}))
+	want, _ := os.ReadFile(strings.TrimSuffix(file, ".go") + ".out")
+	if !bytes.Equal(got, want) || string(got) != section("gbc prints (clone_fields.out):") {
+		t.Errorf("gbc printed\n%s\nwant\n%s", got, want)
+	}
+	if g, w := goRun(t, file), section("go run prints:"); string(g) != w {
+		t.Errorf("go run printed\n%s\nthe fixture documents\n%s", g, w)
+	}
+	r := Compile([]string{file}, Options{Lang: "go", Check: true, Explain: true})
+	var notes []string
+	for _, d := range r.Divergences {
+		notes = append(notes, d.Msg)
+	}
+	if len(notes) != 3 || !strings.Contains(notes[1], "Line.Token owns a copy of each slice stored into it (1 store)") {
+		t.Errorf("-explain notes:\n%s", strings.Join(notes, "\n"))
+	}
+	plain := filepath.Join(t.TempDir(), "main.go")
+	if err := os.WriteFile(plain, bytes.ReplaceAll(src, []byte("//gbc:clone\n"), nil), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if res := Compile([]string{plain}, Options{}); res.OK() {
+		t.Error("compiled without the directives")
+	}
+}
+
 // TestTakeSites (M48 T7): testdata/gosrc/take_sites.go moves fields and
 // elements out with //gbc:take and clears them in Go: the moved-out
 // places are zero in both builds, so gbc prints what go run prints.

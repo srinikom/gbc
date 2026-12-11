@@ -70,7 +70,7 @@ func (t *translator) cloneSite(pos token.Pos) bool {
 // cloneOK: copying at pos is allowed by -clone or a //gbc:clone site;
 // warn is true when the copy should be reported (-clone only).
 func (t *translator) cloneOK(pos token.Pos) (ok, warn bool) {
-	if t.cloneSite(pos) {
+	if t.cloneSite(pos) || t.cloneStoreSite(pos) {
 		return true, false
 	}
 	return t.opts.Clone, t.opts.Clone

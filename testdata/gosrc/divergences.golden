@@ -4,6 +4,10 @@ clone_sites.go:43:2: note[divergence]: //gbc:clone: copies the value where Go sh
 clone_sites.go:51:2: note[divergence]: //gbc:clone: copies the value where Go shares it: a write through one copy is not seen through the other
 clone_sites.go:59:2: note[divergence]: //gbc:clone: copies the value where Go shares it: a write through one copy is not seen through the other
 clone_sites.go:71:2: note[divergence]: //gbc:clone: copies the value where Go shares it: a write through one copy is not seen through the other
+== clone_fields.go
+clone_fields.go:26:2: note[divergence]: //gbc:clone: Node.Literal owns a copy of each slice stored into it (1 store), where Go shares the array: a write through one is not seen through the other
+clone_fields.go:36:1: note[divergence]: //gbc:clone: Line.Token owns a copy of each slice stored into it (1 store), where Go shares the array: a write through one is not seen through the other
+clone_fields.go:45:2: note[divergence]: //gbc:clone: Buf.vals owns a copy of each slice stored into it (1 store), where Go shares the array: a write through one is not seen through the other
 == take_sites.go
 take_sites.go:17:2: note[divergence]: //gbc:take: moves the value out and leaves the place zero, where Go keeps it there
 take_sites.go:25:2: note[divergence]: //gbc:take: moves the value out and leaves the place zero, where Go keeps it there

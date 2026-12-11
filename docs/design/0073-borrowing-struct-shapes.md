@@ -556,3 +556,34 @@ arises here.
   `n.LastChild undefined (type rc[cell[Node]] has no field or method
   LastChild)` and `no new variables on left side of :=`. blackfriday's
   `AppendChild` needs it once its tree is shared.
+
+## Implementation notes
+
+* **T1 (decisions 1 (A), 2).** `//gbc:clone` is accepted on a field and
+  on a struct type (directive catalog; `field T.f //gbc:clone` and
+  `type T //gbc:clone` in `gbc.hints`). `internal/translate/
+  clonefields.go` resolves the marked fields before the borrowing-struct
+  plan, which no longer takes them as candidates, so a marked field
+  never makes its struct borrowing or `maybe`. Each store into a marked
+  field (an assignment, a literal element) whose value is borrowed data
+  (a sub-slice other than `x.f = x.f[i:j]`, a slice parameter, a global
+  or a local used afterwards, another value's field or element) becomes
+  `clone(e)` before inference, and the stored variable's use is a read
+  (a stored slice parameter stays `view[T]`); any other value the GBC
+  check then reports as borrowed or moved out of a place is copied by
+  the repair (`cloneOK` covers every value stored into a marked field).
+  The checker's owned-slice rules still apply after the copy: an
+  in-place truncation `x.f = x.f[:hi]` stays in place, `x.f = x.f[i:]`
+  is repaired by an exact clone (the old array is replaced). Errors:
+  `//gbc:clone: T.kids holds *T elements; a copy would not share them
+  as Go does` (any element that is not a number, boolean, string or a
+  struct or array of them), `T.n is not a slice; ...`, `V has no slice
+  field whose elements copy exactly ...`. A marked field or type that
+  never receives borrowed data is reported by the stale check, worded
+  `stale directive //gbc:clone: U.b never stores borrowed data, so the
+  translation is the same without it (remove it)` (`V never stores
+  borrowed data in its slice fields` for a type). `-explain` lists one
+  note per marked field with the number of stores copied. Fixtures:
+  `run/clone_fields.go`, `gosrc/clone_fields.go` (`TestCloneFields`),
+  `translate/clone_fields.go`, `translate/fail/clone_fields_bad.go`,
+  `translate/fail/clone_fields_stale.go`.

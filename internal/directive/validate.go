@@ -23,7 +23,7 @@ var catalog = map[string]spec{
 	"recv":        {[]Kind{Func}, recvArgs},
 	"result":      {[]Kind{Func, Method}, resultArgs},
 	"mut":         {[]Kind{Method}, noArgs},
-	"clone":       {[]Kind{Stmt}, noArgs},
+	"clone":       {[]Kind{Stmt, Field, TypeSpec}, noArgs},
 	"take":        {[]Kind{Stmt}, noArgs},
 	"move":        {[]Kind{Stmt}, noArgs},
 	"shared":      {[]Kind{TypeSpec, Stmt}, sharedArgs},

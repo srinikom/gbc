@@ -153,6 +153,7 @@ translator already decides it; the directive only pins or overrides it.
 | `//gbc:result borrows(x)` | func/method | the result borrows from parameter `x` (`ref`/`view` result) | inferred in simple cases (0025) |
 | `//gbc:mut` | interface method | the method mutates its receiver | inferred within one package only |
 | `//gbc:clone` | statement | copying is acceptable here where Go shares (the `-clone` flag, per site) | `-clone` (whole program) |
+| `//gbc:clone` | slice field, struct type (M97, 0073 decision 2) | the field (every slice field of the type whose elements copy exactly and own nothing) owns a copy of each borrowed slice stored into it; it never makes its struct borrowing | not available |
 | `//gbc:shared` | type | `*T` values are shared: `rc[cell[T]]` | `-rc` (whole program) |
 | `//gbc:shared sync` | type | shared across goroutines: `arc[mutex[T]]` | not available |
 | `//gbc:shared` | `x := ...` of a map or slice | the value is shared by its copies in the function: `rc[cell[...]]` (M53 P5) | not available |
@@ -515,7 +516,7 @@ directive's Go line (category `translate`), and translation stops there:
 | problem | message |
 |---|---|
 | unknown name | `unknown directive //gbc:parm (did you mean //gbc:param?)` (edit distance ≤ 2) |
-| wrong placement | `//gbc:clone applies to a statement, not a function` |
+| wrong placement | `//gbc:move applies to a statement, not a function` |
 | malformed arguments | `//gbc:param: name=MODE expected, not "a"`, `//gbc:recv: ref or mut expected`, `//gbc:shared: no argument, sync or arc expected`, `//gbc:unsupported: one "reason" expected`, `//gbc:mut: takes no arguments` |
 | missing parameter or field | `//gbc:param: C has no parameter c`, `//gbc:result: E has no parameter or receiver x`, `//gbc:guards: the struct has no field Missing` |
 | wrong target type | `//gbc:weak: the field is not a pointer`, `//gbc:borrows: the type is not a struct`, `//gbc:guards: the field is not a sync.Mutex or sync.RWMutex`, `//gbc:closer: applies to a Close method`, `//gbc:recv: E is not a method` |
@@ -1473,7 +1474,9 @@ warnings:
 shared_config.go:11:1: note[divergence]: //gbc:shared: pointers are counted with run-time borrow checks (rc[cell[T]]): a conflicting borrow panics, where Go reads or writes
 ```
 
-The class-2 directives are `//gbc:clone` (a copy where Go shares),
+The class-2 directives are `//gbc:clone` (a copy where Go shares; on a
+field or a type, one note per marked field: `Line.Token owns a copy of
+each slice stored into it (3 stores), where Go shares the array`, M97),
 `//gbc:take` (the place is left zero), `//gbc:shared` (`cell` borrow
 panics), `//gbc:shared sync` (relocking panics) and `//gbc:weak` (the
 field reads nil once the other owners are gone). Other directives
@@ -1835,10 +1838,12 @@ example.com/lib/tree@v1.4.0
   directives on one target take several lines.
 * **Targets.** `func F`, `func (T).M`, `func (*T).M` (functions and
   methods: `param`, `recv`, `result`, `closer`, `unsupported`),
-  `type T` (`shared`, `borrows`), `field T.f` (`weak`, `guards`) and
-  `method I.M` (interface methods: `mut`). Statements cannot be
-  addressed, so `//gbc:clone` and `//gbc:take` are errors in a hints
-  file ("applies to a statement, which a hint cannot address").
+  `type T` (`shared`, `borrows`, `clone`), `field T.f` (`weak`,
+  `guards`, `clone`: 0073 decision 2, M97) and `method I.M` (interface
+  methods: `mut`). Statements cannot be addressed, so `//gbc:take` is an
+  error in a hints file ("applies to a statement, which a hint cannot
+  address") and `//gbc:clone` on a `func` target is one ("applies to a
+  field or a type, not a function").
 * **Checked when read** (`directive.ParseHints`, sharing the directive
   parser and catalog): the syntax, a version of the form `vX...`, an
   entry before any header, a package listed twice, unknown directives

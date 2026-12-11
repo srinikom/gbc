@@ -47,7 +47,18 @@ func checkStale(res *Result, t *translator, mod module, pkgs []srcPkg, srcs map[
 		if err != nil || !sameTranslation(res, r2) {
 			continue
 		}
-		stale = append(stale, Diag{Pos: pos, Msg: fmt.Sprintf("stale directive %s: the translation is the same without it (remove it)", d)})
+		why := "the translation is the same without it"
+		switch n := d.Node.(type) {
+		case *ast.Field:
+			if owner := t.structOfFieldDecl(n); d.Name == "clone" && owner != nil && len(n.Names) > 0 {
+				why = owner.Name() + "." + n.Names[0].Name + " never stores borrowed data, so " + why
+			}
+		case *ast.TypeSpec:
+			if d.Name == "clone" {
+				why = n.Name.Name + " never stores borrowed data in its slice fields, so " + why
+			}
+		}
+		stale = append(stale, Diag{Pos: pos, Msg: fmt.Sprintf("stale directive %s: %s (remove it)", d, why)})
 	}
 	if opts.Strict {
 		res.Errors = append(res.Errors, stale...)

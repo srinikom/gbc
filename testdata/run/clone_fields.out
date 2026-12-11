@@ -1,0 +1,10 @@
+[0: 1:ab 1:cd 2:a 0: 1:xy 2:x] true true
+drops: 0
+error: block too long
+recovered: parse failed
+2
+"key" "" ""|"" "anchor" ""|"!!str" "" "!!"|"value" "" ""|4 value
+line 0 [module example.com/m]
+block [require] [x v1.2.0]
+line 2 [go 1.22]
+6

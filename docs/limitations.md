@@ -107,6 +107,16 @@ items: [ROADMAP.md](../ROADMAP.md).
   are shown with category `translate`, not the checker's own (`move`,
   `borrow`, `send`, ...; kept internally for the fixtures), and an import the translator cannot resolve (a cycle,
   a missing package) is one error without a position (M53 T6).
+* Go input, `//gbc:clone` on a struct field or type (M97 T1, 0073
+  decisions 1-2): every borrowed slice stored into the field (a
+  sub-slice, a slice parameter, a local used afterwards, another value's
+  field or element) is copied, where Go shares the array: a write to
+  the source or the field after the store is seen through one only, and
+  an append into a stored sub-slice's spare capacity no longer
+  overwrites the source (class 2; `gbc build -explain` notes each marked
+  field). Only slices of numbers, booleans, strings and structs or
+  arrays of them qualify; an in-place re-slice `x.f = x.f[i:]` is also
+  a copy (exact: the old array is dropped). One allocation per store.
 * Go input, `//gbc:shared sync` types: an access in an `if`, `for` or
   `switch` header holds the lock over the whole statement, so an access
   in its body (through the same or another pointer) panics ("mutex

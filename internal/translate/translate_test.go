@@ -33,6 +33,8 @@ func fixtureOptions(src []byte) Options {
 				o.RC = true
 			case "-clone":
 				o.Clone = true
+			case "-strict":
+				o.Strict = true // stale directives are errors
 			}
 		}
 	}

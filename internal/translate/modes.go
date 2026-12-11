@@ -363,6 +363,9 @@ func (t *translator) placeEffect(start ast.Expr, id *ast.Ident) effect {
 		// to the caller
 	}
 	for {
+		if ex, ok := n.(ast.Expr); ok && t.fieldClones[ex] != nil {
+			return effRead // copied into a //gbc:clone field (clonefields.go)
+		}
 		if ex, ok := n.(ast.Expr); ok && t.takes[ex] {
 			// take(place) at a //gbc:take site writes the place
 			// (takesites.go)

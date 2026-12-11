@@ -11,8 +11,19 @@ tasks:
       - "translate fixture with .gbc.golden and .report.golden showing clone(...) at the stores; TestExplainDivergences golden extended with the field note"
       - "docs: 0073 implementation notes; 0040 directive catalog and hints targets rows; docs/limitations.md class-2 list; docs/testing.md fixture counts"
       - "gofmt, go vet ./..., the roadmap check, go test ./internal/translate ./internal/gosrc ./internal/directive (and ./internal/driver -run for the new fixtures) ok"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane a)"
+    since: 2026-12-10
+    evidence:
+      - "directive catalog: clone on Stmt, Field, TypeSpec (internal/directive/validate.go); testdata/hints/ok.hints adds `field Node.label //gbc:clone` and `type Leaf //gbc:clone` (TestParseHints), catalog.errors updated to 'applies to a field or a type, not a function' (TestHintsFail): go test ./internal/directive ok"
+      - "internal/translate/clonefields.go: marked fields leave the borrowing-struct candidates; borrowed stores planned as clone(...), the stored variable's use a read (slice parameters stay view[T]); cloneOK covers values stored into marked fields; -explain one note per marked field"
+      - "run fixture testdata/run/clone_fields.go (gocompat; blackfriday Node, yaml.v3 event, modfile Line shapes; early exit and recovered panic with a //gbc:drop counter): output equal to go run; go test ./internal/driver -run 'TestRunFixtures/clone_fields$' ok, also with GBC_SANITIZE=1; TestGoCompat ok"
+      - "class-2 fixture testdata/gosrc/clone_fields.go (+ .out): GBC 'he Xe / [Y c] [a b c] / [7] [0 0]' vs go run 'Xe Xe / [Y c] [a Y c] / [7] [7 0]', rejected without the directives (TestCloneFields ok)"
+      - "fail fixtures testdata/translate/fail/clone_fields_bad.go ([]*T, non-slice, [][]byte field, type with no qualifying field) and clone_fields_stale.go (-strict: 'U.b never stores borrowed data', 'V never stores borrowed data in its slice fields'); TestTranslateFail and TestGoSourceDiagPositions ok (fixtureFlags gained -strict)"
+      - "translate fixture testdata/translate/clone_fields.go with .gbc.golden and .report.golden (clone(...) at the stores); TestExplainDivergences golden extended with clone_fields.go's three notes"
+      - "docs: 0073 implementation notes (T1); 0040 catalog row and hints targets; docs/limitations.md class-2 bullet; docs/testing.md counts (294 run, 91 translate, 105 reject / 418 CANNOT)"
+      - "checks: make fmt-check ok, go vet ./... ok, genroadmap -check ok, go test ./internal/translate ./internal/gosrc ./internal/directive ./stdlib/lower ./internal/gotest ok (translate 2451 s; gosrc rerun after the -strict flag fix ok)"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T2
     description: "0073 decision 3: borrowing-struct rejections whose struct borrows only through qualifying slice fields suggest the field directive (own files) or the gbc.hints line (another module), once per field, worded so the ecosystem harness counts it; a per-statement //gbc:clone above a store copies that store and, when every borrowed store into the field is marked, the field is owned (the documented M48 T4 meaning; today lifetimes.go checks the rejection sites instead); a //gbc:clone at a use site is stale; -clone covers stores into qualifying fields of structs used in interfaces (B4)."
     deps: [T1]

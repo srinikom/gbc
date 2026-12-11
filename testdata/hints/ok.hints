@@ -8,6 +8,8 @@ example.com/lib/tree@v1.4.0
 	field Node.parent     //gbc:weak
 	method Store.Put      //gbc:mut
 	func Dump             //gbc:unsupported "uses reflect"
+	field Node.label      //gbc:clone
+	type Leaf             //gbc:clone
 
 # a second package of another module
 example.com/other/pool@v0.3.1-0.20240101000000-abcdef123456

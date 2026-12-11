@@ -383,6 +383,10 @@ type translator struct {
 	syncIfaces     map[*types.Var]bool             // interface parameters lent as ref[I, sync] (funcspecs.go)
 	iterFuncs      map[*types.Func]*iterBorrow     // iterators yielding borrows (iterborrows.go)
 	cloneSites     []cloneSite                     // statements marked //gbc:clone (clonesites.go)
+	cloneFields    map[*types.Var]*cloneField      // slice fields marked //gbc:clone (clonefields.go)
+	cloneFieldList []*cloneField                   // the same, in directive order
+	fieldClones    map[ast.Expr]*cloneField        // stores into them planned as copies
+	cloneStores    map[ast.Expr]*cloneField        // every value stored into them
 	takeSites      []takeSite                      // statements marked //gbc:take (takesites.go)
 	moveSites      []takeSite                      // statements marked //gbc:move (movesites.go)
 	weakFields     map[*types.Var]*types.Named     // //gbc:weak fields and their element types (weak.go)
@@ -780,6 +784,7 @@ func (t *translator) run() *Result {
 	// clone sites only record positions; the borrowing-struct plan
 	// consults them (M48 T4)
 	t.planCloneSites()
+	t.planCloneFields() // field and type //gbc:clone (clonefields.go, 0073)
 	// shared types first: the mutex plan must know them
 	t.planShared()
 	t.planWeak()

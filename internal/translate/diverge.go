@@ -17,6 +17,9 @@ func (t *translator) divergences() []Diag {
 		var msg string
 		switch d.Name {
 		case "clone":
+			if _, stmt := d.Node.(ast.Stmt); !stmt {
+				continue // a field or type: per field below (clonefields.go)
+			}
 			msg = "copies the value where Go shares it: a write through one copy is not seen through the other"
 		case "take":
 			msg = "moves the value out and leaves the place zero, where Go keeps it there"
@@ -43,6 +46,7 @@ func (t *translator) divergences() []Diag {
 		out = append(out, Diag{Pos: t.fset.Position(d.Pos), Msg: d.String() + ": " + msg})
 	}
 	mc := t.mapsCloneSites()
+	mc = append(mc, t.cloneFieldNotes()...)
 	// reads of once-set fields before Do (0072 decision 1c, oncefields.go)
 	for pos, msg := range t.oncePeeks {
 		mc = append(mc, Diag{Pos: t.fset.Position(pos), Msg: msg})

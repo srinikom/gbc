@@ -85,8 +85,8 @@ func (t *translator) planBorrowStructs() {
 				bs := &borrowStruct{obj: obj, spec: ts, fields: map[int]mode{}, empty: map[int]bool{}}
 				for i := 0; i < st.NumFields(); i++ {
 					fty := st.Field(i).Type()
-					if st.Field(i).Embedded() {
-						continue
+					if st.Field(i).Embedded() || t.cloneFields[st.Field(i)] != nil {
+						continue // a //gbc:clone field owns its copies (0073)
 					}
 					if _, ok := fty.Underlying().(*types.Slice); ok {
 						bs.fields[i] = mView
