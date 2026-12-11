@@ -345,6 +345,7 @@ var stdBoxed = map[string]bool{
 	"net/http.Server":          true,
 	"net/http.Client":          true,
 	"text/template.Template":   true, // New, Parse, Must (M42 T8)
+	"html/template.Error":      true, // a nil-able *Error (escaper errors, M81 T3)
 	"hash/crc32.Table":         true, // MakeTable, IEEETable (M70)
 	"hash/crc64.Table":         true, // MakeTable (M70)
 	"encoding/base32.Encoding": true, // StdEncoding, NewEncoding, WithPadding (M70)
