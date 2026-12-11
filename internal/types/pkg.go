@@ -394,19 +394,14 @@ func (c *checker) checkGlobalSpec(gs *globalSpec) {
 func (c *checker) checkGlobalIface(gs *globalSpec, i int, v *Var) {
 	t := v.Type
 	if !IsIface(t) {
-		// the standard library may keep interface values inside a global
-		// (os/signal's registry of chan<- os.Signal): since M39 every owned
-		// interface value's dynamic value is Send and Sync (0039), checked
-		// where it is created
-		seen := map[*TypeName]bool{}
-		if c.info.SyncMap != nil {
-			// sync.Map's keys and values are arc handles of owned
-			// interface values (0072 decision 5)
-			seen[c.info.SyncMap] = true
-		}
-		if findKind(t, seen, Iface) != nil && !c.pkgObj.Std && !(len(gs.spec.Values) == len(gs.vars) && c.concreteLit(gs.spec.Values[i])) {
-			c.errorf(v.Pos, diag.Send, "package-level variable %s of type %s holds interface values, whose dynamic types might not be safe to share between goroutines", v.Name, t)
-		}
+		// owned interface values nested in a global's type (mutex[I],
+		// []I, map[K]I, structs of them) are accepted in every package,
+		// as in the standard library (os/signal's registry of chan<-
+		// os.Signal): since M39 every owned interface value's dynamic
+		// value is Send and Sync (0039), checked where it is created;
+		// a borrowed interface is a borrow, rejected above (docs/design/
+		// 0074-globals-written-after-start.md decision 3 (B), the human
+		// 2026-12-09)
 		return
 	}
 	if len(gs.spec.Values) != len(gs.vars) {

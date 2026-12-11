@@ -141,8 +141,14 @@ func Get() ref[Config] { return &Default }      // borrow for the whole program
   (`var E error = &MyErr{...}`), `errors.New(...)` / `fmt.Errorf(...)`,
   another sentinel error (a re-export, M61: 0043 decision 8), or nil;
   any other initializer (e.g. a call returning `error`) is
-  rejected (interface values nested inside other types are rejected for
-  the same reason). A variable without an
+  rejected. Interface values nested inside other types (`mutex[I]`,
+  `[]I`, `map[K]I`, structs of them) are accepted, since M98 in every
+  package as in the standard library: every owned interface value's
+  dynamic value is Send and Sync (0039), checked where it is created;
+  a borrowed interface (`ref[I]`, `mut[I]`) is a borrow and stays
+  rejected (amended 2026-12-11, 0074 decision 3 (B), the human
+  2026-12-09; before, such globals were rejected for the same reason
+  as bare ones). A variable without an
   initializer needs a type with a zero value (as for local `var`).
 * **Initialization order** (Go's rules): packages are initialized in
   dependency order (an imported package before its importers; `main`
@@ -273,8 +279,9 @@ become initializer functions (`var table = buildTable()`). Everything else
 
 ## Unresolved questions
 
-* Globals with interface types nested in other types (`[]error`) are
-  rejected; a per-value Sync proof would allow them.
+* ~~Globals with interface types nested in other types (`[]error`) are
+  rejected~~: accepted since M98 (0074 decision 3 (B)), owned interface
+  values being Send and Sync since M39.
 * Globals of function type (would need shared, non-mutating closures).
 
 * Mutable globals for single-threaded programs (would need a global

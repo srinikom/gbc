@@ -29,7 +29,7 @@ var E1 error = &Holder{"ok"}             // fine: a concrete, shareable value
 var E2 = mkErr()                         // ERROR send "package-level variable E2 of interface type error must be initialized from a concrete value"
 var E3 = errors.New("fine")              // fine: errors.New values are shareable
 var E4 error                             // fine: nil
-var Anys []any                           // ERROR send "package-level variable Anys of type []any holds interface values"
+var Anys []any                           // fine: owned interface values (0074 decision 3 (B))
 var Ref ref[int]                         // ERROR lifetime "package-level variable Ref cannot hold a borrow"
 var v, ok = Index["x"]                   // ERROR unsupported "comma-ok form in a package-level variable declaration"
 var Wait sync.WaitGroup                  // ERROR type "sync.WaitGroup can only be declared as a local variable"

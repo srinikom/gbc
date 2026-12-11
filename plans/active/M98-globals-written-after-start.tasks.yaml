@@ -52,8 +52,18 @@ tasks:
       - "gbcsyntax run fixture: var g mutex[[]error] written and read from goroutines"
       - "make sanitize and make tsan on the run fixtures"
       - "docs/design/0013 amended (Types rule) in the same commit"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane f)"
+    since: 2026-12-11
+    evidence:
+      - "internal/types/pkg.go checkGlobalIface: the user-package rejection of interface values nested in a global's type is removed (owned interfaces are Send and Sync, 0039); borrowed interfaces are rejected by the borrow and Send rules before it; bare interface globals keep their initializer rule"
+      - "testdata/run/global_iface_mutex.go (gocompat; xtime with an explicit clockMu, repro r1: SetClock(&FakeClock{}), Sleep and Now from 4 goroutines; the replaced RealClock holds a *Res with a Drop counter): TestRunFixtures/global_iface_mutex ok on both runtimes, TestGoCompat ok (output equal to go run); GBC drop count 1 (checked with a printing copy; the fixture prints d == 0 || d == 1 since go run never calls Drop); the drop happens in the assignment through the guard, under the lock"
+      - "testdata/gbcsyntax/run/global_iface_mutex_gbc.go (var errs mutex[[]error] appended to and read from 6 goroutines; a struct global with an error field; a map of errors) with its Go twin in a comment, golden equal to the twin's go run output (checked 2026-12-11); testdata/gbcsyntax/fail/global_iface_borrow_bad.go (mutex[ref[io.Reader]], []ref[io.Reader], a bare io.Writer global initialized by a call: 0013's message unchanged)"
+      - "GBC_SANITIZE=1 and GBC_SANITIZE=thread go test ./internal/driver -run 'TestRunFixtures/global_iface_mutex$|TestGBCSyntaxRunFixtures/global_iface_mutex_gbc$': ok"
+      - "fixtures that expected the old rejection updated: translate/fail/http_handler.go and http_handlerfunc.go (var last *http.Request guarded by mu is accepted; storing the borrowed request is still rejected), gbcsyntax/pkgs/fail/globaltypes (var Anys []any accepted)"
+      - "docs/design/0013 amended (Types rule and Unresolved questions)"
+      - "make fmt-check, go vet ./..., genroadmap -check: ok; go test ./internal/types ./internal/translate (-parallel 6 -timeout 60m) ./stdlib/lower ./internal/gotest: ok; go test ./internal/driver -run 'TestGBCSyntax|TestPkgFailFixtures|TestTranslateFail': ok"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T4
     description: "0074 decision 4 (B), the human 2026-12-09: an unexported package-level variable written after initialization only by functions of its package, of a Send type, whose address does not escape and whose borrows do not outlive a statement, becomes a mutex[T] (rwmutex[T] when every non-write use is shared) global with every access outside a lock region locked for the statement (xtime.clock, uuid.rander, function-typed hooks such as uuid's timeNow)"
     deps: [T2, T3]

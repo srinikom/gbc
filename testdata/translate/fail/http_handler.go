@@ -13,7 +13,7 @@ import (
 )
 
 var mu sync.Mutex
-var last *http.Request // CANNOT "package-level variable last of type mutex[*http.Request] holds interface values"
+var last *http.Request // a mutex[*http.Request] global is accepted (0074 decision 3 (B)); storing the borrowed request is not
 
 // keep stores the borrowed request in a package-level variable.
 func keep(w http.ResponseWriter, r *http.Request) {
