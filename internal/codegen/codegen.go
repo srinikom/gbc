@@ -238,7 +238,8 @@ func Generate(prog *ir.Program) *Output {
 	g.computeNoPanic()
 	g.reflect = g.usesReflect()
 	g.template = g.reflect && g.usesTemplate()
-	g.anyKeys = prog.Info.SyncMapUsed
+	// slog.Value.Equal compares KindAny values with == (M99 T10)
+	g.anyKeys = prog.Info.SyncMapUsed || g.usesPkg("log/slog")
 	g.reflectClone = g.reflect && g.usesReflectCall("SetFrom")
 	g.reflectEq = g.reflect && g.usesReflectCall("Equal")
 	g.rts, g.ifaceRT = map[string]string{}, map[string]string{}

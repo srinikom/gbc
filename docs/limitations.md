@@ -947,11 +947,24 @@ items: [ROADMAP.md](../ROADMAP.md).
   []int{1})`) is not translated ("interface values own a heap
   value"): format it with `fmt.Sprint` first.
   `log/slog`: no `Handler` interface or custom handlers, `ReplaceAttr`,
-  `AddSource`, `Default`/`SetDefault` or `LogValuer`; values of other types are
-  formatted with `%+v` (the JSON handler writes them with
-  `json.Marshal`, M42 T6, encoded when the attribute is made rather than
-  when it is logged, so also for a text handler: a `MarshalJSON` method
-  runs then, and every program using slog links encoding/json).
+  `AddSource`, `Default`/`SetDefault` (M99 T11, T12). A `Value` owns
+  what it holds (M99 T10, 0078 decision 7 (a)): `slog.Any(k, x)` and
+  `AnyValue(x)` take `x` (a later use of `x` needs `//gbc:clone` or a
+  cloneable type, as for the `...any` arguments of `Info`), copies of a
+  `Value` share it (an arc), and `Value.Any`, `Group` and `LogValuer`
+  return borrows of the `Value`: keeping `v.Any()` past `v` needs a
+  clone, which an `any` does not have (0039). Every `Value` holds its
+  value as an `any` in an arc (two allocations; Go stores small values
+  inline). `GroupValue` copies its list where Go shares it. A
+  `LogValue` that panics gives Go's error value without the call stack
+  (`LogValue panicked\n(no stack)`). `Value.Equal` compares `KindAny`
+  values with Go's `==`, boxed pointers by address (a pointer value
+  given twice to `AnyValue` after a `//gbc:clone` is two pointers).
+  `HandlerOptions.Level` is cloneable (0039): a user `Leveler` must be;
+  `*LevelVar` is a `//gbc:shared arc` handle. The text and JSON
+  handlers format values when they handle a record (`LogValue`,
+  `MarshalJSON` and `MarshalText` run then, and only for enabled
+  levels), and every program using slog links encoding/json.
   `regexp` (T4): no `io.RuneReader` methods (`MatchReader`,
   `FindReaderIndex`, `FindReaderSubmatchIndex`), `Copy`,
   `MarshalText`/`UnmarshalText`/`AppendText`. The []byte methods copy

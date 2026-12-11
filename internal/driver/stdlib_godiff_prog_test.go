@@ -35,8 +35,10 @@ func goDiffProgram(t *testing.T, src string, norm func(string) string) func(args
 		}
 	}
 	exe := filepath.Join(dir, "gbc", "prog")
+	// GBC_SANITIZE=1: ASan+UBSan; GBC_SANITIZE=thread: ThreadSanitizer
 	sanitize := os.Getenv("GBC_SANITIZE") == "1"
-	if err := driver.BuildBinary(res.Out, exe, driver.BuildOptions{LeakCheck: true, Opt: "-O1", Sanitize: sanitize}); err != nil {
+	tsan := os.Getenv("GBC_SANITIZE") == "thread"
+	if err := driver.BuildBinary(res.Out, exe, driver.BuildOptions{LeakCheck: true, Opt: "-O1", Sanitize: sanitize, TSan: tsan}); err != nil {
 		t.Fatal(err)
 	}
 	goExe := filepath.Join(dir, "go", "prog")

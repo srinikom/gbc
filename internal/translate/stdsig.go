@@ -36,6 +36,9 @@ type stdSig struct {
 	// nilParam: the parameter is a nil-able reference ref[T, nil] or
 	// mut[T, nil] (0058), to which a box is lent as &p (M82 T5)
 	nilParam []bool
+	// gbcVariadic: GBC's last parameter is variadic too (...T, a
+	// view); otherwise a Go variadic became an owned slice
+	gbcVariadic bool
 	// unsupported: the library function's //gbc:unsupported reason; a
 	// call of it from translated code is an error (M82 T1)
 	unsupported string
@@ -81,11 +84,59 @@ func loadStdSigs() map[string]*stdSig {
 				}
 				s.recvResult, s.recvBorrow = fs.RecvResult, fs.RecvBorrow
 				s.unsupported = fs.Unsupported
+				s.gbcVariadic = sigVariadic(fs.Sig)
 				stdSigs[path+"."+fs.Key] = s // keys by import path (0031 decision 7)
 			}
 		}
 	})
 	return stdSigs
+}
+
+// sigVariadic reports whether the parameter list of a summary
+// signature ("(r T) Name(a T, xs ...U) R", funcSig) ends with a
+// variadic parameter.
+func sigVariadic(sig string) bool {
+	// group returns the text inside the parenthesized group starting at
+	// sig[i] and the index after it
+	group := func(i int) (string, int) {
+		depth := 0
+		for j := i; j < len(sig); j++ {
+			switch sig[j] {
+			case '(', '[', '{':
+				depth++
+			case ')', ']', '}':
+				depth--
+				if depth == 0 {
+					return sig[i+1 : j], j + 1
+				}
+			}
+		}
+		return "", len(sig)
+	}
+	i := 0
+	if strings.HasPrefix(sig, "(") {
+		_, i = group(0) // the receiver
+	}
+	k := strings.IndexByte(sig[i:], '(')
+	if k < 0 {
+		return false
+	}
+	params, _ := group(i + k)
+	depth, last := 0, 0
+	for j := 0; j < len(params); j++ {
+		switch params[j] {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			depth--
+		case ',':
+			if depth == 0 {
+				last = j + 1
+			}
+		}
+	}
+	p := strings.TrimSpace(params[last:])
+	return strings.HasPrefix(p, "...") || strings.Contains(p, " ...")
 }
 
 // stdSigFor returns the GBC signature of the standard-library function

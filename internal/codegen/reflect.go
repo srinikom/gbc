@@ -284,6 +284,16 @@ func (g *gen) usesReflectCall(name string) bool {
 	return false
 }
 
+// usesPkg reports whether the program has a function of package path.
+func (g *gen) usesPkg(path string) bool {
+	for _, f := range g.prog.Info.Funcs {
+		if f.Pkg != nil && f.Pkg.Path == path {
+			return true
+		}
+	}
+	return false
+}
+
 // usesTemplate reports whether the program links package text/template:
 // named types then carry the method tables templates call (0038 A6).
 func (g *gen) usesTemplate() bool {

@@ -41,6 +41,10 @@ func (g *gen) fmtValueNoGo(buf, v string, t *types.Type, fmtp string) string {
 		if !ptr {
 			return methodFmt(buf, "(&"+v+")", m, fmtp, plain)
 		}
+		if t.Kind == types.Rc || t.Kind == types.Arc {
+			// a handle printed through its value's method (FmtMethod)
+			return fmt.Sprintf("if (!%s) gbc_buf_cstr(%s, \"<nil>\"); else { %s }", v, buf, methodFmt(buf, v, m, fmtp, "gbc_buf_cstr("+buf+", \"<handle>\");"))
+		}
 		if t.Kind == types.Box {
 			return fmt.Sprintf("if (!%s && !GBC_SHARPV(%s)) gbc_buf_cstr(%s, \"<nil>\"); else if (!%s) { %s } else { %s }", v, fmtp, buf, v, plain, methodFmt(buf, v, m, fmtp, plain))
 		}

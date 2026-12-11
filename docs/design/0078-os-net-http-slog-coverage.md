@@ -494,6 +494,36 @@ and slogtest need.
 `Value.Equal` compares `KindAny` values with `==` on the interface, as
 Go (a non-comparable dynamic type panics in both).
 
+**Implemented (M99 T10, 2026-12-10).** `value_gbc.go`: a `Value` holds
+its value as an `arc[any]` (field `p`) beside the scalar fields: for
+`KindAny`/`KindLogValuer` the value given to `AnyValue`, for groups the
+`[]Attr`, for the other kinds what Go's `Any` returns (so `Any` can
+return a borrow for every kind). Defaults taken under the human's
+delegation of 2026-12-10 (pending review): (1) copies of a `Value` share
+the `any` through the arc instead of cloning it with 0039's interface
+clone, so any dynamic type, cloneable or not, can be held and copied
+(nothing writes through the arc; pointer identity is Go's); the 0039
+diagnostic is met where Go code keeps `v.Any()` past `v` (a clone of an
+`any`, `testdata/translate/fail/slog_value_any.go`). (2) `AnyValue`,
+`Any` and the logging functions' arguments take their values (`args
+[]any` in GBC; the translator passes a Go variadic call to a library
+function whose GBC parameter is an owned slice as a slice literal), so
+`slog.Any(k, x)` followed by a use of `x` needs `//gbc:clone`, as the
+`...any` arguments of `Info` did already. (3) `Value.Equal` on
+`KindAny` uses an extern with Go's `==` of interfaces (programs using
+slog get `==` for comparable structs, as with `sync.Map`); an
+uncomparable type panics with Go's message. (4) Resolve's panic value
+has no call stack. Level and LevelVar are Go's `level.go`; `*LevelVar`
+is `//gbc:shared arc` (decision 8), and an arc handle now implements an
+interface whose methods its value declares with shared receivers
+(`types.Implements`; the method table dereferences the handle), and
+prints through its value's `String`/`Error` method, so a `*LevelVar`
+is a `Leveler` and prints as Go's. `Leveler` is cloneable (0039), so a
+handler keeps its own copy of `HandlerOptions.Level` and reads it per
+record. Handlers resolve values when they handle a record (Go's
+`handleState.appendAttr`), and the arguments become attributes only for
+enabled levels.
+
 ### 8. Default logger, options, levels — Decided (delegated)
 
 * `Default`, `SetDefault`, `With` (package level), and the `...Context`

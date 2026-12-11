@@ -989,6 +989,9 @@ func printable(t *Type, seen map[*TypeName]bool) bool {
 			return true
 		}
 		seen[t.Name] = true
+		if m, _ := FmtMethod(t); m != nil {
+			return true // %v prints through its String or Error method
+		}
 		return printable(t.Name.Underlying, seen)
 	case Ref, MutRef, View, MutView, Box, Array, Slice:
 		return printable(t.Elem, seen)
@@ -1001,7 +1004,11 @@ func printable(t *Type, seen map[*TypeName]bool) bool {
 			}
 		}
 		return true
-	case Tuple, Invalid, Fn, OwnFn, Chan, WaitGroup, CountWG, Mutex, RWMutex, Once, Cell, Guard, Atomic, Rc, Arc, Weak:
+	case Rc, Arc:
+		// through its value's String or Error method (FmtMethod)
+		m, _ := FmtMethod(t)
+		return m != nil
+	case Tuple, Invalid, Fn, OwnFn, Chan, WaitGroup, CountWG, Mutex, RWMutex, Once, Cell, Guard, Atomic, Weak:
 		return false
 	}
 	return true

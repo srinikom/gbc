@@ -56,7 +56,7 @@ func TestStdSummaries(t *testing.T) {
 	for k, w := range map[string]stdSig{
 		"io.Closer.Close":   {recv: mMut},
 		"io.Reader.Read":    {params: []mode{mMutView}, recv: mRef, ownFn: []bool{false}},
-		"testing.TB.Errorf": {params: []mode{mRef, mOwned}, recv: mMut, ownFn: []bool{false, false}},
+		"testing.TB.Errorf": {params: []mode{mRef, mOwned}, recv: mMut, ownFn: []bool{false, false}, gbcVariadic: true},
 		"testing.TB.Name":   {recv: mRef},
 	} {
 		if g := got[k]; g == nil || !reflect.DeepEqual(*g, w) {
@@ -72,10 +72,11 @@ func TestStdSummaries(t *testing.T) {
 		g := got[k]
 		if g != nil {
 			// the oracle predates the receiver-result facts (M73 T2)
-			// , the //gbc:unsupported reasons (M82 T1) and the nil-able
-			// parameters (M82 T5)
+			// , the //gbc:unsupported reasons (M82 T1), the nil-able
+			// parameters (M82 T5) and whether GBC's parameter is
+			// variadic (M99 T10)
 			c := *g
-			c.recvResult, c.recvBorrow, c.unsupported, c.nilParam = false, false, "", nil
+			c.recvResult, c.recvBorrow, c.unsupported, c.nilParam, c.gbcVariadic = false, false, "", nil, false
 			g = &c
 		}
 		if !reflect.DeepEqual(g, want[k]) {

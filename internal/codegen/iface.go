@@ -224,7 +224,12 @@ func (g *gen) methodTramp(d *dynInfo, name string) string {
 // passes it on. Without, a call-site method (Func.CallSite) called
 // through another interface receives its own declaration's position.
 func (g *gen) methodTrampSite(d *dynInfo, name string, site bool) string {
-	m := d.t.Name.Methods[name]
+	// an arc handle calls its value's method (types.Implements)
+	nt := d.t
+	if nt.Kind == types.Arc {
+		nt = nt.Elem
+	}
+	m := nt.Name.Methods[name]
 	var pm *types.Promoted
 	var sig *types.Type
 	if m != nil {
@@ -267,6 +272,10 @@ func (g *gen) methodTrampSite(d *dynInfo, name string, site bool) string {
 		}
 		fmt.Fprintf(b, "static %s %s(%s) {\n", ret, tn, strings.Join(params, ", "))
 		rt, ptr := d.t, "self"
+		if d.t.Kind == types.Arc {
+			rt, ptr = nt, "p0"
+			fmt.Fprintf(b, "\t%s *p0 = *(%s **)self;\n\tif (__builtin_expect(!p0, 0)) { gbc_raise_nil(); %s }\n", g.ctype(rt), g.ctype(rt), fail)
+		}
 		if pm != nil {
 			fmt.Fprintf(b, "\t%s *p0 = (%s *)self;\n", g.ctype(d.t), g.ctype(d.t))
 			ptr = "p0"

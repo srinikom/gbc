@@ -1,0 +1,7 @@
+calls after a disabled Debug: 0
+level=DEBUG msg=logged req.method=POST req.path="/a b" req.auth="token(3 bytes)"
+calls after an enabled Debug: 2
+LogValuer 2
+String token(2 bytes) 3
+level=ERROR msg=kept tok="token(2 bytes)"
+calls at the end: 4 LevelVar(ERROR)

@@ -1696,9 +1696,20 @@ func (t *translator) genVariadicCall(call *ast.CallExpr) {
 		return
 	}
 	if t.funcs[fn] == nil {
-		// a standard-library ...mut[any] (Rows.Scan, M80 T5)
-		if s := stdSigFor(qualifiedName(fn)); s != nil && s.mutList {
-			t.genMutListCall(call, fn.Type().(*types.Signature))
+		s := stdSigFor(qualifiedName(fn))
+		if s == nil {
+			return
+		}
+		sig := fn.Type().(*types.Signature)
+		switch {
+		case s.mutList:
+			// a standard-library ...mut[any] (Rows.Scan, M80 T5)
+			t.genMutListCall(call, sig)
+		case sig.Variadic() && !s.gbcVariadic && len(s.params) == sig.Params().Len() && s.params[len(s.params)-1] == mOwned:
+			// a standard-library function that keeps its variadic
+			// arguments takes them as an owned slice (slog's
+			// Logger.Info(msg, args []any), M99 T10)
+			t.genOwnedVariadicArgs(call, fn, sig)
 		}
 		return
 	}
@@ -1717,6 +1728,13 @@ func (t *translator) genVariadicCall(call *ast.CallExpr) {
 		t.genMutVariadicCall(call, fn, sig)
 		return
 	}
+	t.genOwnedVariadicArgs(call, fn, sig)
+}
+
+// genOwnedVariadicArgs passes the variadic arguments of a call as the
+// owned slice the callee's variadic parameter became: f(a, b, c) ->
+// f(a, []T{b, c}), f(a, xs...) -> f(a, xs), f(a) -> f(a, nil).
+func (t *translator) genOwnedVariadicArgs(call *ast.CallExpr, fn *types.Func, sig *types.Signature) {
 	if call.Ellipsis.IsValid() {
 		t.replaceRange(call.Ellipsis, call.Ellipsis+3, "")
 		return

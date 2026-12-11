@@ -321,6 +321,29 @@ func Implements(t, it *Type) (bool, string) {
 	if len(iu.Methods) == 0 {
 		return true, ""
 	}
+	if t.Kind == Arc && t.Elem != nil && t.Elem.Kind == Named {
+		// an arc handle has the methods of its value that take a shared
+		// receiver (or a Copy one by value), declared on the type itself:
+		// the handle shares the value, so no method that changes it
+		// (M99 T10: *slog.LevelVar, a //gbc:shared arc handle, as a
+		// slog.Leveler, docs/design/0078-os-net-http-slog-coverage.md
+		// decision 8)
+		for _, m := range iu.Methods {
+			if m.Mut {
+				return false, fmt.Sprintf("method %s is mutating in %s, and %s only shares its value", m.Name, it, t)
+			}
+			f := t.Elem.Name.Methods[m.Name]
+			if f == nil {
+				return false, fmt.Sprintf("missing method %s", m.Name)
+			}
+			if f.RecvKind == RecvMut {
+				return false, fmt.Sprintf("method %s has receiver mut[%s], and %s only shares its value", m.Name, t.Elem, t)
+			}
+		}
+		shared := *iu
+		shared.NeedCloneable = false // the handle is cloned, not the value
+		return Implements(t.Elem, &shared)
+	}
 	if t.Kind != Named {
 		return false, fmt.Sprintf("missing method %s", iu.Methods[0].Name)
 	}
@@ -767,7 +790,9 @@ func (c *checker) typeSwitch(s *ast.TypeSwitchStmt) {
 // ref methods only to references, boxes and interface contents).
 func FmtMethod(t *Type) (*Func, bool) {
 	ptr := false
-	if t.Kind == Box || t.Kind == Ref || t.Kind == MutRef {
+	// an rc or arc handle prints through its value's method as Go's
+	// pointer does (*slog.LevelVar, M99 T10)
+	if t.Kind == Box || t.Kind == Ref || t.Kind == MutRef || t.Kind == Rc || t.Kind == Arc {
 		t, ptr = t.Elem, true
 	}
 	if t.Kind != Named || t.Name.Methods == nil {

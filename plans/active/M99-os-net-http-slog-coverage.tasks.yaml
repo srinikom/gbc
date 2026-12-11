@@ -158,8 +158,16 @@ tasks:
       - "fail fixture: a value whose dynamic type is not cloneable copied out of a Value where Go copies (0039's message)"
       - "run fixture (gocompat): a LogValuer whose LogValue runs only for enabled levels"
       - "make sanitize for the new tests; make tsan for the LevelVar test"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent (lane b)
+    since: 2026-12-10
+    evidence:
+      - "differential: TestStdDifferentialSlogValues (internal/driver/stdlib_godiff_slog_test.go): every accessor on every kind with Go's wrong-kind panics, Resolve of nested LogValuers and the cycle limit, Equal across kinds (comparable structs, pointers, an uncomparable type's panic), GroupValue/GroupAttrs, Attr.String/Equal, Level/LevelVar text and JSON round trips and errors, a LevelVar changed while a text handler uses it and Set/Level from 4 goroutines; also TestStdDifferentialSlog, TestStdDifferentialSlogJSONValues: PASS"
+      - "fail fixture: testdata/translate/fail/slog_value_any.go (v.Any() kept past the Value: an any is not cloneable (0039 rule 1), so the checker's 'an owned interface value cannot be made from a reference' is reported): go test ./internal/translate PASS"
+      - "run fixture (gocompat): testdata/run/slog_logvaluer.go (LogValue runs only for enabled levels and when the handler formats the record; Value.Resolve; a *LevelVar shared with a handler): TestRunFixtures/slog_ PASS; gbcsyntax run/fail arc_iface (arc handles implementing interfaces through shared-receiver methods; rejected for mutating methods): TestGBCSyntax PASS"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialSlog|TestRunFixtures/slog_|TestGBCSyntaxRunFixtures/arc_iface': ok; GBC_SANITIZE=thread setarch -R go test ./internal/driver -run 'TestStdDifferentialSlogValues|TestGBCSyntaxRunFixtures/arc_iface': ok (goDiffProgram now builds with TSan under GBC_SANITIZE=thread)"
+      - "go test ./internal/types ./stdlib/lower ./internal/gotest ./internal/translate: ok; go test ./internal/driver -run 'TestGBCSyntax|TestStdDifferentialSlog|TestRunFixtures/slog_|TestNoGCDependencies': ok; make fmt-check, go vet ./..., genroadmap -check: ok; go run ./scripts/stdcov (log/slog 48 -> 75 of 108)"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T11
     description: "0078 decision 6 (a, decided under the delegation 2026-12-09): the slog.Handler interface (shared receivers), Record (NewRecord, Add, AddAttrs, Attrs, NumAttrs, Clone; Source in T12), TextHandler and JSONHandler in owning and borrowing forms (Enabled, Handle, WithAttrs, WithGroup), Logger over either, custom handlers, MultiHandler and NewMultiHandler"
     deps: [T10]

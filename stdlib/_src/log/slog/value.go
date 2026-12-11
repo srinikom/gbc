@@ -3,12 +3,15 @@
 // Package slog: GBC standard library (docs/design/0037-utility-packages.md,
 // M41 T10), structured logging after Go's log/slog.
 //
-// Values are plain data (value.go, lowered from Go): a Value holds its
-// kind and the scalar, time or group it carries; a value of another
-// type is formatted when the attribute is made (%+v, or Error() for an
-// error), so no Value owns an interface. The handlers (handler_gbc.go)
-// borrow their writer, as log.Logger does; there is no Handler
-// interface, and a Logger holds a text or JSON handler.
+// level.go is Go's (Level and LevelVar, a //gbc:shared arc handle). This
+// file holds the kinds and the text and JSON quoting the handlers use.
+// Values own what they hold (value_gbc.go, docs/design/0078-os-net-
+// http-slog-coverage.md decision 7): a KindAny or KindLogValuer value
+// keeps its any in an arc, shared by the copies Go would make, and the
+// handlers (handler_gbc.go) format it, and resolve LogValuers, when they
+// handle a record. The handlers borrow their writer, as log.Logger does;
+// there is no Handler interface yet, and a Logger holds a text or JSON
+// handler.
 package slog
 
 import (
@@ -17,44 +20,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 )
-
-// A Level is the importance or severity of a log event.
-type Level int
-
-// Names for common levels.
-const (
-	LevelDebug Level = -4
-	LevelInfo  Level = 0
-	LevelWarn  Level = 4
-	LevelError Level = 8
-)
-
-// String returns a name for the level, with an offset from the level
-// below when it is not one of the named ones ("INFO+2").
-func (l Level) String() string {
-	str := func(base string, val Level) string {
-		if val == 0 {
-			return base
-		}
-		if val > 0 {
-			return base + "+" + strconv.Itoa(int(val))
-		}
-		return base + strconv.Itoa(int(val))
-	}
-	switch {
-	case l < LevelInfo:
-		return str("DEBUG", l-LevelDebug)
-	case l < LevelWarn:
-		return str("INFO", l-LevelInfo)
-	case l < LevelError:
-		return str("WARN", l-LevelWarn)
-	default:
-		return str("ERROR", l-LevelError)
-	}
-}
-
-// Level returns the receiver (Level implements Leveler).
-func (l Level) Level() Level { return l }
 
 // Kind is the kind of a Value.
 type Kind int
@@ -82,136 +47,6 @@ func (k Kind) String() string {
 	return "<unknown slog.Kind>"
 }
 
-// A Value is the value of an Attr. For KindAny, s is the value as
-// text: %+v, or the error's message; js, if set, is its JSON encoding
-// (json.Marshal without HTML escaping, or an "!ERROR:" string), which the
-// JSON handler writes (an error is written as its message).
-type Value struct {
-	kind  Kind
-	s     string
-	js    string
-	tq    string // KindAny of a []byte: the text handler's form, strconv.Quote of its bytes
-	n     int64
-	u     uint64
-	f     float64
-	t     time.Time
-	group []Attr
-}
-
-// An Attr is a key-value pair.
-type Attr struct {
-	Key   string
-	Value Value
-}
-
-// Kind returns v's Kind.
-func (v ref[Value] /*gbc:value*/) Kind() Kind { return v.kind }
-
-// StringValue returns a Value for a string.
-func StringValue(value ref[string]) Value { return Value{kind: KindString, s: clone(*value)} }
-
-// IntValue returns a Value for an int.
-func IntValue(v int) Value { return Value{kind: KindInt64, n: int64(v)} }
-
-// Int64Value returns a Value for an int64.
-func Int64Value(v int64) Value { return Value{kind: KindInt64, n: v} }
-
-// Uint64Value returns a Value for a uint64.
-func Uint64Value(v uint64) Value { return Value{kind: KindUint64, u: v} }
-
-// Float64Value returns a Value for a floating-point number.
-func Float64Value(v float64) Value { return Value{kind: KindFloat64, f: v} }
-
-// BoolValue returns a Value for a bool.
-func BoolValue(v bool) Value {
-	n := int64(0)
-	if v {
-		n = 1
-	}
-	return Value{kind: KindBool, n: n}
-}
-
-// DurationValue returns a Value for a time.Duration.
-func DurationValue(v time.Duration) Value { return Value{kind: KindDuration, n: int64(v)} }
-
-// TimeValue returns a Value for a time.Time.
-func TimeValue(v time.Time) Value { return Value{kind: KindTime, t: v} }
-
-// String returns a string Attr.
-func String(key ref[string], value ref[string]) Attr { return Attr{clone(*key), StringValue(value)} }
-
-// Int64 returns an Attr for an int64.
-func Int64(key ref[string], value int64) Attr { return Attr{clone(*key), Int64Value(value)} }
-
-// Int converts an int to an int64 and returns an Attr with that value.
-func Int(key ref[string], value int) Attr { return Attr{clone(*key), IntValue(value)} }
-
-// Uint64 returns an Attr for a uint64.
-func Uint64(key ref[string], v uint64) Attr { return Attr{clone(*key), Uint64Value(v)} }
-
-// Float64 returns an Attr for a floating-point number.
-func Float64(key ref[string], v float64) Attr { return Attr{clone(*key), Float64Value(v)} }
-
-// Bool returns an Attr for a bool.
-func Bool(key ref[string], v bool) Attr { return Attr{clone(*key), BoolValue(v)} }
-
-// Time returns an Attr for a time.Time.
-func Time(key ref[string], v time.Time) Attr { return Attr{clone(*key), TimeValue(v)} }
-
-// Duration returns an Attr for a time.Duration.
-func Duration(key ref[string], v time.Duration) Attr { return Attr{clone(*key), DurationValue(v)} }
-
-// String returns the value as text, as Go's Value.String does.
-func (v ref[Value] /*gbc:value*/) String() string {
-	if v.kind == KindString || v.kind == KindAny {
-		return clone(v.s)
-	}
-	return string(v.appendText(nil))
-}
-
-func (a ref[Attr] /*gbc:value*/) isEmpty() bool {
-	return a.Key == "" && a.Value.kind == KindAny && a.Value.s == ""
-}
-
-// appendText appends v as Go's text handler and Value.String do.
-func (v ref[Value] /*gbc:value*/) appendText(buf []byte) []byte {
-	switch v.kind {
-	case KindString, KindAny:
-		return appendStr(buf, &v.s)
-	case KindInt64:
-		_t9 := strconv.FormatInt(v.n, 10)
-		return appendStr(buf, &_t9)
-	case KindUint64:
-		_t10 := strconv.FormatUint(v.u, 10)
-		return appendStr(buf, &_t10)
-	case KindFloat64:
-		_t11 := strconv.FormatFloat(v.f, 'g', -1, 64)
-		return appendStr(buf, &_t11)
-	case KindBool:
-		_t12 := strconv.FormatBool(v.n != 0)
-		return appendStr(buf, &_t12)
-	case KindDuration:
-		_t13 := time.Duration(v.n).String()
-		return appendStr(buf, &_t13)
-	case KindTime:
-		_t14 := v.t.String()
-		return appendStr(buf, &_t14)
-	case KindGroup:
-		buf = append(buf, '[')
-		for i := range v.group {
-			a := &v.group[i]
-			if i > 0 {
-				buf = append(buf, ' ')
-			}
-			buf = appendStr(buf, &a.Key)
-			buf = append(buf, '=')
-			buf = a.Value.appendText(buf)
-		}
-		return append(buf, ']')
-	}
-	return buf
-}
-
 func appendStr(buf []byte, s ref[string]) []byte {
 	for i := 0; i < len(s); i++ {
 		buf = append(buf, s[i])
@@ -233,8 +68,8 @@ func needsQuoting(s ref[string]) bool {
 			i++
 			continue
 		}
-		_t15 := (*s)[i:]
-		r, size := utf8.DecodeRuneInString(&_t15)
+		_t5 := (*s)[i:]
+		r, size := utf8.DecodeRuneInString(&_t5)
 		if r == utf8.RuneError || unicode.IsSpace(r) || !unicode.IsPrint(r) {
 			return true
 		}
@@ -245,8 +80,8 @@ func needsQuoting(s ref[string]) bool {
 
 func appendTextString(buf []byte, s ref[string]) []byte {
 	if needsQuoting(s) {
-		_t16 := strconv.Quote(s)
-		return appendStr(buf, &_t16)
+		_t6 := strconv.Quote(s)
+		return appendStr(buf, &_t6)
 	}
 	return appendStr(buf, s)
 }
@@ -254,24 +89,8 @@ func appendTextString(buf []byte, s ref[string]) []byte {
 // appendRFC3339Millis: time.RFC3339 with milliseconds, as Go's text
 // handler writes times.
 func appendRFC3339Millis(buf []byte, t ref[time.Time]) []byte {
-	_t17 := t.Format(&"2006-01-02T15:04:05.000Z07:00")
-	return appendStr(buf, &_t17)
-}
-
-// appendTextValue appends v as Go's text handler does.
-func appendTextValue(buf []byte, v ref[Value]) []byte {
-	switch v.kind {
-	case KindAny:
-		if v.tq != "" {
-			return appendStr(buf, &v.tq)
-		}
-		return appendTextString(buf, &v.s)
-	case KindString:
-		return appendTextString(buf, &v.s)
-	case KindTime:
-		return appendRFC3339Millis(buf, &v.t)
-	}
-	return v.appendText(buf)
+	_t7 := t.Format(&"2006-01-02T15:04:05.000Z07:00")
+	return appendStr(buf, &_t7)
 }
 
 const hex = "0123456789abcdef"
@@ -300,8 +119,8 @@ func appendJSONString(buf []byte, s ref[string]) []byte {
 			i++
 			continue
 		}
-		_t18 := (*s)[i:]
-		r, size := utf8.DecodeRuneInString(&_t18)
+		_t8 := (*s)[i:]
+		r, size := utf8.DecodeRuneInString(&_t8)
 		if r == utf8.RuneError && size == 1 {
 			buf = appendStr(buf, &`�`)
 			i++
@@ -342,37 +161,6 @@ func appendJSONFloat(buf []byte, f float64) []byte {
 	}
 	for _, c := range b {
 		buf = append(buf, c)
-	}
-	return buf
-}
-
-// appendJSONValue appends v as Go's JSON handler does.
-func appendJSONValue(buf []byte, v ref[Value]) []byte {
-	switch v.kind {
-	case KindString, KindAny:
-		if v.kind == KindAny && v.js != "" {
-			return appendStr(buf, &v.js)
-		}
-		return appendJSONString(buf, &v.s)
-	case KindInt64:
-		_t19 := strconv.FormatInt(v.n, 10)
-		return appendStr(buf, &_t19)
-	case KindUint64:
-		_t20 := strconv.FormatUint(v.u, 10)
-		return appendStr(buf, &_t20)
-	case KindFloat64:
-		return appendJSONFloat(buf, v.f)
-	case KindBool:
-		_t21 := strconv.FormatBool(v.n != 0)
-		return appendStr(buf, &_t21)
-	case KindDuration:
-		_t22 := strconv.FormatInt(v.n, 10)
-		return appendStr(buf, &_t22)
-	case KindTime:
-		buf = append(buf, '"')
-		_t23 := v.t.Format(&time.RFC3339Nano)
-		buf = appendStr(buf, &_t23)
-		return append(buf, '"')
 	}
 	return buf
 }

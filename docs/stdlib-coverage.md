@@ -5,7 +5,7 @@
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
 * Packages: GBC provides 129 of Go's 176 public packages (124 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 2564 of 3397 (75%), not counting `syscall`.
+* Functions and methods of the lowered packages: 2591 of 3397 (76%), not counting `syscall`.
 * Out of scope by design: 11 packages; not provided yet: 37.
 
 ## Lowered packages
@@ -81,7 +81,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `io/fs` | 33 / 42 | 79% | 10 / 14 | 0 |
 | `io/ioutil` | 7 / 7 | 100% | 0 / 0 | 0 |
 | `log` | 31 / 34 | 91% | 1 / 1 | 0 |
-| `log/slog` | 48 / 108 | 44% | 8 / 15 | 0 |
+| `log/slog` | 75 / 108 | 69% | 10 / 15 | 0 |
 | `log/syslog` | 12 / 13 | 92% | 2 / 2 | 0 |
 | `maps` | 10 / 10 | 100% | 0 / 0 | 0 |
 | `math` | 46 / 67 | 69% | 0 / 0 | 0 |
@@ -261,7 +261,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### log/slog
 
-`Attr.Equal`, `Attr.String`, `DebugContext`, `Default`, `ErrorContext`, `GroupAttrs`, `GroupValue`, `Handler.Handle`, `InfoContext`, `JSONHandler.Enabled`, `JSONHandler.Handle`, `JSONHandler.WithAttrs`, `JSONHandler.WithGroup`, `Level.AppendText`, `Level.MarshalJSON`, `Level.MarshalText`, `Level.UnmarshalJSON`, `Level.UnmarshalText`, `LevelVar.AppendText`, `LevelVar.Level`, `LevelVar.MarshalText`, `LevelVar.Set`, `LevelVar.String`, `LevelVar.UnmarshalText`, `LogValuer.LogValue`, `Logger.DebugContext`, `Logger.ErrorContext`, `Logger.InfoContext`, `Logger.WarnContext`, `MultiHandler.Enabled`, `MultiHandler.Handle`, `MultiHandler.WithAttrs`, `MultiHandler.WithGroup`, `NewLogLogger`, `NewMultiHandler`, `NewRecord`, `Record.Add`, `Record.AddAttrs`, `Record.Attrs`, `Record.Clone`, `Record.NumAttrs`, `Record.Source`, `SetDefault`, `TextHandler.Enabled`, `TextHandler.Handle`, `TextHandler.WithAttrs`, `TextHandler.WithGroup`, `Value.Any`, `Value.Bool`, `Value.Duration`, `Value.Equal`, `Value.Float64`, `Value.Group`, `Value.Int64`, `Value.LogValuer`, `Value.Resolve`, `Value.Time`, `Value.Uint64`, `WarnContext`, `With`
+`DebugContext`, `Default`, `ErrorContext`, `Handler.Handle`, `InfoContext`, `JSONHandler.Enabled`, `JSONHandler.Handle`, `JSONHandler.WithAttrs`, `JSONHandler.WithGroup`, `Logger.DebugContext`, `Logger.ErrorContext`, `Logger.InfoContext`, `Logger.WarnContext`, `MultiHandler.Enabled`, `MultiHandler.Handle`, `MultiHandler.WithAttrs`, `MultiHandler.WithGroup`, `NewLogLogger`, `NewMultiHandler`, `NewRecord`, `Record.Add`, `Record.AddAttrs`, `Record.Attrs`, `Record.Clone`, `Record.NumAttrs`, `Record.Source`, `SetDefault`, `TextHandler.Enabled`, `TextHandler.Handle`, `TextHandler.WithAttrs`, `TextHandler.WithGroup`, `WarnContext`, `With`
 
 ### log/syslog
 

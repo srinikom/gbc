@@ -41,9 +41,13 @@ func logAll(l *slog.Logger) {
 	p := point{3, 4}
 	n := named{Name: "n", Tags: []string{"x", "y"}}
 	pp := &point{5, 6}
+	// GBC: a slog.Value owns its value (M99 T10), so the values used
+	// again below are copied
+	//gbc:clone
 	l.Info("any", slog.Any("xs", xs), slog.Any("ss", ss), slog.Any("m", m))
 	l.Info("struct", slog.Any("p", p), slog.Any("n", n), slog.Any("pp", pp))
 	l.Info("empty", slog.Any("nil", []int(nil)), slog.Any("e", []int{}), slog.Any("bs", []byte("hi")))
+	//gbc:clone
 	l.With(slog.Any("w", xs)).Info("with")
 	l.Info("kv", "xs", xs, "m", m, "p", p)
 }

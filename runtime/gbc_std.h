@@ -928,6 +928,19 @@ static inline bool gbc_std_context_keyEqual(gbc_iface a, gbc_iface b) {
 	if (a.vt->type->id != b.vt->type->id || !a.vt->type->eq) return false;
 	return a.vt->type->eq(a.data, b.data);
 }
+/* log/slog (stdlib/_src/log/slog/value_gbc.go, Value.Equal of KindAny
+ * values, M99 T10): Go's == of two borrowed any values, nothing kept:
+ * 1 equal, 0 not, -1 when the dynamic type has no == (Go panics). Values
+ * Go stores as values compare with the type's ==; boxes of Go pointers
+ * (a name starting with '*') by address. */
+static inline int64_t gbc_std_log_slog_anyEqual(gbc_iface a, gbc_iface b) {
+	if (!a.vt || !b.vt) return a.vt == b.vt;
+	const gbc_type *t = a.vt->type, *u = b.vt->type;
+	if (!t || !u || t->id != u->id) return 0;
+	if (!t->value && t->name && t->name[0] == '*') return a.data == b.data;
+	if (!t->eq) return -1;
+	return t->eq(a.data, b.data) ? 1 : 0;
+}
 /* timers (stdlib/_src/time/timers.go): a handle is the gbc_timer pointer */
 #ifdef GBC_THREADS
 static inline int64_t gbc_std_time_timerNew(int64_t d, int64_t period) { return (int64_t)(intptr_t)gbc_timer_new(d, period, NULL); }
