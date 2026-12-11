@@ -1,9 +1,7 @@
 # Progress: M81-html-template-expvar-suffixarray
 
 ## Current State  (rewritten each session)
-T1, T2 and T3 (html/template contexts and escapers, Go source in stdlib/gosrc/html/template; not yet importable: not in translate's stdPkgs) done (2026-12-10, lane c). Next: T4 (escaper pass and Template). T5 (expvar) and, after it, T6 (M82 T4 is done) are unblocked.
-
-Resume notes for T4: escapeArg(f, a, i, n, st) in escfuncs.go is what tmpltree.Escaper.Escape forwards to (one argument at a time); Go's escape.go and template.go are still to port: the pass edits the set's store by (arena, node); derived templates as copies of the arena; text/template needs a library-internal way to lend html/template its store and install the escaper. A Go pointer stored directly in an any reflects as its pointee in GBC (0005), so the executor should pass escaper arguments as asValue(...) unless the value has String/Error/MarshalJSON methods (the T3 test leaves top-level pointers to non-Stringers out).
+T1-T4 done (T4: html/template importable, 2026-12-11, lane c). Next: T5 (expvar; M94 T7 and M80's //gbc:shared arc are done), then T6 (M82 T4 done), then T7 (wrap-up; the coordinator runs the full make check).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (the human, soundness): 0080 decision 3 (a): expvar's `*Int`, `*Float`, `*String`, `*Map` are `arc` handles of Sync values through 0076's library-only `//gbc:shared arc` directive (the cross-plan decision); `Map.Get` returns another handle.
@@ -24,6 +22,9 @@ Resume notes for T4: escapeArg(f, a, i, n, st) in escfuncs.go is what tmpltree.E
 
 - 2026-12-10 (T3): html/template's escaping functions take (s string, t contentType); escapeArg formats the executor's arguments one at a time as Go's stringify/evalArgs/jsValEscaper do. Error.Node is an unexported location string; contexts are cloned where Go copies them and compare errors by fields (Go: pointer identity); transitionFunc is a switch. Default taken under the human's delegation of 2026-12-10 (pending review).
 - 2026-12-10 (T3): the differential test compiles GOROOT's html/template as package main (go) against stdlib/gosrc's as package main (gbc) with per-side adapters, as the human suggested.
+- 2026-12-11 (T4): html/template's escaper pass is Go's escape.go over the node store with the store lent to the escaper (text/template's GBC-only TakeStore/PutStore/SetEscaper/Root), derived templates as arena copies in a pool until commit, Go's second escaper of escapeListConditionally as a swap of the edit state; the set is an rwmutex[nameSpace] with a per-template escaping status; Parse and friends consume the template as in text/template. Default taken under the human's delegation of 2026-12-10 (pending review).
+- 2026-12-11 (T4): the New method, Lookup, Templates, Funcs and AddParseTree are //gbc:unsupported library methods with the alternative in their message; the Tree field of html/ and text/template is a translator error (stdFieldUnsupported). Default taken under the human's delegation of 2026-12-10 (pending review).
+- 2026-12-11 (T4): the executor passes the data Go gave as a pointer to an escaper as its value (asValue) unless the type has String, Error or MarshalJSON (Go's escapers dereference pointers); IsTrue of a complex value reports no truth value (GBC's reflect has no Complex). Default taken under the human's delegation of 2026-12-10 (pending review).
 
 ## Blockers
 - (none)
@@ -34,6 +35,8 @@ Resume notes for T4: escapeArg(f, a, i, n, st) in escfuncs.go is what tmpltree.E
 - 2026-12-10 (lane c) T2: internal/tmpltree (M42's lexer/parser moved with gopls renames; exec_gbc.go's node-field references rewritten by a perl script, then checked by lowering), Arena/Named store, Escaper hook in the executor; text/template ParseFiles/ParseGlob/ParseFS (functions and methods), Clone, DefinedTemplates; io/fs Glob/GlobFS; TestStdDifferentialTemplate extended; docs (limitations, 0014, 0080 note, testing.md, stdcov). Surprise (pre-existing, also on main 5b2d558e): a Go function whose *template.Template parameter is only read is lent `&*t`, so passing a nil *Template (Parse's result on an error) to it panics with a nil dereference at the call even when the callee never uses it; the test avoids it.
 
 - 2026-12-10 (lane c) T3: html/template contexts and escapers lowered (stdlib/gosrc/html/template, edits in doc.go); TestStdDifferentialHTMLEscapers (all escapers, TestJSValEscaper values, TestEscapeText contexts) equal to Go, also under GBC_SANITIZE=1; docs (limitations, 0080 note, testing.md, stdcov). Surprises: a Go pointer in an any reflects as its pointee (0005), so `any(&T{})` prints &{...} and jsValEscaper cannot see past pointer methods there; GBC's encoding/json names the pointee type in a pointer MarshalJSON's MarshalerError (Go: *T); the translator borrows reflect.Value.Interface()'s result again when passed to a ref[any] parameter ("references to references"), worked around with a gbc-tagged marshalValue; a copied file named html_js.go is GOOS js to go build.
+- 2026-12-11 (lane c): maintenance fix 9186ab65 (a nil pointer passed to a parameter the callee never uses panicked at the call; the T2 surprise above), landed before T4.
+- 2026-12-11 (lane c) T4: html/template's escaper pass and Template (escape.go, template_gbc.go, textfuncs.go); importable (stdPkgs, stdBoxed); TestStdDifferentialHTMLTemplate (all of Go's TestEscape and TestErrors inputs equal on the first run), run fixture html_template_shared, translate fail fixture html_template_unsupported, FuzzHTMLTemplate. Surprises: a strings.Builder cannot be the writer (known text/template limitation; the test uses bytes.Buffer); the fuzzer found `{{$}}` of pointer data printed as &{...} (fixed in the executor); the translator needs //gbc:clone on escapeText's `return c` although c is not used after it.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

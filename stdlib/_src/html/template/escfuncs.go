@@ -155,8 +155,8 @@ func escapeArg(f escFunc, a ref[any], i, n int, st mut[escState]) {
 			st.out = clone(*s)
 			return
 		}
-		_t4 := indirectToStringerOrError(a)
-		sprintArg(&_t4, st)
+		_t22 := indirectToStringerOrError(a)
+		sprintArg(&_t22, st)
 		return
 	case n == 1 && f == escJSVal:
 		st.out = jsValEscaper1(a)
@@ -166,15 +166,15 @@ func escapeArg(f escFunc, a ref[any], i, n int, st mut[escState]) {
 		st.out = escapeString(f, &s, t)
 		return
 	case f == escEvalArgs:
-		_t5 := indirectToStringerOrError(a)
-		sprintArg(&_t5, st)
+		_t23 := indirectToStringerOrError(a)
+		sprintArg(&_t23, st)
 	case f == escJSVal:
-		_t6 := indirectToJSONMarshaler(a)
-		sprintArg(&_t6, st)
+		_t24 := indirectToJSONMarshaler(a)
+		sprintArg(&_t24, st)
 	case (*a) != nil:
 		// Go's stringify skips untyped nil arguments (issue 25875)
-		_t7 := indirectToStringerOrError(a)
-		sprintArg(&_t7, st)
+		_t25 := indirectToStringerOrError(a)
+		sprintArg(&_t25, st)
 	}
 	if i == n-1 && f != escEvalArgs {
 		st.out = escapeString(f, &st.out, contentTypePlain)

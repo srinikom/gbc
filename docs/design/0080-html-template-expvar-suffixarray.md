@@ -304,6 +304,23 @@ fields (Go: pointer identity); `transitionFunc` is a switch over the
 state. These are defaults taken under the human's delegation of
 2026-12-10 (pending review).
 
+Implemented (M81 T4): Go's escape.go is lowered over the node store
+(`nodeRef` = arena and node index; the escaper owns the set's store
+while it escapes, lent by text/template's GBC-only `TakeStore`/
+`PutStore`; derived templates are copies of their template's arena in a
+pool until a commit appends them; Go's second escaper of
+`escapeListConditionally` is the same escaper with its edit state
+swapped; range contexts a stack; maps iterated in sorted order).
+`template_gbc.go` holds the set (`rwmutex[nameSpace]`: the text/template
+set, the per-template escaping status (Go's `escapeErr`), the escaper)
+and installs the `tmpltree.Escaper` (`escFuncs`) on the first commit.
+`Clone` fails once escaping was attempted for any template (Go's
+condition). The New method, `Lookup`, `Templates`, `Funcs`,
+`AddParseTree` are `//gbc:unsupported` library methods (translate errors
+with the alternative); the `Tree` field of both template packages is a
+translator error. These are defaults taken under the human's delegation
+of 2026-12-10 (pending review).
+
 ### 8. `Funcs` (out of scope, Decided (delegated, 2026-12-09))
 
 `Funcs(template.FuncMap{...})` needs calls of arbitrary function values

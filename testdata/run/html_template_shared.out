@@ -1,0 +1,10 @@
+<html><h1>&lt;item 0&gt;</h1><a href="/x?q=0&amp;r=%3c0%3e" title="&lt;item 0&gt;">O&#39;Reilly &amp; co</a></html>
+<h1>&lt;item 1&gt;</h1><a href="/x?q=1&amp;r=%3c1%3e" title="&lt;item 1&gt;">O&#39;Reilly &amp; co</a>
+<html><h1>&lt;item 2&gt;</h1><a href="/x?q=2&amp;r=%3c2%3e" title="&lt;item 2&gt;">O&#39;Reilly &amp; co</a></html>
+<h1>&lt;item 3&gt;</h1><a href="/x?q=3&amp;r=%3c3%3e" title="&lt;item 3&gt;">O&#39;Reilly &amp; co</a>
+Hello, &lt;script&gt;alert(&#39;you have been pwned&#39;)&lt;/script&gt;!
+<a href="#ZgotmplZ">link</a>
+<a href="https://example.com/?q=a%20b">link</a>
+<a title='O&#39;Reilly: How are &lt;i&gt;you&lt;/i&gt;?' href='/search?q=O%27Reilly%3a%20How%20are%20%3ci%3eyou%3c%2fi%3e%3f' onx='f(&#34;O&#39;Reilly: How are \u003ci\u003eyou\u003c/i\u003e?&#34;)' style='color: ZgotmplZ'>O&#39;Reilly: How are &lt;i&gt;you&lt;/i&gt;?</a>
+<p><b>World</b></p>
+true

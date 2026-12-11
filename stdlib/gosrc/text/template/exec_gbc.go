@@ -410,6 +410,37 @@ func (t ref[Template]) find(name ref[string]) int {
 	return -1
 }
 
+// TakeStore moves the set's store (its arenas and templates) out of t,
+// leaving it empty; PutStore moves a store back. GBC-only, for
+// html/template's escaper (0080 decision 7), which edits the store by
+// index between them; Go programs cannot name them.
+func (t mut[Template]) TakeStore() ([]tmpltree.Arena, []tmpltree.Named) {
+	return take(t.arenas), take(t.tmpl)
+}
+
+// PutStore installs arenas and tmpl as the set's store (see TakeStore).
+func (t mut[Template]) PutStore(arenas []tmpltree.Arena, tmpl []tmpltree.Named) {
+	t.arenas = arenas
+	t.tmpl = tmpl
+}
+
+// SetEscaper installs html/template's escaping functions (GBC-only,
+// 0080 decision 7).
+func (t mut[Template]) SetEscaper(esc tmpltree.Escaper) {
+	t.esc = esc
+}
+
+// Root returns the arena and body root of the template name, root -1
+// if it has no body and arena -1 if it is not in the set (GBC-only, for
+// html/template: Go's Lookup(name).Tree).
+func (t ref[Template]) Root(name ref[string]) (int, int) {
+	i := t.find(name)
+	if i < 0 {
+		return -1, -1
+	}
+	return t.tmpl[i].Arena, t.tmpl[i].Root
+}
+
 // nd returns node n of arena ar.
 func (t ref[Template]) nd(ar, n int) ref[tmpltree.Node] {
 	return &t.arenas[ar].Nodes[n]
@@ -1589,7 +1620,12 @@ func (s mut[state[a]]) evalEscaper(dot ref[tval], name ref[string], cmd int, fin
 	var none any
 	for i := range args {
 		if args[i].valid() {
-			s.tm().esc.Escape(name, reach(s.data, &s.owned, &args[i]), i, len(args), mut(st))
+			// A Go pointer to a struct, array, slice or map is passed as
+			// its value (Go's escapers dereference it) unless its type has
+			// a method the escapers look for (0080 decision 7).
+			x := reach(s.data, &s.owned, &args[i])
+			keep := s.goPtr(&args[i]) && (methodFind(x, &"String") >= 0 || methodFind(x, &"Error") >= 0 || methodFind(x, &"MarshalJSON") >= 0)
+			s.tm().esc.Escape(name, asValue(x, keep), i, len(args), mut(st))
 		} else {
 			s.tm().esc.Escape(name, &none, i, len(args), mut(st))
 		}

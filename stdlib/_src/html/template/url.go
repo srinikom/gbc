@@ -130,13 +130,13 @@ func processURLOnto(s ref[string], norm bool, b mut[strings.Builder]) bool {
 				continue
 			}
 		}
-		_t27 := (*s)[written:i]
-		b.WriteString(&_t27)
+		_t51 := (*s)[written:i]
+		b.WriteString(&_t51)
 		fmt.Fprintf(b, "%%%02x", c)
 		written = i + 1
 	}
-	_t28 := (*s)[written:]
-	b.WriteString(&_t28)
+	_t52 := (*s)[written:]
+	b.WriteString(&_t52)
 	return written != 0
 }
 
@@ -206,11 +206,11 @@ func filterSrcsetElement(s ref[string], left int, right int, b mut[strings.Build
 			}
 		}
 		if metadataOk {
-			_t29 := (*s)[left:start]
-			b.WriteString(&_t29)
+			_t53 := (*s)[left:start]
+			b.WriteString(&_t53)
 			processURLOnto(&url, true, b)
-			_t30 := (*s)[end:right]
-			b.WriteString(&_t30)
+			_t54 := (*s)[end:right]
+			b.WriteString(&_t54)
 			return
 		}
 	}

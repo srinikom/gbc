@@ -52,6 +52,9 @@ func TestStdDifferentialHTMLEscapers(t *testing.T) {
 				t.Fatal(err)
 			}
 			s := string(src)
+			if strings.Contains(s, "internal/tmpltree\"") || base == "textfuncs.go" {
+				continue // the escaper pass and the set (T4) need text/template's store
+			}
 			if !pkgRe.MatchString(s) {
 				t.Fatalf("%s: no package template clause", f)
 			}

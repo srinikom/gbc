@@ -129,15 +129,15 @@ func tTag(c context, s view[byte]) (context, int) {
 	}
 	state, attr := stateTag, attrNone
 	if i == j {
-		_t18 := fmt.Sprintf("expected space, attr name, or end of tag, but got %q", s[i:])
+		_t42 := fmt.Sprintf("expected space, attr name, or end of tag, but got %q", s[i:])
 		return context{
 			state: stateError,
-			err:   errorf(ErrBadHTML, &"", 0, &_t18),
+			err:   errorf(ErrBadHTML, &"", 0, &_t42),
 		}, len(s)
 	}
 
-	_t19 := string(s[i:j])
-	attrName := strings.ToLower(&_t19)
+	_t43 := string(s[i:j])
+	attrName := strings.ToLower(&_t43)
 	if c.element == elementScript && attrName == "type" {
 		attr = attrScriptType
 	} else if c.element == elementMeta && attrName == "content" {
@@ -326,10 +326,10 @@ func tJS(c context, s view[byte]) (context, int) {
 		case c.jsCtx == jsCtxDivOp:
 			c.jsCtx = jsCtxRegexp
 		default:
-			_t20 := fmt.Sprintf("'/' could start a division or regexp: %.32q", s[i:])
+			_t44 := fmt.Sprintf("'/' could start a division or regexp: %.32q", s[i:])
 			return context{
 				state: stateError,
-				err:   errorf(ErrSlashAmbig, &"", 0, &_t20),
+				err:   errorf(ErrSlashAmbig, &"", 0, &_t44),
 			}, len(s)
 		}
 	// ECMAScript supports HTML style comments for legacy reasons, see Appendix
@@ -390,10 +390,10 @@ func tJSTmpl(c context, s view[byte]) (context, int) {
 		case '\\':
 			i++
 			if i == len(s) {
-				_t21 := fmt.Sprintf("unfinished escape sequence in JS string: %q", s)
+				_t45 := fmt.Sprintf("unfinished escape sequence in JS string: %q", s)
 				return context{
 					state: stateError,
-					err:   errorf(ErrPartialEscape, &"", 0, &_t21),
+					err:   errorf(ErrPartialEscape, &"", 0, &_t45),
 				}, len(s)
 			}
 		case '$':
@@ -434,10 +434,10 @@ func tJSDelimited(c context, s view[byte]) (context, int) {
 		case '\\':
 			i++
 			if i == len(s) {
-				_t22 := fmt.Sprintf("unfinished escape sequence in JS string: %q", s)
+				_t46 := fmt.Sprintf("unfinished escape sequence in JS string: %q", s)
 				return context{
 					state: stateError,
-					err:   errorf(ErrPartialEscape, &"", 0, &_t22),
+					err:   errorf(ErrPartialEscape, &"", 0, &_t46),
 				}, len(s)
 			}
 		case '[':
@@ -467,10 +467,10 @@ func tJSDelimited(c context, s view[byte]) (context, int) {
 	if inCharset {
 		// This can be fixed by making context richer if interpolation
 		// into charsets is desired.
-		_t23 := fmt.Sprintf("unfinished JS regexp charset: %q", s)
+		_t47 := fmt.Sprintf("unfinished JS regexp charset: %q", s)
 		return context{
 			state: stateError,
-			err:   errorf(ErrPartialCharset, &"", 0, &_t23),
+			err:   errorf(ErrPartialCharset, &"", 0, &_t47),
 		}, len(s)
 	}
 
@@ -628,10 +628,10 @@ func tCSSStr(c context, s view[byte]) (context, int) {
 		if s[i] == '\\' {
 			i++
 			if i == len(s) {
-				_t24 := fmt.Sprintf("unfinished escape sequence in CSS string: %q", s)
+				_t48 := fmt.Sprintf("unfinished escape sequence in CSS string: %q", s)
 				return context{
 					state: stateError,
-					err:   errorf(ErrPartialEscape, &"", 0, &_t24),
+					err:   errorf(ErrPartialEscape, &"", 0, &_t48),
 				}, len(s)
 			}
 		} else {
@@ -683,8 +683,8 @@ func eatAttrName(s view[byte], i int) (int, *Error) {
 			// These result in a parse warning in HTML5 and are
 			// indicative of serious problems if seen in an attr
 			// name in a template.
-			_t25 := fmt.Sprintf("%q in attribute name: %.32q", s[j:j+1], s)
-			return -1, errorf(ErrBadHTML, &"", 0, &_t25)
+			_t49 := fmt.Sprintf("%q in attribute name: %.32q", s[j:j+1], s)
+			return -1, errorf(ErrBadHTML, &"", 0, &_t49)
 		default:
 			// No-op.
 		}
@@ -729,8 +729,8 @@ func eatTagName(s view[byte], i int) (int, element) {
 		}
 		break
 	}
-	_t26 := string(s[i:j])
-	return j, elementNameMap[strings.ToLower(&_t26)]
+	_t50 := string(s[i:j])
+	return j, elementNameMap[strings.ToLower(&_t50)]
 }
 
 // eatWhiteSpace returns the largest j such that s[i:j] is white space.

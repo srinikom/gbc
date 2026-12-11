@@ -19,8 +19,8 @@ func htmlNospaceEscaper(s ref[string], t contentType) string { // GBC (M81): s, 
 		return filterFailsafe
 	}
 	if t == contentTypeHTML {
-		_t8 := stripTags(s)
-		return htmlReplacer(&_t8, htmlNospaceNormReplacementTable[:], false)
+		_t26 := stripTags(s)
+		return htmlReplacer(&_t26, htmlNospaceNormReplacementTable[:], false)
 	}
 	return htmlReplacer(s, htmlNospaceReplacementTable[:], false)
 }
@@ -28,8 +28,8 @@ func htmlNospaceEscaper(s ref[string], t contentType) string { // GBC (M81): s, 
 // attrEscaper escapes for inclusion in quoted attribute values.
 func attrEscaper(s ref[string], t contentType) string { // GBC (M81): s, t are stringify(args...)
 	if t == contentTypeHTML {
-		_t9 := stripTags(s)
-		return htmlReplacer(&_t9, htmlNormReplacementTable[:], true)
+		_t27 := stripTags(s)
+		return htmlReplacer(&_t27, htmlNormReplacementTable[:], true)
 	}
 	return htmlReplacer(s, htmlReplacementTable[:], true)
 }
@@ -148,15 +148,15 @@ func htmlReplacer(s ref[string], replacementTable view[string], badRunes bool) s
 		// Cannot use 'for range s' because we need to preserve the width
 		// of the runes in the input. If we see a decoding error, the input
 		// width will not be utf8.Runelen(r) and we will overrun the buffer.
-		_t10 := (*s)[i:]
-		r, w = utf8.DecodeRuneInString(&_t10)
+		_t28 := (*s)[i:]
+		r, w = utf8.DecodeRuneInString(&_t28)
 		if int(r) < len(replacementTable) {
 			if repl := clone(replacementTable[r]); len(repl) != 0 {
 				if written == 0 {
 					b.Grow(len(s))
 				}
-				_t11 := (*s)[written:i]
-				b.WriteString(&_t11)
+				_t29 := (*s)[written:i]
+				b.WriteString(&_t29)
 				b.WriteString(&repl)
 				written = i + w
 			}
@@ -174,8 +174,8 @@ func htmlReplacer(s ref[string], replacementTable view[string], badRunes bool) s
 	if written == 0 {
 		return clone(*s)
 	}
-	_t12 := (*s)[written:]
-	b.WriteString(&_t12)
+	_t30 := (*s)[written:]
+	b.WriteString(&_t30)
 	return b.String()
 }
 

@@ -5,7 +5,7 @@
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
 * Packages: GBC provides 129 of Go's 176 public packages (124 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 2721 of 3397 (80%), not counting `syscall`.
+* Functions and methods of the lowered packages: 2750 of 3397 (81%), not counting `syscall`.
 * Out of scope by design: 11 packages; not provided yet: 37.
 
 ## Lowered packages
@@ -69,7 +69,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `hash/fnv` | 6 / 6 | 100% | 0 / 0 | 0 |
 | `hash/maphash` | 16 / 16 | 100% | 2 / 2 | 0 |
 | `html` | 2 / 2 | 100% | 0 / 0 | 0 |
-| `html/template` | 1 / 30 | 3% | 9 / 11 | 0 |
+| `html/template` | 30 / 30 | 100% | 11 / 11 | 0 |
 | `image` | 181 / 181 | 100% | 20 / 20 | 4 |
 | `image/color` | 20 / 20 | 100% | 14 / 14 | 1 |
 | `image/color/palette` | 0 / 0 | – | 0 / 0 | 0 |
@@ -130,7 +130,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `testing/iotest` | 7 / 9 | 78% | 0 / 0 | 6 |
 | `text/scanner` | 9 / 9 | 100% | 2 / 2 | 0 |
 | `text/tabwriter` | 4 / 4 | 100% | 1 / 1 | 0 |
-| `text/template` | 20 / 31 | 65% | 2 / 3 | 0 |
+| `text/template` | 20 / 31 | 65% | 2 / 3 | 4 |
 | `time` | 74 / 84 | 88% | 8 / 8 | 2 |
 | `time/tzdata` | 0 / 0 | – | 0 / 0 | 0 |
 | `unicode` | 18 / 24 | 75% | 3 / 5 | 0 |
@@ -253,10 +253,6 @@ Go's exported functions and methods each lowered package does not declare.
 ### flag
 
 `BoolFunc`, `FlagSet.BoolFunc`, `FlagSet.Func`, `FlagSet.Lookup`, `FlagSet.Output`, `FlagSet.SetOutput`, `FlagSet.TextVar`, `FlagSet.Var`, `FlagSet.Visit`, `FlagSet.VisitAll`, `Func`, `Getter.Get`, `Lookup`, `TextVar`, `UnquoteUsage`, `Value.Set`, `Value.String`, `Var`, `Visit`, `VisitAll`
-
-### html/template
-
-`HTMLEscape`, `HTMLEscapeString`, `HTMLEscaper`, `IsTrue`, `JSEscape`, `JSEscapeString`, `JSEscaper`, `Must`, `New`, `ParseFS`, `ParseFiles`, `ParseGlob`, `Template.AddParseTree`, `Template.Clone`, `Template.DefinedTemplates`, `Template.Delims`, `Template.Execute`, `Template.ExecuteTemplate`, `Template.Funcs`, `Template.Lookup`, `Template.Name`, `Template.New`, `Template.Option`, `Template.Parse`, `Template.ParseFS`, `Template.ParseFiles`, `Template.ParseGlob`, `Template.Templates`, `URLQueryEscaper`
 
 ### io
 

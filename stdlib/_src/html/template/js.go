@@ -180,8 +180,8 @@ func jsValEscaper1(a ref[any]) string {
 	case json.Marshaler:
 		// Do not treat as a Stringer.
 	case stringer:
-		_t13 := t.String()
-		return jsValEscaperString(&_t13)
+		_t31 := t.String()
+		return jsValEscaperString(&_t31)
 	}
 	return jsValMarshaled(marshalValue(&v))
 }
@@ -308,8 +308,8 @@ func replace(s ref[string], replacementTable view[string]) string {
 	r, w, written := rune(0), 0, 0
 	for i := 0; i < len(s); i += w {
 		// See comment in htmlEscaper.
-		_t14 := (*s)[i:]
-		r, w = utf8.DecodeRuneInString(&_t14)
+		_t32 := (*s)[i:]
+		r, w = utf8.DecodeRuneInString(&_t32)
 		var repl string
 		switch {
 		case int(r) < len(lowUnicodeReplacementTable):
@@ -326,16 +326,16 @@ func replace(s ref[string], replacementTable view[string]) string {
 		if written == 0 {
 			b.Grow(len(s))
 		}
-		_t15 := (*s)[written:i]
-		b.WriteString(&_t15)
+		_t33 := (*s)[written:i]
+		b.WriteString(&_t33)
 		b.WriteString(&repl)
 		written = i + w
 	}
 	if written == 0 {
 		return clone(*s)
 	}
-	_t16 := (*s)[written:]
-	b.WriteString(&_t16)
+	_t34 := (*s)[written:]
+	b.WriteString(&_t34)
 	return b.String()
 }
 

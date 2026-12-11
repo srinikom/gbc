@@ -1456,8 +1456,24 @@ items: [ROADMAP.md](../ROADMAP.md).
   input size in `int32`s more, transiently), and `Read` always
   allocates new arrays; results and the written index are Go's.
 * `html/template` (M81, lowered from Go 1.26.2; edits in doc.go; 0080
-  decisions 5-7): in progress, the package is not importable until M81
-  T4. Its escaping functions take the stringified arguments (Go:
+  decisions 5-7): one owned template set per `Template` (0080 5 (B)):
+  the `New` method, `Lookup`, `Templates`, `Funcs`, `AddParseTree` and
+  the `Tree` field are translate errors naming the alternative (Parse
+  every definition into the set; `ExecuteTemplate`; `DefinedTemplates`).
+  `Parse`, `ParseFiles`, `ParseGlob`, `ParseFS`, `Delims`, `Option`
+  consume the template and return it (nil on an error, as Go's result);
+  `Execute`/`ExecuteTemplate` take a shared receiver and escape the
+  named template once under the set's write lock, then execute under a
+  read lock, so a package-level set is executed from several goroutines.
+  A `strings.Builder` cannot be the writer (as in text/template; a
+  `bytes.Buffer` or an `*os.File` can). `IsTrue` of a complex value
+  reports no truth value (GBC's reflect has no `Complex`). Derived
+  templates are added to the set in name order (Go: map order; visible
+  only in `DefinedTemplates`, which lists in definition order); a
+  template whose escaping failed is unusable as in Go, and a later
+  `{{template}}` call of it reports "incomplete or empty template" where
+  Go's escaper would panic. GODEBUG `htmlmetacontenturlescape` is not
+  read (Go's default). Its escaping functions take the stringified arguments (Go:
   `...any`), formatted one at a time as Go's `stringify`/`evalArgs`/
   `jsValEscaper` do. `Error` has no `Node` field (GBC has no
   `text/template/parse`); the location is kept unexported and `Error()`
@@ -1465,7 +1481,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   fields compare equal (Go compares the error pointers). A Go pointer
   stored directly in an `any` reflects as its pointee in GBC (0005), so
   the escapers cannot tell `&T{}` from `T{}` there: the executor passes
-  such data as the pointee (T4); GBC's `encoding/json` names the
+  such data as the pointee; GBC's `encoding/json` names the
   pointee's type (`main.T`, Go: `*main.T`) in the error of a
   pointer-receiver `MarshalJSON`, which jsValEscaper puts in its comment.
 * `//gbc:shared arc` (M80 T3, 0076 decision 8): handles compare with

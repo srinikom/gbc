@@ -24,4 +24,5 @@ type EscapeState struct {
 	Out  string
 	Err  string
 	Last bool // scratch: the previous argument's kind (Go's fmt.Sprint spacing)
+	N    int  // scratch: the operands formatted so far
 }

@@ -268,3 +268,18 @@ package template
 //     function values); decodeCSS always returns a new array;
 //     nextJSCtx cuts s to bytes.TrimRight's length.
 //   - filterFailsafe and delimEnds moved from escape.go to escfuncs.go.
+//   - escape.go (T4) runs over text/template's node store: a node is a
+//     nodeRef (arena, index); the escaper owns the set's store while it
+//     escapes; derived templates are arena copies in a pool until a
+//     commit appends them to the store; escapeListConditionally swaps
+//     the escaper's edit state (Go: a second escaper); range contexts
+//     are a stack; maps are iterated in sorted order; errorf takes the
+//     node's location; GODEBUG htmlmetacontenturlescape is not read; a
+//     template whose escaping failed loses its body (Go: Tree = nil).
+//   - template.go is template_gbc.go (GBC syntax): one owned set in an
+//     rwmutex (0080 decision 5 (B) and 6); Parse and friends consume the
+//     template; the New method, Lookup, Templates, Funcs and
+//     AddParseTree are //gbc:unsupported.
+//   - textfuncs.go: text/template's HTMLEscaper, JSEscaper,
+//     URLQueryEscaper and IsTrue (no complex values), which GBC's
+//     text/template does not provide.

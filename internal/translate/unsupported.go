@@ -405,12 +405,27 @@ func exportedRecv(fn *types.Func) bool {
 	return ok && n.Obj().Exported()
 }
 
+// stdFieldUnsupported: exported fields of library types GBC does not
+// provide, by package path and field name, with the reason and the
+// alternative.
+var stdFieldUnsupported = map[string]string{
+	// docs/design/0080-html-template-expvar-suffixarray.md decision 7
+	"html/template.Tree": "text/template/parse's trees are not provided (docs/design/0080-html-template-expvar-suffixarray.md decision 7); parse the template's text with Parse and list its templates with DefinedTemplates",
+	"text/template.Tree": "text/template/parse's trees are not provided (docs/design/0080-html-template-expvar-suffixarray.md decision 7); parse the template's text with Parse and list its templates with DefinedTemplates",
+}
+
 // genStdUnsupported reports a use of a standard-library function marked
 // //gbc:unsupported in GBC's library (its lowered body panics): a call
 // or function value in translated code is an error naming the reason,
 // as for the program's own unsupported functions (M82 T1:
 // color.ModelFunc until static function parameters).
 func (t *translator) genStdUnsupported(id *ast.Ident) {
+	if v, ok := t.info.Uses[id].(*types.Var); ok && v.IsField() && v.Pkg() != nil && !t.local(v.Pkg()) {
+		if why := stdFieldUnsupported[v.Pkg().Path()+"."+v.Name()]; why != "" {
+			t.errorf(id.Pos(), "%s.%s is not provided by GBC: %s", v.Pkg().Name(), v.Name(), why)
+		}
+		return
+	}
 	fn, ok := t.info.Uses[id].(*types.Func)
 	if !ok || fn.Pkg() == nil || t.local(fn.Pkg()) {
 		return
