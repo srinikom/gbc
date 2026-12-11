@@ -195,7 +195,7 @@ static gbc_string gbc_std_strconv_QuoteRune(int32_t r) {
  * System calls return a result >= 0 or -errno. Paths are copied into a
  * NUL-terminated buffer; a path containing NUL fails with EINVAL (Go). */
 static char *gbc_std_cpath(const gbc_string *p) {
-	if (memchr(p->ptr, 0, (size_t)p->len)) return NULL;
+	if (p->len && memchr(p->ptr, 0, (size_t)p->len)) return NULL;
 	char *c = (char *)gbc_alloc(p->len + 1);
 	if (p->len) memcpy(c, p->ptr, (size_t)p->len);
 	return c;
