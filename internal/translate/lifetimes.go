@@ -151,25 +151,40 @@ func (t *translator) planBorrowStructs() {
 	}
 	rejected = append(rejected, t.planBoxFields(cands)...)
 	for _, a := range rejected {
-		onlySlices, marked := true, true
-		for _, p := range a.problems {
-			onlySlices = onlySlices && p.slice
-			marked = marked && t.cloneSite(p.pos)
-		}
-		if (t.opts.Clone || marked) && onlySlices {
-			// -clone, or //gbc:clone on every statement that stores a
-			// borrowed slice (M48 T4): the stored slices are copied, an
-			// ordinary struct
-			continue
-		}
-		for _, p := range a.problems {
-			msg, at := p.msg, t.fset.Position(p.pos)
-			var fix Fix
-			if p.slice {
-				fix = Fix{File: at.Filename, Line: at.Line, Directive: "//gbc:clone"}
-				msg += " (" + fix.add(at) + " to copy the stored slices, which changes behavior if either is modified afterwards)"
+		if fields := t.sliceBorrowFields(a); fields != nil {
+			// every borrowed store is into a slice field (0073 decision
+			// 3): -clone, or //gbc:clone on every statement storing a
+			// borrowed slice (M48 T4), copies the stores, and the struct
+			// is an ordinary struct wherever it is used
+			marked := true
+			for _, b := range a.borrows {
+				marked = marked && t.cloneSite(b.Pos())
 			}
-			t.errs = append(t.errs, Diag{Pos: at, Msg: "cannot translate: " + msg, Fix: fix})
+			if t.opts.Clone || marked {
+				t.planStoreClones(a)
+				continue
+			}
+			t.suggestCloneFields(a, fields)
+		} else {
+			onlySlices, marked := true, true
+			for _, p := range a.problems {
+				onlySlices = onlySlices && p.slice
+				marked = marked && t.cloneSite(p.pos)
+			}
+			if (t.opts.Clone || marked) && onlySlices {
+				// -clone, or //gbc:clone on every rejection site: the
+				// stored slices are copied, an ordinary struct
+				continue
+			}
+			for _, p := range a.problems {
+				msg, at := p.msg, t.fset.Position(p.pos)
+				var fix Fix
+				if p.slice {
+					fix = Fix{File: at.Filename, Line: at.Line, Directive: "//gbc:clone"}
+					msg += " (" + fix.add(at) + " to copy the stored slices, which changes behavior if either is modified afterwards)"
+				}
+				t.errs = append(t.errs, Diag{Pos: at, Msg: "cannot translate: " + msg, Fix: fix})
+			}
 		}
 		// its unset fields and zero values are reported too (with the
 		// field modes known so far)

@@ -238,6 +238,9 @@ func TestEcoStatus(t *testing.T) {
 		{"a.go:1:2: error[translate]: cannot translate: s is used after it was moved (at line 1); Go slices share their elements, GBC slices have one owner (add //gbc:clone above line 1 to copy here)", "needs-hints"},
 		{"semaphore.go:88:3: error[translate]: cannot translate: s.mu is locked here and s.notifyWaiters would lock it again where it uses s.waiters (GBC locks each access outside a lock region; Go does not lock there): mark notifyWaiters //gbc:locked mu", "needs-hints"},
 		{"a.go:1:2: error[translate]: cannot translate: n is shared: mark the variable //gbc:shared", "needs-hints"},
+		// M97 T2: the field directive, in the package's files and as a hint
+		{"read.go:111:2: error[translate]: cannot translate: Line borrows and cannot be used as a type here (add //gbc:clone above field Line.Token (line 274) to own copies of the slices stored into it, which changes behavior if either is modified afterwards)", "needs-hints"},
+		{`golang.org/x/mod@v0.43.0/modfile/print.go:150:2: error[translate]: cannot translate: Line borrows and cannot be stored in an interface (add "field Line.Token //gbc:clone" to gbc.hints under golang.org/x/mod@v0.43.0 (gbc translate -hints) to own copies of the slices stored into it, which changes behavior if either is modified afterwards)`, "needs-hints"},
 		{`m@v1/a.go:1:2: error[translate]: lib.Equal uses package reflect (reflect.DeepEqual), which ...`, "blocked:reflect"},
 		{"a.go:1:2: error[translate]: cannot translate: reflect.New's result is navigated and set: in GBC it is an owned any", "blocked:reflect-setter"},
 		{"a.go:1:2: error[translate]: cannot translate: indirect returns a reflect.Value that is set: GBC's settable reflect.MutValue borrows its target", "blocked:reflect-setter"},

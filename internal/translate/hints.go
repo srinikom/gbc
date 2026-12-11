@@ -193,7 +193,7 @@ func (t *translator) hintFixes(res *Result) {
 				if hint, kind := t.hintTarget(t.files[k], f.Line); directive.Applies(name, kind) {
 					f.Hint = hint
 				}
-				re := regexp.MustCompile(`add ` + regexp.QuoteMeta(f.Directive) + ` above (type \w+ \(line \d+\)|line \d+|\S+:\d+)( to [^,)]*)?`)
+				re := regexp.MustCompile(`add ` + regexp.QuoteMeta(f.Directive) + ` above ((?:type|field) [\w.]+ \((?:line \d+|\S+:\d+)\)|line \d+|\S+:\d+)( to [^,)]*)?`)
 				if f.Hint != "" {
 					d.Msg = re.ReplaceAllString(d.Msg, fmt.Sprintf("add %q to gbc.hints under %s (gbc translate -hints)$2", f.Hint+" "+f.Directive, f.Section))
 				} else {

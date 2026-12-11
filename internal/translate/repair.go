@@ -158,7 +158,17 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 			// a sub-slice used as an owned slice: "x = x[a:b]" re-slices
 			// a slice it replaces, so a copy is exact
 			se := t.sliceExprAt(t.goPos(outs, d.file, d.off))
-			if se == nil || t.clones[se] {
+			if se == nil {
+				// a view (a local defined by a sub-slice, say) stored
+				// into a //gbc:clone field: copied (clonefields.go)
+				if e := t.cloneStoreAt(t.goPos(outs, d.file, d.off)); e != nil && !t.clones[e] {
+					t.clones[e] = true
+					t.storeClones[e] = true
+					changed = true
+				}
+				continue
+			}
+			if t.clones[se] {
 				continue
 			}
 			if t.truncRepair(se) {

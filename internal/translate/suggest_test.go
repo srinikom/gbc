@@ -12,7 +12,7 @@ import (
 
 // suggestRe finds a diagnostic's directive suggestion (M48 T4): the
 // directive and the line it goes above.
-var suggestRe = regexp.MustCompile(`add (//gbc:.+?) above (?:type \w+ \()?line (\d+)`)
+var suggestRe = regexp.MustCompile(`add (//gbc:.+?) above (?:(?:type|field) [\w.]+ \()?line (\d+)`)
 
 // TestSuggestionsResolve (M48 T4): every diagnostic of the
 // testdata/translate/suggest fixtures carries a directive suggestion;

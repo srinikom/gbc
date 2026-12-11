@@ -4,9 +4,9 @@ GBC decisions:
   clone_fields.go:23: type event struct { value []byte; tag []byte }
   clone_fields.go:28: type parser struct { events []event; last event }
   clone_fields.go:33: func (p mut[parser]) add(input view[byte], i int)
-  clone_fields.go:40: type Expr interface{ Span() int }
-  clone_fields.go:42: type Line struct { Token []string }
-  clone_fields.go:47: func (l ref[Line]) Span() int
-  clone_fields.go:49: func main()
+  clone_fields.go:42: type Expr interface{ Span() int }
+  clone_fields.go:44: type Line struct { Token []string }
+  clone_fields.go:49: func (l ref[Line]) Span() int
+  clone_fields.go:51: func main()
 
 ok: translates with no directives needed

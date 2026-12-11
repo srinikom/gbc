@@ -45,6 +45,7 @@ func (t *translator) planCloneFields() {
 	t.cloneFieldList = nil
 	t.fieldClones = map[ast.Expr]*cloneField{}
 	t.cloneStores = map[ast.Expr]*cloneField{}
+	t.storeClones = map[ast.Expr]bool{}
 	add := func(i int, owner *types.TypeName, v *types.Var) {
 		if t.cloneFields[v] != nil {
 			return
@@ -305,4 +306,154 @@ func (t *translator) cloneFieldNotes() []Diag {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return lessPos(out[i].Pos, out[j].Pos) })
 	return out
+}
+
+// Suggestions and store-site copies for borrowing structs (0073
+// decision 3, M97 T2).
+
+// sliceBorrowFields returns the fields (sorted) a rejected struct's
+// borrowed stores go into when every one is a slice field, else nil.
+func (t *translator) sliceBorrowFields(a *borrowAnalysis) []int {
+	if len(a.borrows) == 0 {
+		return nil
+	}
+	st := a.bs.obj.Type().Underlying().(*types.Struct)
+	seen := map[int]bool{}
+	var out []int
+	for _, b := range a.borrows {
+		fi := t.storeField(b, a.bs)
+		if fi < 0 {
+			return nil
+		}
+		if _, ok := st.Field(fi).Type().Underlying().(*types.Slice); !ok {
+			return nil
+		}
+		if !seen[fi] {
+			seen[fi] = true
+			out = append(out, fi)
+		}
+	}
+	sort.Ints(out)
+	return out
+}
+
+// planStoreClones copies every borrowed store of a rejected struct
+// whose borrowed stores are all slice stores, under -clone or
+// //gbc:clone on each storing statement: the struct is then an ordinary
+// struct.
+func (t *translator) planStoreClones(a *borrowAnalysis) {
+	for _, b := range a.borrows {
+		if t.clones[b] {
+			continue
+		}
+		t.clones[b] = true
+		t.storeClones[b] = true
+		if !t.cloneSite(b.Pos()) {
+			t.warnf(b.Pos(), "-clone: %s is copied here (Go shares the elements; the copies differ if either is modified afterwards)", t.srcOf(b))
+		}
+	}
+}
+
+// suggestCloneFields reports the rejections of a struct whose borrowed
+// stores all go into slice fields with the directives that fix them
+// all: the field directive for each field whose elements copy exactly
+// (it owns copies of every store), the statement directive at each
+// borrowed store into another field. A //gbc:clone above one of its uses
+// (not a store) is stale.
+func (t *translator) suggestCloneFields(a *borrowAnalysis, fields []int) {
+	if len(a.problems) == 0 {
+		return
+	}
+	bs := a.bs
+	st := bs.obj.Type().Underlying().(*types.Struct)
+	first := a.problems[0]
+	for _, p := range a.problems[1:] {
+		if p.pos < first.pos && t.fileIndex(p.pos) == t.fileIndex(first.pos) {
+			first = p
+		}
+	}
+	diag := t.fset.Position(first.pos)
+	var msgs []string
+	var fixes []Fix
+	var hint string
+	// a field whose elements copy exactly: the field directive, once
+	for _, fi := range fields {
+		f := st.Field(fi)
+		if cloneFieldProblem("", f.Type()) != "" {
+			continue
+		}
+		at := t.fset.Position(f.Pos())
+		fix := Fix{File: at.Filename, Line: at.Line, Directive: "//gbc:clone"}
+		h := fmt.Sprintf("add //gbc:clone above field %s.%s (%s)", bs.obj.Name(), f.Name(), lineRef(at, diag))
+		if hint == "" {
+			hint = h
+		}
+		msgs = append(msgs, h+" to own copies of the slices stored into it, which changes behavior if either is modified afterwards")
+		fixes = append(fixes, fix)
+	}
+	// other fields (a copy would not share their elements): the
+	// statement directive at each store, which copies it (-clone's copy)
+	lines := map[string]bool{}
+	for _, b := range a.borrows {
+		fi := t.storeField(b, bs)
+		if cloneFieldProblem("", st.Field(fi).Type()) == "" {
+			continue
+		}
+		at := t.fset.Position(b.Pos())
+		if s := t.stmtOf(b); s != nil {
+			at = t.fset.Position(s.Pos())
+		}
+		key := fmt.Sprintf("%s:%d", at.Filename, at.Line)
+		if lines[key] {
+			continue
+		}
+		lines[key] = true
+		fix := Fix{File: at.Filename, Line: at.Line, Directive: "//gbc:clone"}
+		if hint == "" {
+			hint = fix.add(diag)
+		}
+		msgs = append(msgs, fmt.Sprintf("%s to copy the slice stored into %s.%s there, which changes behavior if either is modified afterwards", fix.add(diag), bs.obj.Name(), st.Field(fi).Name()))
+		fixes = append(fixes, fix)
+	}
+	// every rejection names the first suggestion (gbc translate's report
+	// lists a directive once, with the rejections it fixes); the others
+	// go with the first rejection
+	for _, p := range a.problems {
+		t.errs = append(t.errs, Diag{Pos: t.fset.Position(p.pos), Msg: fmt.Sprintf("cannot translate: %s (%s)", p.msg, msgs[0]), Fix: fixes[0]})
+	}
+	for i := 1; i < len(msgs); i++ {
+		t.errs = append(t.errs, Diag{Pos: diag, Msg: fmt.Sprintf("cannot translate: %s borrows (%s)", bs.obj.Name(), msgs[i]), Fix: fixes[i]})
+	}
+	// a //gbc:clone above a use of the struct is not above a store
+	stores := func(c cloneSite) bool {
+		for _, b := range a.borrows {
+			if c.from <= b.Pos() && b.Pos() < c.to {
+				return true
+			}
+		}
+		return false
+	}
+	reported := map[int]bool{}
+	for _, p := range a.problems {
+		for _, c := range t.cloneSites {
+			if c.from <= p.pos && p.pos < c.to && !stores(c) && !reported[c.dir] {
+				reported[c.dir] = true
+				// an error: the translation fails here anyway, and a
+				// failing translation reports no warnings
+				t.errs = append(t.errs, Diag{Pos: t.fset.Position(t.directives[c.dir].Pos), Msg: fmt.Sprintf("stale directive //gbc:clone: it is above a use of %s, not a store into its slice fields (%s instead)", bs.obj.Name(), hint)})
+			}
+		}
+	}
+}
+
+// cloneStoreAt returns the value stored into a marked field that
+// contains pos (the innermost), or nil.
+func (t *translator) cloneStoreAt(pos token.Pos) ast.Expr {
+	var best ast.Expr
+	for e := range t.cloneStores {
+		if e.Pos() <= pos && pos < e.End() && (best == nil || e.Pos() >= best.Pos() && e.End() <= best.End()) {
+			best = e
+		}
+	}
+	return best
 }

@@ -1,5 +1,5 @@
 directives needed (1):
-  stored.go:14: //gbc:clone
-	for stored.go:14: Buf.data both owns and borrows its slice (add //gbc:clone above line 14 to copy the stored slices, which changes behavior if either is modified afterwards)
+  stored.go:10: //gbc:clone
+	for stored.go:15: Buf.data both owns and borrows its slice (add //gbc:clone above field Buf.data (line 10) to own copies of the slices stored into it, which changes behavior if either is modified afterwards)
 
 1 directive(s) needed, 0 other error(s)

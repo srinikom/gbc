@@ -587,3 +587,34 @@ arises here.
   `run/clone_fields.go`, `gosrc/clone_fields.go` (`TestCloneFields`),
   `translate/clone_fields.go`, `translate/fail/clone_fields_bad.go`,
   `translate/fail/clone_fields_stale.go`.
+* **T2 (decision 3).** A rejected struct whose borrowed stores all go
+  into slice fields (`sliceBorrowFields`) is reported with the field
+  directive for each such field whose elements copy exactly (`add
+  //gbc:clone above field Line.Token (read.go:274) to own copies of the
+  slices stored into it, ...`; in another module's package `add "field
+  Line.Token //gbc:clone" to gbc.hints under golang.org/x/mod@v0.43.0`),
+  and the statement directive at each borrowed store into a field whose
+  elements do not (`[]*Line`). Every rejection of the struct names the
+  first suggestion (so the ecosystem harness classifies it needs-hints)
+  and carries the same fix; `gbc translate`'s report lists a directive
+  once with the rejections it fixes, and `-w` inserts it once. Default
+  taken under the human's delegation of 2026-12-10 (pending review):
+  per field, not the type directive, for structs with several such
+  fields. The per-statement `//gbc:clone` now applies at the **stores**
+  (every borrowed store in a marked statement makes the struct
+  ordinary and copies them, planned before inference), and one above a
+  use of the struct is an error ("stale directive //gbc:clone: it is
+  above a use of Node, not a store into its slice fields (add
+  //gbc:clone above field Node.Literal (line 9) instead)"; an error
+  because a failing translation reports no warnings). `-clone` takes the
+  same path for any struct whose borrowed stores are all slice stores,
+  so B4 (stored in an interface) runs, with one `-clone` warning per
+  store. x/mod@v0.43.0/modfile (scratch copy): 52 suggested directives
+  before, asked for again on every `-w` run; now 4 (`Line.Token`,
+  `LineBlock.Token`, `Comments.Before`, and the statement `stmt.Line =
+  lines` of a `[]*Line`), and a second `-w` run asks for none.
+  Fixtures: `translate/suggest/clone_b1.go`-`clone_b4.go`
+  (`TestCloneFieldSuggestions` applies them with `-w` and runs them
+  against go run), `gosrc/clone_store_site.go`,
+  `translate/fail/clone_use_site.go`, `gosrc/hintsclone`
+  (`TestCloneFieldHint`), `TestEcoStatus` cases.

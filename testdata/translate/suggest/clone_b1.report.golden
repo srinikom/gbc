@@ -1,0 +1,5 @@
+directives needed (1):
+  clone_b1.go:12: //gbc:clone
+	for clone_b1.go:17: Node borrows and cannot be passed to or returned from a function (add //gbc:clone above field Node.Literal (line 12) to own copies of the slices stored into it, which changes behavior if either is modified afterwards)
+
+1 directive(s) needed, 0 other error(s)

@@ -27,6 +27,7 @@ func (r *Result) Report(w io.Writer, name func(string) string) {
 		return fmt.Sprintf("%s:%d", name(p.Filename), p.Line)
 	}
 	var needed, fails []string
+	neededAt := map[string]int{} // a directive fixing several errors is listed once
 	for _, d := range r.Errors {
 		if d.Fix.Directive != "" {
 			at := token.Position{Filename: d.Fix.File, Line: d.Fix.Line}
@@ -36,7 +37,13 @@ func (r *Result) Report(w io.Writer, name func(string) string) {
 				// a read-only dependency (M50 T7): the gbc.hints entry
 				where = fmt.Sprintf("gbc.hints: %s: %s", d.Fix.Section, d.Fix.Hint)
 			}
-			needed = append(needed, fmt.Sprintf("%s: %s\n\tfor %s:%d: %s", where, d.Fix.Directive, name(d.Pos.Filename), d.Pos.Line, why))
+			key := where + ": " + d.Fix.Directive
+			if i, ok := neededAt[key]; ok {
+				needed[i] += fmt.Sprintf("\n\tfor %s:%d: %s", name(d.Pos.Filename), d.Pos.Line, why)
+				continue
+			}
+			neededAt[key] = len(needed)
+			needed = append(needed, fmt.Sprintf("%s\n\tfor %s:%d: %s", key, name(d.Pos.Filename), d.Pos.Line, why))
 			continue
 		}
 		fails = append(fails, fmt.Sprintf("%s:%d:%d: %s", name(d.Pos.Filename), d.Pos.Line, d.Pos.Column, d.Msg))

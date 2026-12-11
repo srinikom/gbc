@@ -387,6 +387,7 @@ type translator struct {
 	cloneFieldList []*cloneField                   // the same, in directive order
 	fieldClones    map[ast.Expr]*cloneField        // stores into them planned as copies
 	cloneStores    map[ast.Expr]*cloneField        // every value stored into them
+	storeClones    map[ast.Expr]bool               // borrowed stores copied by -clone or a store-site //gbc:clone
 	takeSites      []takeSite                      // statements marked //gbc:take (takesites.go)
 	moveSites      []takeSite                      // statements marked //gbc:move (movesites.go)
 	weakFields     map[*types.Var]*types.Named     // //gbc:weak fields and their element types (weak.go)

@@ -1597,7 +1597,7 @@ directives work per site.
 |---|---|
 | a slice, map or value used after Go shared it | `//gbc:clone` above the statement that moved it |
 | a pointer used after Go aliased it | `//gbc:shared` above its type (`above type Node (line 5)`), or `//gbc:clone` above the copy |
-| a field storing both owned and borrowed slices | `//gbc:clone` above the statement storing the borrowed one |
+| a struct that borrows only through slice fields (rejected as a borrowing struct: returned, stored in a slice, an interface, both owns and borrows, ...) | `//gbc:clone` above each such field whose elements copy exactly (`above field Line.Token (line 274)`; for another module's package the `gbc.hints` line `field Line.Token //gbc:clone`), else above each statement storing a borrowed slice into it (M97, 0073 decision 3) |
 | a method returning a pointer or sub-slice into its receiver or a parameter | `//gbc:result borrows(x)` above the method |
 | a library feature GBC lacks, in a function other than `main`/`init` | `if the program never calls F, add //gbc:unsupported "uses pkg.F" above line N` |
 | a mutex whose lock region writes nothing visibly | `//gbc:guards FIELD...` above the mutex field, naming the fields |
@@ -1622,11 +1622,18 @@ words. Fixtures: `testdata/translate/fail/go_advice_moves.go`,
 `go_advice_types.go`.
 
 To make the stored-slice suggestion true, `//gbc:clone` now also covers
-a borrowed slice stored into a struct: a struct whose only borrow
-problems are slice stores, all in `//gbc:clone` statements, is an
-ordinary owning struct and the stores are copied, as `-clone` already
-did for the whole program. Clone sites are planned before borrowing
-structs for this.
+a borrowed slice stored into a struct: a struct whose borrowed stores
+all go into slice fields, each in a `//gbc:clone` statement, is an
+ordinary owning struct and those stores are copied, as `-clone` does
+for the whole program. Since M97 T2 (0073 decision 3) the statements
+are the stores, not the rejection sites: a `//gbc:clone` above a use of
+the struct is an error naming the field directive ("stale directive
+//gbc:clone: it is above a use of Node, not a store into its slice
+fields"), and every rejection of such a struct names the same
+directive, so `gbc translate -w` converges (x/mod/modfile: 52 directives
+at use sites, asked for again on every run, became 4, then none).
+`gbc translate`'s report lists a directive once with every rejection it
+fixes. Clone sites are planned before borrowing structs for this.
 
 Fixtures: `testdata/translate/suggest/` (`clone`, `shared`, `stored`,
 `accessors`, `unsupported`, `guards`), checked for their text by

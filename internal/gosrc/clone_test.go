@@ -111,6 +111,88 @@ func TestCloneFields(t *testing.T) {
 	}
 }
 
+// TestCloneFieldSuggestions (M97 T2, docs/design/0073-borrowing-
+// struct-shapes.md decision 3): the B1-B4 repros of
+// testdata/translate/suggest/clone_b*.go each get one directive, the
+// field //gbc:clone; with it written by gbc translate -w each prints what
+// go run prints, and a second translation asks for nothing. B2 with
+// //gbc:clone above the store only (testdata/gosrc/clone_store_site.go)
+// prints go run's output too, and B4 under -clone prints it with one
+// -clone warning, at its one store.
+func TestCloneFieldSuggestions(t *testing.T) {
+	files, _ := filepath.Glob("../../testdata/translate/suggest/clone_b*.go")
+	if len(files) != 4 {
+		t.Fatalf("want 4 fixtures, found %d", len(files))
+	}
+	for _, file := range files {
+		t.Run(filepath.Base(file), func(t *testing.T) {
+			src, err := os.ReadFile(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tmp := filepath.Join(t.TempDir(), "main.go")
+			if err := os.WriteFile(tmp, src, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			edited, _, err := translate.WriteDirectives([]string{tmp}, translate.Options{})
+			if err != nil || len(edited) != 1 {
+				t.Fatalf("translate -w: err %v, %d files edited", err, len(edited))
+			}
+			fixed := edited[tmp]
+			if n := bytes.Count(fixed, []byte("//gbc:clone")) - bytes.Count(src, []byte("//gbc:clone")); n != 1 {
+				t.Errorf("translate -w added %d //gbc:clone, want 1:\n%s", n, fixed)
+			}
+			if err := os.WriteFile(tmp, fixed, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if tr, err := translate.Translate([]string{tmp}, translate.Options{}); err != nil || !tr.OK() || len(tr.Warnings) > 0 {
+				t.Fatalf("second translation: err %v, errors %v, warnings %v", err, tr.Errors, tr.Warnings)
+			}
+			if got, want := buildRun(t, Compile([]string{tmp}, Options{})), goRun(t, file); !bytes.Equal(got, want) {
+				t.Errorf("gbc printed %q, go run %q", got, want)
+			}
+		})
+	}
+	// B4 with -clone: the store is copied, with its warning
+	const b4 = "../../testdata/translate/suggest/clone_b4.go"
+	r := Compile([]string{b4}, Options{Translate: translate.Options{Clone: true}})
+	var warns []string
+	for _, w := range r.Warnings {
+		warns = append(warns, FormatWarning(w))
+	}
+	if got := buildRun(t, r); string(got) != "2\n" || len(warns) != 1 || !strings.Contains(warns[0], "-clone: toks[1:] is copied here") {
+		t.Errorf("B4 with -clone: printed %q, warnings %q", got, warns)
+	}
+	const store = "../../testdata/gosrc/clone_store_site.go"
+	if got, want := buildRun(t, Compile([]string{store}, Options{})), goRun(t, store); !bytes.Equal(got, want) || string(got) != "2\n" {
+		t.Errorf("store site: gbc printed %q, go run %q", got, want)
+	}
+}
+
+// TestCloneFieldHint (M97 T2): testdata/gosrc/hintsclone/app's
+// dependency example.com/text stores sub-slices in Node.Literal; the
+// app's gbc.hints marks it "field Node.Literal //gbc:clone" and the
+// program prints what go run prints. Without the hints file the error
+// names the gbc.hints line to add.
+func TestCloneFieldHint(t *testing.T) {
+	const fixture = "../../testdata/gosrc/hintsclone"
+	app := fixture + "/app"
+	res := Compile([]string{app}, Options{Cache: "off"})
+	if !res.OK() {
+		t.Fatalf("diagnostics:\n%s", res.Diags)
+	}
+	if got, want := buildRun(t, res), goRunDir(t, app); !bytes.Equal(got, want) {
+		t.Errorf("gbc printed %q, want %q", got, want)
+	}
+	dir := copyTree(t, fixture)
+	os.Remove(filepath.Join(dir, "app", "gbc.hints"))
+	r := Compile([]string{filepath.Join(dir, "app")}, Options{Cache: "off"})
+	const want = `example.com/text@v0.1.0/text.go:13:28: error[translate]: cannot translate: Node borrows and cannot be used as a type here (add "field Node.Literal //gbc:clone" to gbc.hints under example.com/text@v0.1.0 (gbc translate -hints) to own copies of the slices stored into it`
+	if r.OK() || !strings.Contains(r.Diags.String(), want) {
+		t.Errorf("without the hints:\n%s\nwant %q", r.Diags.String(), want)
+	}
+}
+
 // TestTakeSites (M48 T7): testdata/gosrc/take_sites.go moves fields and
 // elements out with //gbc:take and clears them in Go: the moved-out
 // places are zero in both builds, so gbc prints what go run prints.

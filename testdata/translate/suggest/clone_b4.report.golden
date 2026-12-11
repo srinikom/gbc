@@ -1,0 +1,6 @@
+directives needed (1):
+  clone_b4.go:14: //gbc:clone
+	for clone_b4.go:22: Line borrows and cannot be used as a type here (add //gbc:clone above field Line.Token (line 14) to own copies of the slices stored into it, which changes behavior if either is modified afterwards)
+	for clone_b4.go:25: Line borrows and cannot be stored in an interface (add //gbc:clone above field Line.Token (line 14) to own copies of the slices stored into it, which changes behavior if either is modified afterwards)
+
+1 directive(s) needed, 0 other error(s)

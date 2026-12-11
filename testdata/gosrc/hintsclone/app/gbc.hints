@@ -1,0 +1,3 @@
+# Directives for packages of other modules (M97 T2).
+example.com/text@v0.1.0
+	field Node.Literal //gbc:clone

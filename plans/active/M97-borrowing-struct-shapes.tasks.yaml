@@ -34,8 +34,19 @@ tasks:
       - "B4 with -clone runs and prints 2, with a -clone warning per store"
       - "internal/gosrc ecosystem harness: the new suggestion wording classifies as needs-hints (TestEcoStatus case added)"
       - "gofmt, go vet ./..., the roadmap check, go test ./internal/translate ./internal/gosrc ok"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane a)"
+    since: 2026-12-10
+    evidence:
+      - "suggest fixtures testdata/translate/suggest/clone_b1.go-clone_b4.go (B1-B4 repros): each rejection names 'add //gbc:clone above field T.f (line N) to own copies of the slices stored into it' (TestTranslateFail, TestSuggestionsResolve, TestTranslateReport); TestCloneFieldSuggestions writes them with translate.WriteDirectives (one //gbc:clone each, a second translation asks for nothing) and each prints go run's output (el / 2 / 1 value / 2)"
+      - "dependency fixture testdata/gosrc/hintsclone (app + example.com/text): with gbc.hints 'field Node.Literal //gbc:clone' it prints go run's output; without it the error says 'add \"field Node.Literal //gbc:clone\" to gbc.hints under example.com/text@v0.1.0 (gbc translate -hints)' (TestCloneFieldHint)"
+      - "B2 with //gbc:clone above the store only (testdata/gosrc/clone_store_site.go) prints 2 (TestCloneFieldSuggestions); above the use only (testdata/translate/fail/clone_use_site.go): 'stale directive //gbc:clone: it is above a use of Node, not a store into its slice fields (add //gbc:clone above field Node.Literal (line 9) instead)' plus the field suggestion (an error: a failing translation reports no warnings)"
+      - "x/mod@v0.43.0/modfile, scratch copy, gbc translate: before (main 66320236) 52 //gbc:clone at use sites, asked again on every -w run; now 4 (field Line.Token, field LineBlock.Token, field Comments.Before, the statement stmt.Line = lines of a []*Line); gbc translate -w then a second gbc translate -w: '0 directive(s) needed, 2 other error(s)' (the comma-ok map reads, T3)"
+      - "B4 with -clone prints 2 with one warning '-clone: toks[1:] is copied here' (TestCloneFieldSuggestions)"
+      - "TestEcoStatus: the own-files and the gbc.hints wordings classify needs-hints"
+      - "a view stored into a marked field (a local defined by a sub-slice: blackfriday's block.Literal = rest) is copied by the repair (cloneStoreAt); testdata/translate/clone_fields.go extended"
+      - "checks: make fmt-check ok, go vet ./... ok, genroadmap -check ok, go test ./internal/translate ./internal/gosrc ./internal/directive ./stdlib/lower ./internal/gotest ok (TestStmtFixOnDeclaration updated to the field suggestion and rerun ok)"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T3
     description: "Corpus measurement of B1-B4 after T1-T2: blackfriday, go-md2man/v2 and md2man, yaml.v3, x/mod/modfile and x/mod/zip; apply the suggested hints in a scratch gbc.hints (or a scratch copy) and record each package's next blocker"
     deps: [T2]

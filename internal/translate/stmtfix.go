@@ -2,6 +2,8 @@ package translate
 
 import (
 	"go/ast"
+
+	"gbc/internal/directive"
 	"regexp"
 	"strconv"
 )
@@ -22,7 +24,7 @@ func (t *translator) dropMisplacedFixes(res *Result) {
 	for i := range res.Errors {
 		d := &res.Errors[i]
 		if f := d.Fix; f.Directive == "//gbc:clone" || f.Directive == "//gbc:take" {
-			if !t.stmtStartsAt(f.File, f.Line) {
+			if !t.stmtStartsAt(f.File, f.Line) && !(f.Directive == "//gbc:clone" && t.cloneDeclAt(f.File, f.Line)) {
 				d.Fix = Fix{}
 				d.Msg = stmtFixRe.ReplaceAllLiteralString(d.Msg, "")
 			}
@@ -74,4 +76,15 @@ func (t *translator) inFuncBody(k int, s ast.Stmt) bool {
 		}
 	}
 	return false // package level (a variable initializer)
+}
+
+// cloneDeclAt reports whether a struct field or type declaration, a
+// target of //gbc:clone (0073 decision 2), is on line n of file.
+func (t *translator) cloneDeclAt(file string, n int) bool {
+	k := t.fileByName(file)
+	if k < 0 {
+		return false
+	}
+	_, kind := t.hintTarget(t.files[k], n)
+	return kind == directive.Field || kind == directive.TypeSpec
 }

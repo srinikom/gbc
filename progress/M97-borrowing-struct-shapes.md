@@ -1,7 +1,7 @@
 # Progress: M97-borrowing-struct-shapes
 
 ## Current State  (rewritten each session)
-T1 done (field and type //gbc:clone, clonefields.go). Next ready task: T2 (suggestions that converge; store-site //gbc:clone; -clone for B4). Scratch copy of x/mod@v0.43.0/modfile before T2: `gbc translate` asks for 52 //gbc:clone at use sites; with `//gbc:clone` on `type Line` and `type LineBlock` by hand, 21 remain (LineBlock.Line, a []*Line, still borrows; Comments not marked).
+T1, T2 done. Next ready task: T3 (corpus measurement of B1-B4 with the suggested hints); the scratch measurements made while verifying T2 are in the Log (blackfriday, yaml.v3, modfile, zip, md2man).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (planning, delegated): 0073 decision 1 (A): sub-slice fields own copies, only where the source or gbc.hints marks them; lifetimes (B) and shared arrays (C) not pursued.
@@ -16,12 +16,21 @@ T1 done (field and type //gbc:clone, clonefields.go). Next ready task: T2 (sugge
 - 2026-12-10 (T1, default taken under the human's delegation of 2026-12-10, pending review): a field or type //gbc:clone that never receives borrowed data is reported by the existing stale check (a warning, an error with -strict) with the 0073 wording added; a type with no qualifying field and a non-qualifying marked field are errors.
 - 2026-12-10 (T1): an in-place `x.f = x.f[i:]` of a marked field is repaired by an exact clone (GBC's owned-slice rule; the old array is replaced); only truncations `x.f[:hi]` stay in place. Documented in 0073 notes and limitations.
 
+- 2026-12-10 (T2, default taken under the human's delegation of 2026-12-10, pending review): every rejection of a struct that borrows only through slice fields names the same suggestion and carries the same fix (so the ecosystem harness counts it needs-hints and no rejection is hidden); `gbc translate`'s report lists a directive once with all the rejections it fixes. One field directive per qualifying field (not the type form); statement directives at the stores into non-qualifying fields (`[]*T`).
+- 2026-12-10 (T2): a `//gbc:clone` above a use (not a store) of such a struct is reported as an error ("stale directive //gbc:clone: it is above a use of ..."), not a warning: the translation fails there and a failing translation reports no warnings.
+
 ## Blockers
 - (none)
 
 ## Log
 - 2026-12-09: approved; design 0073 accepted, tasks written.
 - 2026-12-10: T1 (lane a) — //gbc:clone on fields and types (source and gbc.hints); fixtures run/clone_fields, gosrc/clone_fields (TestCloneFields), translate/clone_fields, translate/fail/clone_fields_bad and _stale; per-package tests, sanitize on the run fixture; full make check batched (human 2026-12-10).
+
+- 2026-12-10: T2 (lane a) — converging suggestions (field directive, gbc.hints line), store-site //gbc:clone, -clone for B4, views stored into marked fields repaired; modfile 52 -> 4 -> 0 suggestions. Scratch measurements (gbc built from the T2 tree, scratch copies of the module cache, test files removed):
+  - blackfriday v2.1.0: `gbc translate -w` adds field directives on Node.Literal, Node.content, reference.link, reference.title and 15 statement clones (sub-slices passed to p.block/p.inline, `return out[a:b+1]`); 45 other errors remain: `*string` locals (block.go:654, 685), a named function also used as a value (block.go:725), pointer identity `p.oldTip != ...` (markdown.go:236, T4 + shared tree), inlineParser function values (markdown.go:286-306), `&p` returned (markdown.go:311), `mut[Node]` stored as `*Node` (node.go:177, the linked tree needs //gbc:shared + //gbc:weak), smartypants callbacks.
+  - go-md2man v2.0.7 (md2man): `gbc translate -hints` writes the four blackfriday field hints plus `method Renderer.RenderNode //gbc:mut`; blackfriday's own errors then block it (16 statement clones hints cannot address, and the 45 above).
+  - yaml.v3 v3.0.1: four field directives (yaml_event_t.anchor, yaml_event_t.tag, yaml_parser_t.stem_comment, yaml_comment_t.foot); all 32 remaining errors are reflect (M92).
+  - x/mod v0.43.0 modfile: 4 directives, then `write prev, ok := need[r.Mod.Path] as a statement of its own to copy the entry` (rule.go:1226, work.go:270); zip: the same at zip.go:922 (a comma-ok map read of a non-Copy struct in an if header).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

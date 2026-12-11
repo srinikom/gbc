@@ -6,10 +6,12 @@ import (
 )
 
 // TestStmtFixOnDeclaration: a borrowing struct used in a slice type and
-// in a function signature gets no //gbc:clone suggestion there (no
-// statement starts on those lines, so the directive would be misplaced
-// and gbc translate -w inserted it anyway); the statement on line 13
-// keeps it. Found by make ecosystem (BurntSushi/toml, M50 T13).
+// in a function signature gets no //gbc:clone suggestion on those lines
+// (no statement starts there, so the directive would be misplaced and
+// gbc translate -w inserted it anyway). Found by make ecosystem
+// (BurntSushi/toml, M50 T13). Since M97 T2 (0073 decision 3) every
+// rejection of the struct names the field directive instead (line 7,
+// above field.index), and with it the program translates.
 func TestStmtFixOnDeclaration(t *testing.T) {
 	src := `package main
 
@@ -39,19 +41,17 @@ func main() {
 	for _, e := range res.Errors {
 		suggests := e.Fix.Directive != "" || strings.Contains(e.Msg, "//gbc:clone")
 		lines[e.Pos.Line] = true
-		switch e.Pos.Line {
-		case 10, 12:
-			if suggests {
-				t.Errorf("line %d: a statement directive suggested on a declaration: %s (fix %+v)", e.Pos.Line, e.Msg, e.Fix)
-			}
-		case 13:
-			if e.Fix.Directive != "//gbc:clone" || e.Fix.Line != 13 {
-				t.Errorf("line 13: want the //gbc:clone fix, got %s (fix %+v)", e.Msg, e.Fix)
-			}
+		if !suggests || e.Fix.Directive != "//gbc:clone" || e.Fix.Line != 7 || !strings.Contains(e.Msg, "above field field.index (line 7)") {
+			t.Errorf("line %d: want the field //gbc:clone fix at line 7, got %s (fix %+v)", e.Pos.Line, e.Msg, e.Fix)
 		}
 	}
 	if !lines[10] || !lines[12] || !lines[13] {
 		t.Errorf("want errors on lines 10, 12 and 13, got %+v", res.Errors)
+	}
+	fixed := strings.Replace(src, "\tindex []int", "\t//gbc:clone\n\tindex []int", 1)
+	res, err = TranslateSources([]string{"m.go"}, map[string][]byte{"m.go": []byte(fixed)}, Options{})
+	if err != nil || !res.OK() {
+		t.Errorf("with the field directive: err %v, errors %+v", err, res.Errors)
 	}
 }
 

@@ -1198,9 +1198,9 @@ README.md §Testing and `make help`. Fixture conventions:
   `slices.SortFunc` callback through an adapter (M40 T7)) whose golden translations
   (`.gbc.golden`) compile, run leak-free and print exactly what the Go
   program prints (`TestTranslateRun`, which also checks that a second translation is
-  identical; also under ASan/UBSan); 106 reject
-  programs with 419 `// CANNOT "message"` annotations at Go positions
-  (recounted at M97 T1, which added `clone_fields_bad.go`: `//gbc:clone` on a `[]*T`, a non-slice and a `[][]byte` field and on a type without a qualifying field, and `clone_fields_stale.go` (`// flags: -strict`): a field and a type that never store borrowed data; recounted at M99 T3, which added `http_handlerfunc`: `http.HandlerFunc` literals that keep the request in a global or start a goroutine capturing the writer; recounted at maintenance 2026-12-10, which added `nil_lib_pointer.go`:
+  identical; also under ASan/UBSan); 107 reject
+  programs with 421 `// CANNOT "message"` annotations at Go positions
+  (recounted at M97 T2, which added `clone_use_site.go`: a `//gbc:clone` above a use of a borrowing struct is stale and names the field directive; recounted at M97 T1, which added `clone_fields_bad.go`: `//gbc:clone` on a `[]*T`, a non-slice and a `[][]byte` field and on a type without a qualifying field, and `clone_fields_stale.go` (`// flags: -strict`): a field and a type that never store borrowed data; recounted at M99 T3, which added `http_handlerfunc`: `http.HandlerFunc` literals that keep the request in a global or start a goroutine capturing the writer; recounted at maintenance 2026-12-10, which added `nil_lib_pointer.go`:
   nil library-pointer locals used before an assignment on every path;
   M63: `counting_wg_{embedded,directive,write,gocall,borrow}.go`, and
   `unsupported.go`/`wgshapes.go` lose the WaitGroup-by-pointer and
@@ -1529,7 +1529,17 @@ README.md §Testing and `make help`. Fixture conventions:
   `.report.golden`.
   `TestSuggestionsResolve` (M48 T4) applies the directive each
   `testdata/translate/suggest` diagnostic suggests and checks that the
-  program then translates, with no stale directive.
+  program then translates, with no stale directive (`clone_b1.go`-
+  `clone_b4.go`, M97 T2: the B1-B4 borrowing-struct repros, each with
+  the one field `//gbc:clone` every rejection names).
+  `TestCloneFieldSuggestions` (M97 T2, internal/gosrc) writes those
+  with `gbc translate -w` (one directive each, none asked for after),
+  runs them against go run, runs B2 with `//gbc:clone` at the store
+  (`gosrc/clone_store_site.go`) and B4 under `-clone` (one warning);
+  `TestCloneFieldHint` builds `gosrc/hintsclone/app`, whose dependency
+  needs `field Node.Literal //gbc:clone` in `gbc.hints`, and checks the
+  hint the error names without it; `TestEcoStatus` classifies both
+  wordings needs-hints.
   `TestStaleDirectives` (M48 T3) checks the stale-directive warning:
   absent for a needed `//gbc:clone`, present (and an error with
   `-strict`) once the need is removed, and reported for pins that repeat

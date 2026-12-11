@@ -1,0 +1,5 @@
+directives needed (1):
+  clone_b3.go:12: //gbc:clone
+	for clone_b3.go:18: event borrows and cannot be stored in a slice or array (add //gbc:clone above field event.value (line 12) to own copies of the slices stored into it, which changes behavior if either is modified afterwards)
+
+1 directive(s) needed, 0 other error(s)

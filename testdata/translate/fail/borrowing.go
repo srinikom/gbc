@@ -42,7 +42,7 @@ func main() {
 	nums, words := []int{1, 2, 3}, []string{"a", "b", "c"}
 
 	own := newBuf()
-	bor := Buf{data: words[2:]} // CANNOT "Buf.data both owns and borrows its slice (add //gbc:clone above line 45"
+	bor := Buf{data: words[2:]} // CANNOT "Buf.data both owns and borrows its slice (add //gbc:clone above field Buf.data (line 13) to own copies"
 	fmt.Println(len(own.data), len(bor.data))
 
 	n := Node{cfg: nums[1:]}
