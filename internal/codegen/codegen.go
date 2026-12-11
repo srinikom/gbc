@@ -2272,7 +2272,7 @@ func (f *fgen) builtin(r *ir.Builtin) string {
 		return fmt.Sprintf("({ __auto_type _mv = %s; (%s){ _mv.ptr, _mv.len, NULL }; })", arg(0), ct)
 	case "makechan", "chansend", "chanrecv", "chanrecv2", "close":
 		return f.chanBuiltin(r)
-	case "wrap", "rcnew", "arcnew", "weak", "lock", "lockchecked", "rlock", "cborrow", "cborrowmut", "unguard", "upgrade", "once.do", "onceget", "oncepeek":
+	case "wrap", "rcnew", "arcnew", "weak", "lock", "lockchecked", "rlock", "cborrow", "cborrowmut", "unguard", "upgrade", "once.do", "onceget", "oncepeek", "oncegetmut":
 		return f.syncBuiltin(r)
 	case "mapnext":
 		return fmt.Sprintf("gbc_map_next(&%s, %s, sizeof(%s))", arg(0), arg(1), f.mapEnt(r.Args[0].Type))

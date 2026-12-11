@@ -370,6 +370,15 @@ from T1, 2026-12-10).** Re-run of x/mod (same command, `-run
 | `x/mod/module` | blocked:translate, tests blocked:translate | ok, tests ok (`tests:same`) | — (`module.go:313`'s `err = &InvalidPathError{..., Err: err}` takes `err` and puts it back) | — |
 | `x/mod/gosumcheck` | blocked:translate | unchanged | its dependencies: sumdb (`client.go:179` `SetTileHeight`, `321`-`487` helpers reading the group) and modfile (`work.go:314`, `LineBlock` borrowing struct); then its own `main.go:79`+ | M94 T22, T24; M97 (modfile) |
 
+**T22, writes of once-guarded fields through an exclusive borrow (0072
+1d, the human's, 2026-12-10).** Re-run of x/mod (same command, `-run
+'TestEcosystem$/modules/golang.org_x_mod$'`): no status changed.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `x/mod/sumdb` | blocked:translate | unchanged | `client.go:179` (`SetTileHeight`) translates (`c.initOnce.GetMut().tileHeight`); `client.go:321`-`487` helpers `mergeLatest`/`mergeLatestMem`/`checkTrees` reading `c.name`, `c.verifiers`, `c.tileReader` (T24); new: `client.go:505` `tileReader.Height`'s `return r.c.tileHeight`, a non-dominated read of a field 1d writes (no longer a `Peek` read: it is not zero before `Do`) | M94 T24; 505 no plan (Plan change requests) |
+| `x/mod/gosumcheck` | blocked:translate | unchanged | sumdb (above), modfile (`work.go:314`, M97) | M94 T24; M97 |
+
 ## M82 re-runs (image)
 
 **T1 decision 5 (a `//gbc:unsupported` library call is a translate

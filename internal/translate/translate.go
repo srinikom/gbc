@@ -472,6 +472,9 @@ type translator struct {
 	// functions write fields, and those fields
 	onces     map[*types.Var]*oncePlan
 	onceGroup map[*types.Var]*oncePlan
+	// onceMuts: functions writing a once group through a variable outside
+	// Do (0072 decision 1d): their accesses of the group on it use GetMut
+	onceMuts map[onceMutKey]*oncePlan
 	// oncePeeks: reads of once-set fields before Do (Peek), for -explain
 	oncePeeks map[token.Pos]string
 	typeNames map[string]bool // names freshTypeName handed out

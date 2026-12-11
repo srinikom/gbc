@@ -4,7 +4,7 @@ package main
 // decision 1b): the fields a Once field's Do functions write are set
 // only there (or by the literal that builds the value) and read only
 // after a Do on the same variable. Rejected: a write outside Do after
-// construction, a read of a field the constructor set before any Do, a
+// construction other than through an exclusive borrow (M94 T22), a read of a field the constructor set before any Do, a
 // read held across the Do that sets it, Do called again from its own
 // function (directly or through a method; Go deadlocks), and a
 // goroutine started in a Do function.
@@ -34,7 +34,7 @@ func (r *Regexp) build() {
 func New(str string) *Regexp { return &Regexp{str: str} }
 
 func (r *Regexp) Reset() {
-	r.rx = nil // ERROR translate "r.rx is set once by r.once.Do: it cannot be changed outside the function passed to Do (or the composite literal that builds the value)"
+	r.rx = nil // accepted since M94 T22 (0072 decision 1d): a write through r's exclusive borrow
 }
 
 func (r *Regexp) Pattern() string {

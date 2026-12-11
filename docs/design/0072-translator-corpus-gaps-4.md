@@ -329,6 +329,31 @@ borrow of a group field held across a call that may run `Do`. Go code
 that guards the setter itself (sumdb's `didLookup` check) keeps its
 panic. Task: M94 T22.
 
+**Implementation (M94 T22: 1d).** `once[T]` gains `o.GetMut()`, a
+`mut[T]` to the cell's value through an exclusive loan on the cell
+(the IR takes `&mut o`, as `BorrowMut` takes a shared one), before or
+after `Do`, with no synchronization: the checker allows the loan only
+through a `mut` borrow of the cell's owner, which excludes a running
+`Do` (it holds a shared loan) and every `Get`/`Peek` reference
+(checker, IR `oncegetmut`, codegen; `gbcsyntax/{run,fail}/once_getmut`).
+The translator (oncefields.go `planOnceMuts`) takes a write `x.f = ...`
+of a group field in a declared function, outside the `Do` functions,
+the functions they call and function literals, with `x` a variable, as
+1d's: every access of the group through `x` in that function becomes
+`x.o.GetMut().f`, and counts as a write of `x` for the mode inference
+(the receiver of `SetTileHeight` is `mut`). Such a field is no longer
+zero until `Do` (a value set before `Do` is what `Do` and later readers
+see), so it is never read through `Peek`: a non-dominated read of it
+gets the message of a field a literal sets ("read it only after
+x.o.Do(...)"; sumdb's `tileReader.Height`, `return r.c.tileHeight`, is
+rejected since). Writes from a goroutine literal or from a function the
+`Do` function calls keep T1's message; a goroutine calling the setter
+while the owner is used elsewhere, and a borrow of the field held
+across a call that runs `Do`, are the checker's errors. Decision 1's
+example `func (r *Regexp) Reset() { r.rx = nil }` (in "Still
+rejected" above and in Examples) is accepted since: it is a write
+through `r`'s exclusive borrow (`fail/once_fields` updated).
+
 **1e (the human, 2026-12-09): a `Peek` read returned as a borrow of the
 group.** errgroup's `Wait` ends `g.wg.Wait(); return g.err`. Under 1c's
 wording the read of `g.err` may not be borrowed past its statement, and

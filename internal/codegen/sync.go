@@ -205,6 +205,11 @@ func (f *fgen) syncBuiltin(r *ir.Builtin) string {
 	case "onceget":
 		own := types.Under(r.Args[0].Type).Elem // ref[once[T]]
 		return fmt.Sprintf("({ %s *_o = %s; if (__builtin_expect(!__atomic_load_n(&_o->done, __ATOMIC_ACQUIRE), 0)) { gbc_raise_cstr(\"sync: once value read before Do finished\"); %s; } &_o->v; })", f.ctype(own), arg(0), f.fail)
+	case "oncegetmut":
+		// GetMut (0072 decision 1d): the exclusive borrow of the cell
+		// rules out a running Do and every reader; no synchronization
+		own := types.Under(r.Args[0].Type).Elem // mut[once[T]]
+		return fmt.Sprintf("({ %s *_o = %s; &_o->v; })", f.ctype(own), arg(0))
 	case "oncepeek":
 		// Peek (0072 decision 1c): the value once the done word is set
 		// (acquire: Do's writes happened before), else a static zero

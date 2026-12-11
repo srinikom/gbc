@@ -43,7 +43,7 @@ func types() {
 	var o once[Val]
 	o.Do(func(g ref[Val]) {}) // ERROR type "cannot use func literal (type func(ref[Val])) as type func(mut[Val]) in argument to Do"
 	o.Do(5)                   // ERROR type "cannot use 5 (untyped int) as func(mut[Val]) value"
-	o.Lock()                  // ERROR type "o.Lock undefined (type once[Val] has methods Do, Get and Peek)"
+	o.Lock()                  // ERROR type "o.Lock undefined (type once[Val] has methods Do, Get, GetMut and Peek)"
 	var so sync.Once
 	so.Do(func(g mut[struct{}]) {}) // ERROR type "cannot use func literal (type func(mut[struct{}])) as type func() in argument to Do"
 	so.Get()                        // ERROR type "so.Get undefined (type sync.Once has methods Do)"

@@ -193,6 +193,87 @@ func (t *translator) planOnceFields() {
 			t.onceGroup[v] = p
 		}
 	}
+	t.onceMuts = map[onceMutKey]*oncePlan{}
+	for _, p := range order {
+		if len(p.group) > 0 {
+			t.planOnceMuts(p)
+		}
+	}
+}
+
+// onceMutKey is a function and the variable through which it writes a
+// once group outside Do.
+type onceMutKey struct {
+	fd *ast.FuncDecl
+	v  *types.Var
+}
+
+// planOnceMuts finds the writes of p's group outside its Do functions
+// (decision 1d, sumdb's SetTileHeight: c.tileHeight = h): a write
+// x.f = ... in a declared function, not inside a function literal, with
+// x a variable, makes every access of the group through x in that
+// function x.o.GetMut().f, an exclusive borrow of the cell that the
+// checker allows only through a mut borrow of x's value, so no Do can
+// be running and no reader holds the field. Such a field is not zero
+// before Do, so it is never read through Peek (as a field a literal
+// sets). Writes in functions a Do function calls, and in literals, keep
+// the error.
+func (t *translator) planOnceMuts(p *oncePlan) {
+	inRegion := map[*ast.BlockStmt]bool{}
+	for _, r := range p.regions() {
+		inRegion[r.body] = true
+	}
+	for _, fn := range t.funcList {
+		fd := t.funcs[fn]
+		if fd == nil || fd.Body == nil || inRegion[fd.Body] || p.fromDo[fd] {
+			continue
+		}
+		ast.Inspect(fd.Body, func(n ast.Node) bool {
+			if _, lit := n.(*ast.FuncLit); lit {
+				return false
+			}
+			se, ok := n.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			fv, _ := t.info.Uses[se.Sel].(*types.Var)
+			if !p.gset[fv] {
+				return true
+			}
+			if sel := t.info.Selections[se]; sel == nil || sel.Kind() != types.FieldVal {
+				return true
+			}
+			id, _ := unparen(se.X).(*ast.Ident)
+			if id == nil {
+				return true
+			}
+			v, _ := t.info.Uses[id].(*types.Var)
+			if v == nil || t.global(v) || t.onceRegionAt(p, se.Pos(), v) != nil || !t.placeEffectRaw(se) {
+				return true
+			}
+			t.onceMuts[onceMutKey{fd, v}] = p
+			p.litSet[fv] = true
+			return true
+		})
+	}
+}
+
+// onceMutAccess reports whether se, an access of a once group field,
+// goes through GetMut (planOnceMuts).
+func (t *translator) onceMutAccess(se *ast.SelectorExpr) bool {
+	if len(t.onceMuts) == 0 {
+		return false
+	}
+	id, _ := unparen(se.X).(*ast.Ident)
+	if id == nil {
+		return false
+	}
+	v, _ := t.info.Uses[id].(*types.Var)
+	fd := t.enclosingFunc(se)
+	if v == nil || fd == nil || t.insideFuncLit(se, fd) {
+		return false
+	}
+	return t.onceMuts[onceMutKey{fd, v}] != nil
 }
 
 // regions returns the Do functions of p: literal bodies with their
@@ -843,6 +924,11 @@ func (t *translator) genOnceFields(f *ast.File) {
 			}
 		}
 		name := t.srcOf(se)
+		if t.onceMutAccess(se) {
+			// a write through an exclusive borrow (decision 1d)
+			t.replaceRange(se.X.End(), se.Sel.Pos(), "."+p.o.Name()+".GetMut().")
+			return true
+		}
 		if t.placeEffectRaw(se) {
 			t.errorf(se.Pos(), "%s is set once by %s.%s.Do: it cannot be changed outside the function passed to Do (or the composite literal that builds the value)", name, t.srcOf(se.X), p.o.Name())
 			return true
@@ -852,6 +938,8 @@ func (t *translator) genOnceFields(f *ast.File) {
 			fd := t.enclosingFunc(se)
 			x := t.srcOf(se.X)
 			switch {
+			case p.litSet[fv] && v != nil && fd != nil && !t.oncePeekUse(se) && t.laterDo(p, fd, se.End(), v):
+				t.errorf(se.Pos(), "%s is used before %s.%s.Do, which sets it, and held across it: read it after the Do", name, x, p.o.Name())
 			case p.litSet[fv]:
 				t.errorf(se.Pos(), "%s is set once by %s.%s.Do: read it only after %s.%s.Do(...) (or a method that starts with it) on the same variable", name, x, p.o.Name(), x, p.o.Name())
 			case fd != nil && p.fromDo[fd]:

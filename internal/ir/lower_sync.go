@@ -21,6 +21,7 @@ import (
 //   once.do(o, f)      runs f at most once (reads the once cell o)
 //   onceget(ref)       a reference to a once cell's value
 //   oncepeek(ref)      the same, or a static zero value before Do finished
+//   oncegetmut(mutref) a mutable reference to a once cell's value
 //   atomic.<M>(a, ...) atomic methods (read the atomic place a)
 
 func (b *builder) wrapCtor(e *ast.CallExpr, name string, t *types.Type) Rvalue {
@@ -67,6 +68,13 @@ func (b *builder) syncCall(e *ast.CallExpr, ci *types.CallInfo) Rvalue {
 		tmp := b.temp(rt, e.Pos())
 		b.assign(Place{Local: tmp}, &Ref{Place: recv, Pos: e.Pos()}, true, e.Pos())
 		return &Builtin{Name: map[string]string{"Get": "onceget", "Peek": "oncepeek"}[ci.Name], Args: []Operand{placeOp(Place{Local: tmp}, rt)}, Type: t}
+	case "GetMut":
+		// once[T].GetMut(): a mutable reference to the value through an
+		// exclusive loan on the cell (0072 decision 1d)
+		rt := types.NewMutRef(u)
+		tmp := b.temp(rt, e.Pos())
+		b.assign(Place{Local: tmp}, &Ref{Mut: true, Place: recv, Pos: e.Pos()}, true, e.Pos())
+		return &Builtin{Name: "oncegetmut", Args: []Operand{placeOp(Place{Local: tmp}, rt)}, Type: t}
 	case "Do":
 		// once[T].Do(f): a shared read of the cell for the call; f is
 		// borrowed for the call

@@ -144,6 +144,11 @@ func (c *checker) syncCall(e *ast.CallExpr, sel *ast.SelectorExpr, u *Type) TV {
 	case u.Kind == Once && name == "Get" && !onceEmpty(u):
 		// the value, after Do returned (it panics before)
 		result = NewRef(u.Elem)
+	case u.Kind == Once && name == "GetMut" && !onceEmpty(u):
+		// the value through an exclusive borrow of the cell, whether
+		// or not Do ran (0072 decision 1d, Rust's OnceLock::get_mut):
+		// the mut borrow excludes a running Do and every reader
+		result = NewMutRef(u.Elem)
 	case u.Kind == Once && name == "Peek" && !onceEmpty(u):
 		// the value after Do returned, T's zero value before (0072
 		// decision 1c): a reference to a static zero T until the done
@@ -168,7 +173,7 @@ func (c *checker) syncCall(e *ast.CallExpr, sel *ast.SelectorExpr, u *Type) TV {
 			Weak:    "Upgrade",
 			Atomic:  "Load, Store, Swap, CompareAndSwap and (integers) Add",
 			CountWG: "Add, Done and Wait",
-			Once:    "Do, Get and Peek",
+			Once:    "Do, Get, GetMut and Peek",
 		}[u.Kind]
 		if onceEmpty(u) {
 			hint = "Do"

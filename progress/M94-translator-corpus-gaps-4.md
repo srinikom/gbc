@@ -1,7 +1,7 @@
 # Progress: M94-translator-corpus-gaps-4
 
 ## Current State  (rewritten each session)
-T1-T19 and T21 done 2026-12-10 (lane a). T21: a captured variable moved and put back by the same assignment in a closure is take(x) (puttake.go); x/mod/module ok. Next: T22 (in progress in lane a: once[T].GetMut and the translator's 1d writes), T23, T24, then T20.
+T1-T19, T21, T22 done 2026-12-10 (lane a). T22: once[T].GetMut and 1d writes (sumdb's SetTileHeight translates). Next: T23 (errgroup's return g.err as a borrow of g: onceResult must accept interface results of Peek reads), T24 (sumdb helpers get the group), then T20 (close-out, full corpus run, full make check).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (planning, delegated): 0072 accepted except 1b/1c, 5 and 12 (the human's); decided: 9 (B) a `zeroable` constraint for type-parameter zero values; 10 (A) generic errors.As forwarders, no run-time target; 13 (A) dirhash keeps indexes, not borrowed pointers, in its map.
@@ -38,6 +38,8 @@ T1-T19 and T21 done 2026-12-10 (lane a). T21: a captured variable moved and put 
 - 2026-12-10 (T18, default taken under the human's delegation of 2026-12-10, pending review): the translator truncates in place only elements that are not exactly cloneable (and every `return s[:hi]` of an owned local or owned parameter); exactly cloneable elements keep `s = clone(s[:hi])`, because encoding/csv's buffer reuse (`dst = dst[:0]; if cap(dst) < n { make }; dst = dst[:n]`) needs the copy's dropped capacity (an in-place truncation would panic there). Evident growth (`s[:cap(s)]`, `s[:len(s)+c]`) is never truncated. `v := s[i]` directly followed by the delete of `[i, i+1)` takes the element (go-diff's `bigpatch := patches[x]`): exact, since the delete destroys the zero left behind.
 
 - 2026-12-10 (T19, default taken under the human's delegation of 2026-12-10, pending review): 0072 decision 13 (A), as planning recorded. The index map is a Go-source pre-pass limited to one shape (stores of a range's value variable, reads `f := m[k]` followed by `if f == nil` leaving the function, the slice a field path of a variable the function only reads outside deferred calls); a nil element takes the nil branch (`S[i-1] == nil` in the test), as Go's nil value would. 7o's closure part is general: an argument of unnamed function type passed to a parameter whose GBC type is the borrowed `func(...)` is lent (not moved); `Hash`'s `open` was already borrowed, so no check of the type's implementations is added (one that stores `open` cannot be converted to `Hash`).
+
+- 2026-12-10 (T22, default taken under the human's delegation of 2026-12-10, pending review): 1d is `once[T].GetMut()`, an exclusive loan on the cell (no new rule: the borrow checker's `&mut`); the translator applies it to every write of a group field through a variable in a declared function outside the Do functions, their callees and literals, and then routes all of that function's group accesses through that variable via GetMut. A field written so is treated like one a literal sets (never read through Peek), since it is no longer zero before Do: stricter, as Go's readers would see the set value. Decision 1's "still rejected" `Reset() { r.rx = nil }` is accepted (it is exactly 1d's write).
 
 ## Blockers
 - (none; the human's decisions recorded 2026-12-09)
@@ -88,10 +90,13 @@ T1-T19 and T21 done 2026-12-10 (lane a). T21: a captured variable moved and put 
 
 - 2026-12-10: T21 done (lane a). translator puttake.go, repair.go. Fixtures run/put_back_capture (gocompat), fail/put_back_capture. Corpus: x/mod/module blocked:translate -> ok, tests ok; gosumcheck unchanged (sumdb T22/T24, modfile M97).
 
+- 2026-12-10: T22 done (lane a). types sync.go GetMut, IR oncegetmut, codegen; translator oncefields.go planOnceMuts. Fixtures run/once_set_before_do (gocompat), fail/once_set_before_do{,_borrow}, gbcsyntax run/once_getmut, fail/once_getmut; fail/once_fields and gbcsyntax/fail/once_cell_types updated. Corpus: no status change; sumdb's 179 gone, next 321-487 (T24) and 505 (new, request below). Note: T21's testing.md lines landed with T22's commit (missed in T21's).
+
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
 
 ## Plan change requests
+- 2026-12-10 (T22): sumdb's `client.go:505` `func (r *tileReader) Height() int { return r.c.tileHeight }` reads a field 1d writes through a field path (`r.c`) with no dominating `Do`; it is no longer a `Peek` read (not zero before `Do`). Proposed: fold into T24 (pass the group, or a dominating `r.c.init()` the method's callers guarantee), or a follow-up task.
 - Outcome 2026-12-09 (planning): the two T2 requests below are in the plan's "Plan changes": `return g.err` decided by the human (0072 1e, T23); sumdb's helpers as T24 (delegated); errgroup's `cancel func(error)` field still has no plan.
 - 2026-12-09 (T2), decision needed (the human, 1c's wording): 0072's example `func (g *Group) Wait() error { g.wg.Wait(); return g.err } // ok under (C)` conflicts with 1c's "read, not borrowed past the statement" in GBC: `g.err` (an `error`) can leave `Wait` only as a borrow of the group (`ref[error]`, which T2 rejects as a borrow past the statement) or as an owned clone (`error` is not cloneable). T2 keeps the stricter reading (errgroup.go:60 rejected). Options: (a) keep rejecting; (b) allow a `Peek` read returned as a borrow of the receiver (its referent never changes after the read: the static zero, or the group after `Do`), as T1 does for `Get` reads; (c) a shared error representation. errgroup is blocked first by `g.cancel` either way.
 - 2026-12-09 (T2): sumdb's helpers called from its `Do` function and after `Do` (`mergeLatest`, `mergeLatestMem`, `checkTrees` reading `c.name`, `c.verifiers`, `c.tileReader`) need the group passed to them (a `ref[G]` parameter: `_g` inside `Do`, `c.initOnce.Get()` after it), and `initWork`'s `c.tileReader.c = c` is a pointer from a field back to its struct; neither is in T2's acceptance. Proposed: a task after the human's `SetTileHeight` decision, or a limitation. errgroup's `cancel func(error)` field (an owning `context.CancelCauseFunc` called through the shared group from goroutines) has no plan.
