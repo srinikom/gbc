@@ -83,7 +83,7 @@ github.com/dustin/go-humanize/english needs-hints tests:needs-hints
 github.com/agnivade/levenshtein blocked:translate tests:needs-hints
 
 # github.com/google/shlex v0.0.0-20191202100458-e7afc7fbc510
-github.com/google/shlex blocked:translate tests:blocked:translate
+github.com/google/shlex blocked:borrowing-struct tests:blocked:borrowing-struct
 
 # github.com/cenkalti/backoff/v4 v4.3.0
 github.com/cenkalti/backoff/v4 blocked:translate tests:blocked:translate

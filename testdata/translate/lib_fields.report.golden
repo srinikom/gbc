@@ -1,0 +1,12 @@
+GBC decisions:
+  lib_fields.go:17: type Tokenizer[a lifetime] struct { input bufio.Reader[a]; count int }
+  lib_fields.go:22: func NewTokenizer(r ref[io.Reader, a]) Tokenizer[a]
+  lib_fields.go:26: func (t mut[Tokenizer[a]]) Next() (byte, error)
+  lib_fields.go:31: type Lines[a lifetime] struct { in bufio.Reader[a]; n int }
+  lib_fields.go:36: func NewLines(r ref[io.Reader, a]) Lines[a]
+  lib_fields.go:41: func (l mut[Lines[a]]) Line() (string, bool)
+  lib_fields.go:50: type out[a lifetime] struct { w bufio.Writer[a]; lines int }
+  lib_fields.go:55: func (o mut[out[a]]) say(s ref[string])
+  lib_fields.go:60: func main()
+
+ok: translates with no directives needed

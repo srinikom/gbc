@@ -35,6 +35,9 @@ type borrowStruct struct {
 	// *S fields owning a box of a borrowing struct S, written *S[a]
 	// (0052 decision 5; boxfields.go)
 	boxes map[int]bool
+	// fields of a library borrowing struct (bufio.Reader, *bufio.Reader),
+	// written bufio.Reader[a] (0073 decision 4; libfields.go)
+	libs map[int]bool
 }
 
 // hoistStore is an owning value e stored into field fi.
@@ -99,7 +102,7 @@ func (t *translator) planBorrowStructs() {
 						bs.fields[i] = mRef
 					}
 				}
-				if len(bs.fields) > 0 {
+				if len(bs.fields) > 0 || hasLibField(st) {
 					cands = append(cands, bs)
 				}
 			}
@@ -149,6 +152,7 @@ func (t *translator) planBorrowStructs() {
 			}
 		}
 	}
+	rejected = append(rejected, t.planLibFields(cands)...)
 	rejected = append(rejected, t.planBoxFields(cands)...)
 	for _, a := range rejected {
 		if fields := t.sliceBorrowFields(a); fields != nil {
@@ -1396,8 +1400,8 @@ func (t *translator) genBorrowStructs(f *ast.File) {
 				}
 				if isB {
 					t.replaceNode(fl.Type, t.borrowFieldType(bs, k, m, t.typeOf(fl.Type)))
-				} else if bs.boxes[k] {
-					t.insertAt(fl.Type.End(), "["+t.lifeNames(bs.obj)[0]+"]") // *S[a]
+				} else if bs.boxes[k] || bs.libs[k] {
+					t.insertAt(fl.Type.End(), "["+t.lifeNames(bs.obj)[0]+"]") // *S[a], bufio.Reader[a]
 				}
 				k += n
 			}
@@ -1424,6 +1428,9 @@ func (t *translator) genBorrowStructs(f *ast.File) {
 				fi, v := i, el
 				if kv, isKV := el.(*ast.KeyValueExpr); isKV {
 					fi, v = t.fieldIndex(bs.obj, kv.Key.(*ast.Ident).Name), kv.Value
+				}
+				if s := t.libDeref(bs, fi, v); s != nil {
+					t.replaceRange(s.Pos(), s.X.Pos(), "") // *bufio.NewReader(r): the value
 				}
 				if m, isB := bs.fields[fi]; isB {
 					if bs.maybe[fi] {

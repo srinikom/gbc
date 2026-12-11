@@ -103,8 +103,18 @@ tasks:
       - "translate fixture with .gbc.golden (Tokenizer[a lifetime] struct { input bufio.Reader[a] ... }, NewTokenizer[a](r ref[io.Reader, a]))"
       - "re-run google/shlex (after M94 T12's (*Lexer)(p) conversion if it has landed; otherwise record that it is first) and record its next blocker in progress/M97 and docs/ecosystem.md"
       - "gofmt, go vet ./..., the roadmap check, go test ./internal/translate and the new driver fixtures ok"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane a)"
+    since: 2026-12-11
+    evidence:
+      - "internal/translate/libfields.go: a field declared alone of a standard-library struct type with one lifetime parameter (read from the embedded sources: bufio.Reader/Writer/Scanner, csv.Reader, ...), by value or as Go's pointer, makes a non-generic struct that borrows nothing else a borrowing struct written T[a lifetime] { input bufio.Reader[a] } (rendered as a box field, 0052 decision 5); planCtorParams gives the interface parameters passed to the library constructor the lifetime (ref[io.Reader, a]); Go's *bufio.NewReader(r) / *input stored into the field loses its * (the value moves in)"
+      - "run fixture testdata/run/lib_borrow_fields.go (gocompat: shlex's Tokenizer with input bufio.Reader built by NewTokenizer(r io.Reader) from *input, a Lines struct with a *bufio.Reader field, tokenizers over local strings.Readers in functions; a //gbc:drop Res in each tokenizer; early exit (firstWord) and recovered panic (mustWords)): go test ./internal/driver -run 'TestRunFixtures/lib_borrow_fields$|TestGoCompat/lib_borrow_fields$' ok (output equal to go run, leak check clean); GBC_SANITIZE=1 on TestRunFixtures/lib_borrow_fields ok"
+      - "fail fixtures: translate/fail/lib_field_iface.go (oklog/ulid's Monotonic: bufio.NewReader(entropy) in an io.Reader field keeps 'it holds a borrowed interface (ref[io.Reader, a])'); translate/fail/lib_field_temp.go (the B7 repro, a Tokenizer over strings.NewReader(s) made in its constructor: the checker's 'cannot return a reference to local variable' at the Go line); TestTranslateFail ok"
+      - "translate fixture testdata/translate/lib_fields.go with .gbc.golden (Tokenizer[a lifetime] struct { input bufio.Reader[a] ... }, func NewTokenizer[a lifetime](r ref[io.Reader, a]) Tokenizer[a], Lines[a] from a *bufio.Reader field, out[a] with a bufio.Writer over os.Stdout) and .report.golden; TestTranslateRun, TestTranslateReport ok"
+      - "google/shlex re-run (M94 T12's (*Lexer)(p) had landed): GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/github.com_google_shlex$' -count=1 -v: blocked:translate -> blocked:borrowing-struct; next blocker shlex.go:147 'NewTokenizer returns a Tokenizer by value in GBC (Tokenizer borrows): keep its result in one variable' ((*Lexer)(NewTokenizer(r)), type Lexer Tokenizer), no plan; progress/M97, docs/ecosystem.md 'M97 re-runs', manifest line edited"
+      - "docs: 0073 implementation notes (T6), docs/limitations.md bullet, docs/testing.md counts (297 run, 92 translate, 109 reject / 423 CANNOT)"
+      - "checks: make fmt-check ok, go vet ./... ok, genroadmap -check ok, go test ./internal/translate ./stdlib/lower ./internal/gotest ./internal/gosrc ok (translate: only TestTranslateReport/lib_fields missing its golden on the first run; written with -update and rerun ok)"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T7
     description: "0073 decision 7 (B6): a literal storing a pointer receiver or parameter in a *T field (&memTx{m: m}) makes that field a borrow and the literal a local box of a borrowing struct; a local box passed as an interface I to a call of a borrowing function parameter makes that parameter's type take I[_], also in an interface method's signature and its implementations and callers' function literals. Go's 'caller holds the lock' stays rejected (0073 decision 7 (a), delegated 2026-12-09) and is left to M98 (0074)."
     deps: []

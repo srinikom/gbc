@@ -651,3 +651,27 @@ arises here.
   (a moved handle is not compared), `fail/shared_identity.go`,
   `translate/fail/identity.go` (two boxes; it used `-rc`, which now
   translates).
+* **T6 (decision 4).** `internal/translate/libfields.go`: a field
+  declared alone whose type is a standard-library struct with exactly
+  one type parameter, a lifetime (read from the embedded library's
+  sources: `bufio.Reader`, `bufio.Writer`, `csv.Reader`, ...), by value
+  or as Go's pointer, makes a non-generic struct that borrows nothing
+  else a borrowing struct, its field written `bufio.Reader[a]` (as a box
+  field, 0052 decision 5). A constructor storing the library
+  constructor's result (`bufio.NewReader(r)`, `*bufio.NewReader(r)`, or a
+  local holding it, stored as `x` or `*x`) is the struct's constructor
+  (0052 decision 3) and the interface parameters it passes take the
+  lifetime: `NewTokenizer[a lifetime](r ref[io.Reader, a]) Tokenizer[a]`;
+  the `*` of Go's dereference is dropped (the GBC value moves in). A
+  struct with `//gbc:borrows` keeps deciding its fields itself, and one
+  that also borrows through another field is not translated (as
+  before). The checker re-verifies every use: oklog/ulid's
+  `bufio.NewReader(entropy)` in an `io.Reader` field keeps its rejection
+  (`translate/fail/lib_field_iface.go`), and a tokenizer built over a
+  reader made inside its constructor is `cannot return a reference to
+  local variable` at the Go line (`translate/fail/lib_field_temp.go`).
+  A `bufio.Writer` field over `os.Stdout` now translates too (the static
+  writer). Fixtures: `run/lib_borrow_fields.go` (gocompat),
+  `translate/lib_fields.go`. shlex's next blocker is the conversion
+  `(*Lexer)(NewTokenizer(r))` of a borrowing struct returned by value
+  (`type Lexer Tokenizer`), no plan yet.

@@ -165,6 +165,19 @@ func (t *translator) planCtorParams() {
 				if kv, ok := el.(*ast.KeyValueExpr); ok {
 					fi, v = t.fieldIndex(c.bs, kv.Key.(*ast.Ident).Name), kv.Value
 				}
+				if bs.libs[fi] {
+					// parameters lent to the library constructor (0073
+					// decision 4)
+					for _, pv := range t.libStoreParams(v, c.decl) {
+						if t.lifeParams[pv] == 0 {
+							t.lifeParams[pv] = mRef
+						}
+						if _, ok := t.lifeParamNames[pv]; !ok {
+							t.lifeParamNames[pv] = t.lifeNames(c.bs)[0]
+						}
+					}
+					continue
+				}
 				m, isB := bs.fields[fi]
 				if !isB || !t.ctorParamStore(v) {
 					continue

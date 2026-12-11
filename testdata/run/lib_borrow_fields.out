@@ -1,0 +1,9 @@
+count: 4 drops: 0
+[go run the tests]
+ccc -
+[one two] ok
+[one] recovered: only 1 words
+1 alpha
+2 beta
+3 gamma
+lines: 3

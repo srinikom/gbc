@@ -120,6 +120,14 @@ items: [ROADMAP.md](../ROADMAP.md).
   field). Only slices of numbers, booleans, strings and structs or
   arrays of them qualify; an in-place re-slice `x.f = x.f[i:]` is also
   a copy (exact: the old array is dropped). One allocation per store.
+* Go input, a field of a library borrowing struct (`bufio.Reader`,
+  `*bufio.Reader`, M97 T6, 0073 decision 4): the struct borrows its
+  reader only in the simplest shape: a non-generic struct with its own
+  field list, the field declared alone, borrowing nothing else, not
+  `//gbc:borrows`; a pointer-returning constructor gives the struct by
+  value, kept in one variable (0052 decision 3). Go's `*bufio.NewReader(r)`
+  copies the reader, GBC moves it. Conversions to a `type S T` of such a
+  struct (shlex's `(*Lexer)(NewTokenizer(r))`) are not translated.
 * Go input, `//gbc:shared sync` types: an access in an `if`, `for` or
   `switch` header holds the lock over the whole statement, so an access
   in its body (through the same or another pointer) panics ("mutex

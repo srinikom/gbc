@@ -173,6 +173,18 @@ translate -hints` for go-md2man):
 run. The shared `*Line` handles as `Expr` values expected after the
 copies were not reached: the comma-ok reads come first.
 
+**T6, library borrowing structs as fields (2026-12-11).** `GBC_ECOSYSTEM=1
+GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run
+'TestEcosystem$/modules/github.com_google_shlex$' -count=1 -v`; the shlex
+line of `ecosystem/manifest.txt` edited by hand. `Tokenizer` (`input
+bufio.Reader`, `shlex.go:171`) is now `Tokenizer[a]` with
+`NewTokenizer[a](r ref[io.Reader, a]) Tokenizer[a]` (M94 T12's
+`(*Lexer)(p)` conversion had landed).
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `google/shlex` | blocked:translate | blocked:borrowing-struct | `shlex.go:147`: `NewTokenizer returns a Tokenizer by value in GBC (Tokenizer borrows): keep its result in one variable` (`return (*Lexer)(NewTokenizer(r))`: a conversion of a borrowing struct returned by value to `type Lexer Tokenizer`; then `(*Tokenizer)(l)` at `:154`) | no plan (0073 decision 4: 0052 T3's `type S T` rule for borrowing structs) |
+
 ## M94 re-runs (translator corpus gaps, round 4)
 
 **T20, close-out (2026-12-10).** Full corpus run on lane a at main
