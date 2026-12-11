@@ -238,7 +238,9 @@ func (t *translator) truncRepair(se *ast.SliceExpr) bool {
 	if v == nil || v.Parent() == nil || v.Parent() == v.Pkg().Scope() {
 		return false
 	}
-	if t.isParam(v) {
+	if t.isParam(v) || t.isReceiver(v) {
+		// a borrowed parameter or receiver keeps GBC's "a sub-slice
+		// borrows its slice" (reslice_cap.go)
 		if m, ok := t.modes[v]; !ok || m != mOwned {
 			return false
 		}
