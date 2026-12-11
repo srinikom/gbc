@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"gbc/internal/diag"
+	"gbc/internal/stdscope"
 )
 
 var invalid = TV{Mode: Value, Type: TInvalid}
@@ -483,6 +484,13 @@ func (c *checker) selector(e *ast.SelectorExpr) TV {
 	if t.Kind == Named {
 		if m, ok := t.Name.Methods[e.Sel.Name]; ok {
 			return c.methodValue(e, x, &MethodVal{Func: m, Mut: m.RecvKind == RecvMut, Sig: m.Sig()}, shared)
+		}
+	}
+	if t.Kind == Named && t.Name.Pkg != nil && t.Name.Pkg.Std {
+		// a method out of scope by design (0064): os.Process.WithHandle
+		if why := stdscope.Member(t.Name.Pkg.Path, t.Name.Pkg.Name, t.Name.Name+"."+e.Sel.Name); why != "" {
+			c.errorf(e.Sel.Pos(), diag.Unsupported, "%s", why)
+			return invalid
 		}
 	}
 	c.errorf(e.Sel.Pos(), diag.Type, "%s undefined (type %s has no field or method %s)", exprStr(e), x.Type, e.Sel.Name)

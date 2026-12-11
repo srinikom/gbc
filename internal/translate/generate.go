@@ -212,6 +212,12 @@ func (t *translator) generate() []*rendered {
 				t.wrapNode(e, t.importName(f, "os")+".CopyStdFile(&*", ")", lvClone)
 				continue
 			}
+			if t.procAttrFile(e) {
+				// a file given to a child process and used again: a
+				// duplicate descriptor (M99 T13)
+				t.wrapNode(e, t.importName(f, "os")+".DupFile(&*", ")", lvClone)
+				continue
+			}
 			t.wrapNode(e, "clone(", ")", lvClone)
 		}
 		t.genMutSubs(f)
@@ -347,6 +353,8 @@ var stdBoxed = map[string]bool{
 	"flag.FlagSet":             true, // NewFlagSet
 	"os.File":                  true,
 	"os.ProcessState":          true,
+	"os.Process":               true, // StartProcess, FindProcess (M99 T13)
+	"os.ProcAttr":              true, // &os.ProcAttr{...} given to StartProcess
 	"os/exec.Cmd":              true,
 	"time.Timer":               true,
 	"time.Ticker":              true,

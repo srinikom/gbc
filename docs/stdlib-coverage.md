@@ -5,7 +5,7 @@
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
 * Packages: GBC provides 129 of Go's 176 public packages (124 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 2676 of 3397 (79%), not counting `syscall`.
+* Functions and methods of the lowered packages: 2684 of 3397 (79%), not counting `syscall`.
 * Out of scope by design: 11 packages; not provided yet: 37.
 
 ## Lowered packages
@@ -106,7 +106,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `net/smtp` | 18 / 20 | 90% | 3 / 3 | 0 |
 | `net/textproto` | 32 / 33 | 97% | 7 / 7 | 11 |
 | `net/url` | 35 / 40 | 88% | 6 / 6 | 0 |
-| `os` | 93 / 131 | 71% | 10 / 12 | 3 |
+| `os` | 101 / 131 | 77% | 11 / 12 | 3 |
 | `os/exec` | 14 / 16 | 88% | 3 / 3 | 2 |
 | `os/signal` | 6 / 6 | 100% | 0 / 0 | 0 |
 | `os/user` | 10 / 10 | 100% | 6 / 6 | 0 |
@@ -123,7 +123,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `strconv` | 20 / 36 | 56% | 1 / 1 | 0 |
 | `strings` | 71 / 79 | 90% | 3 / 3 | 0 |
 | `structs` | 0 / 0 | – | 1 / 1 | 0 |
-| `syscall` | 17 / 259 | 7% | 2 / 71 | 0 |
+| `syscall` | 29 / 259 | 11% | 5 / 71 | 0 |
 | `testing` | 42 / 65 | 65% | 9 / 13 | 18 |
 | `testing/cryptotest` | 1 / 1 | 100% | 0 / 0 | 0 |
 | `testing/fstest` | 5 / 9 | 56% | 2 / 2 | 0 |
@@ -161,6 +161,7 @@ Rejected with this reason and alternative (docs/design/0064-out-of-scope-package
 
 Members of provided packages:
 
+* `os.Process.WithHandle`: it hands the process's pidfd to a callback as a raw number, which GBC's safe code has no system calls to use; use Process.Signal, Kill and Wait.
 * `runtime.AddCleanup`: GBC frees a value when its owner goes away, with no garbage collector to run cleanups; put the cleanup in a method (Close) and defer it.
 * `runtime.KeepAlive`: a value lives until its owner's scope ends, so there is nothing to keep alive; delete the call.
 * `runtime.SetFinalizer`: GBC frees a value when its owner goes away, with no garbage collector to run finalizers; put the cleanup in a method (Close) and defer it.
@@ -313,7 +314,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### os
 
-`File.SetDeadline`, `File.SetReadDeadline`, `File.SetWriteDeadline`, `File.SyscallConn`, `FindProcess`, `OpenInRoot`, `OpenRoot`, `Process.Release`, `Process.Wait`, `Process.WithHandle`, `ProcessState.Sys`, `ProcessState.SysUsage`, `ProcessState.SystemTime`, `ProcessState.UserTime`, `Root.Chmod`, `Root.Chown`, `Root.Chtimes`, `Root.Close`, `Root.Create`, `Root.FS`, `Root.Lchown`, `Root.Link`, `Root.Lstat`, `Root.Mkdir`, `Root.MkdirAll`, `Root.Name`, `Root.Open`, `Root.OpenFile`, `Root.OpenRoot`, `Root.ReadFile`, `Root.Readlink`, `Root.Remove`, `Root.RemoveAll`, `Root.Rename`, `Root.Stat`, `Root.Symlink`, `Root.WriteFile`, `StartProcess`
+`File.SetDeadline`, `File.SetReadDeadline`, `File.SetWriteDeadline`, `File.SyscallConn`, `OpenInRoot`, `OpenRoot`, `Process.WithHandle`, `Root.Chmod`, `Root.Chown`, `Root.Chtimes`, `Root.Close`, `Root.Create`, `Root.FS`, `Root.Lchown`, `Root.Link`, `Root.Lstat`, `Root.Mkdir`, `Root.MkdirAll`, `Root.Name`, `Root.Open`, `Root.OpenFile`, `Root.OpenRoot`, `Root.ReadFile`, `Root.Readlink`, `Root.Remove`, `Root.RemoveAll`, `Root.Rename`, `Root.Stat`, `Root.Symlink`, `Root.WriteFile`
 
 ### os/exec
 

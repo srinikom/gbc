@@ -53,3 +53,14 @@ func sysChown(path ref[string], uid int, gid int, follow bool) int // lchown whe
 func sysChtimes(path ref[string], asec int64, ansec int64, aomit bool, msec int64, mnsec int64, momit bool) int
 func sysLink(from, to ref[string], sym bool) int // symlink when sym
 func sysReadlink(path ref[string]) []byte        // [errno] then the target
+
+// M99 T13 (0078 decision 15: processes)
+func sysKill(pid int, sig int) int // kill(2): 0 or -errno
+func sysWaitable(pid int) int      // blocks in waitid(P_PID, WEXITED|WNOWAIT) until pid can be reaped: 0 or -errno
+func sysWait4(pid int) []byte      // wait4(pid, WNOHANG): empty if pid is not waitable; else 20 int64s: [pid or -errno, status, utime sec, usec, stime sec, usec, the 14 other rusage counts]
+// posix_spawn of path with argv and env (NUL-terminated lists), in dir
+// if not empty; fds holds 4-byte descriptors (-1: closed in the child)
+// that become the child's 0, 1, ...; descriptors 0-2 not given are
+// closed. The pid, or -errno. Borrows everything for the call.
+func sysSpawn(path ref[string], argv view[byte], env view[byte], dir ref[string], fds view[byte]) int
+func sysDup(fd int) int // fcntl(F_DUPFD_CLOEXEC): the new descriptor (owned by the caller) or -errno

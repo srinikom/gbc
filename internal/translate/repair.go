@@ -70,6 +70,11 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 				continue // //gbc:move: the move stands, the use is an error
 			}
 			e = t.findPlace(t.goPos(outs, d.notes[0].file, d.notes[0].off), name)
+			if e != nil && t.clones[e] && t.procAttrFile(e) {
+				// Files: []*os.File{nil, w, w}: the note maps to the
+				// first w, already duplicated; the move is a later one
+				e = t.nextProcAttrFile(e)
+			}
 		case strings.HasPrefix(d.msg, "cannot move out of"):
 			pos := t.goPos(outs, d.file, d.off)
 			if t.moveSite(pos) {
@@ -262,7 +267,7 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 			}
 			continue
 		}
-		if !t.exactClone(ty) && !t.paletteGlobal(e) {
+		if !t.exactClone(ty) && !t.paletteGlobal(e) && !t.procAttrFile(e) {
 			ok, warn := t.cloneOK(e.Pos())
 			if !ok {
 				continue
@@ -697,6 +702,59 @@ func (t *translator) paletteGlobal(e ast.Expr) bool {
 		return true
 	}
 	return v != nil && v.Pkg() != nil && (v.Pkg().Path() == "image/color/palette" || v.Pkg().Path() == "image/color") && v.Parent() == v.Pkg().Scope()
+}
+
+// procAttrFile reports whether e is a *os.File element of the Files of
+// an os.ProcAttr literal (&os.ProcAttr{Files: []*os.File{nil, w, w}}):
+// StartProcess only gives the child the descriptor, so a file the
+// program uses again is given as a duplicate, os.DupFile(&*w) (M99 T13,
+// docs/design/0078-os-net-http-slog-coverage.md decision 15).
+func (t *translator) procAttrFile(e ast.Expr) bool {
+	if !isNamedPtr(t.typeOf(e), "os", "File") {
+		return false
+	}
+	cl, ok := t.parent[e].(*ast.CompositeLit)
+	if !ok {
+		return false
+	}
+	kv, ok := t.parent[cl].(*ast.KeyValueExpr)
+	if !ok || kv.Value != cl {
+		return false
+	}
+	if k, ok := kv.Key.(*ast.Ident); !ok || k.Name != "Files" {
+		return false
+	}
+	pl, ok := t.parent[kv].(*ast.CompositeLit)
+	if !ok {
+		return false
+	}
+	n, ok := t.typeOf(pl).(*types.Named)
+	return ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "os" && n.Obj().Name() == "ProcAttr"
+}
+
+// nextProcAttrFile returns the next element of e's Files literal that
+// has e's text and is not duplicated yet, or e.
+func (t *translator) nextProcAttrFile(e ast.Expr) ast.Expr {
+	cl := t.parent[e].(*ast.CompositeLit)
+	seen := false
+	for _, x := range cl.Elts {
+		if x == e {
+			seen = true
+		} else if seen && !t.clones[x] && t.srcOf(x) == t.srcOf(e) {
+			return x
+		}
+	}
+	return e
+}
+
+// isNamedPtr reports whether ty is *pkg.name.
+func isNamedPtr(ty types.Type, pkg, name string) bool {
+	p, ok := ty.(*types.Pointer)
+	if !ok {
+		return false
+	}
+	n, ok := p.Elem().(*types.Named)
+	return ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == pkg && n.Obj().Name() == name
 }
 
 // stdFileGlobal reports whether e names os.Stdin, os.Stdout or

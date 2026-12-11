@@ -244,8 +244,16 @@ tasks:
       - "run fixture (gocompat, both runtimes): one goroutine waits on a process while another signals it"
       - "fail fixture: Process.WithHandle reports the by-design message (0064)"
       - "make sanitize and make tsan for the new tests"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent (lane b)
+    since: 2026-12-11
+    evidence:
+      - "differential: TestStdDifferentialOsProcess (internal/driver/stdlib_godiff_osproc_test.go): StartProcess of /bin/sh with Env, Dir and Files (a file as stdin, one pipe end as stdout and stderr, parent closes its end and reads to EOF), Wait's ProcessState for exit 0/7, SIGTERM, SIGKILL, SIGUSR1 (String, ExitCode, Sys().(syscall.WaitStatus) methods, SysUsage, UserTime/SystemTime >= 0), a second Wait ('wait: no child processes'), Signal/Kill after Wait ('os: process already finished'), a goroutine waiting while the caller signals, FindProcess of the current pid (Signal 0, Wait error) and of a missing pid, Release (Pid -1, 'os: process already released', 'invalid argument'), start errors, WaitStatus of stop/continue/core statuses, Timeval, exec.Cmd's Process after Run: PASS (output equal to go run)"
+      - "run fixture (gocompat): testdata/run/os_process_wait_signal.go: TestRunFixtures/os_process_wait_signal user and threads PASS, TestGoCompat PASS; also in TestNoGCDependencies (waitid, wait4, sys/resource.h allowed): PASS"
+      - "fail fixture: testdata/fail/out_of_scope_process_handle.go (os.Process.WithHandle: 'is not provided by GBC by design', stdscope member Process.WithHandle, checker looks up methods of std types): TestFailFixtures/out_of_scope PASS"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/os_process_wait_signal$|TestStdDifferentialOsProcess|TestRunFixtures/exec_commands$': ok; GBC_SANITIZE=thread setarch -R (os_process_wait_signal, TestStdDifferentialOsProcess): ok"
+      - "go test ./internal/translate (-timeout 60m): ok; go test ./stdlib/lower ./internal/gotest ./internal/types ./internal/stdscope: ok; go test ./internal/driver -run TestGBCSyntax: ok; -run 'TestFailFixtures/(out_of_scope|os_)|TestRunFixtures/(exec_|os_|cmd_)': ok; make fmt-check, go vet ./..., genroadmap -check: ok; go run ./scripts/stdcov (os 93 -> 101 of 131, syscall 17 -> 29)"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T14
     description: "0078 decision 15 (root): OpenRoot, OpenInRoot and Root's methods (Chmod, Chown, Chtimes, Close, Create, FS, Lchown, Link, Lstat, Mkdir, MkdirAll, Name, Open, OpenFile, OpenRoot, ReadFile, Readlink, Remove, RemoveAll, Rename, Stat, Symlink, WriteFile) lowered from Go's root_unix.go/root_openat.go over *at externs; Root.FS shares the root's arc"
     deps: [T5]

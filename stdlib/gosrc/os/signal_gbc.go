@@ -2,10 +2,7 @@
 
 package os
 
-import (
-	"errors"
-	"syscall"
-)
+import "syscall"
 
 // A Signal is an operating-system signal (syscall.Signal implements it).
 // It is cloneable (0039), so a package-level signal such as Interrupt can
@@ -31,16 +28,4 @@ func signum(sig ref[Signal]) int {
 		return int(*s)
 	}
 	return -1
-}
-
-// signal sends sig. (GBC: the translator does not yet dereference the
-// borrowed target of errors.As in a comparison.)
-func (p ref[Process]) signal(sig syscall.Signal) error {
-	if err := syscall.Kill(p.Pid, sig); err != nil {
-		if errno, ok := errors.As[syscall.Errno](&err); ok && *errno == syscall.ESRCH {
-			return errProcessDone
-		}
-		return err
-	}
-	return nil
 }

@@ -1,0 +1,5 @@
+child: "started\n"
+waited: signal: terminated -1 true terminated
+after: os: process already finished true
+again: wait: no child processes
+rest: ""

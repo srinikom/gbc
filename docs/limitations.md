@@ -1613,7 +1613,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   `StdoutPipe`/`StdinPipe` ends (the caller owns them); no
   `CommandContext`, `Cancel`, `WaitDelay`, `ExtraFiles`, `SysProcAttr`,
   `Cmd.Environ`, `LookPath`'s `ErrDot`; `syscall` has only signals,
-  `Exec`, `Kill`, `Getpid` and a few errno texts. embed (M40 T3, 0036 decision 3): a `//go:embed` `[]byte` variable is
+  `Exec`, `Kill`, `Getpid`, `WaitStatus`, `Rusage`, `Timeval` and a few
+  errno texts. embed (M40 T3, 0036 decision 3): a `//go:embed` `[]byte` variable is
   read-only (all GBC globals are: mutate a clone); `embed.FS` lookups are
   linear and opening a file copies it; directive errors point at the
   variable, not the directive; standard-library packages cannot embed. path/filepath and io/fs (M40 T2, 0036 decision 2): Linux paths only;
@@ -1649,7 +1650,22 @@ items: [ROADMAP.md](../ROADMAP.md).
   as in Go; a write to a pipe
   whose reader is gone returns `EPIPE` (SIGPIPE is blocked on the
   writing thread for the call, as Go ignores it outside descriptors 1
-  and 2). context (M39, 0035 decision 6): `Value` returns a borrow
+  and 2). Processes (M99 T13, 0078 decision 15): `StartProcess` uses
+  `posix_spawn` and owns its `*ProcAttr` (Go borrows it), so the files
+  in `Files` are closed when it returns; the translator gives a file
+  the program uses again as `os.DupFile(&*w)`, a duplicate descriptor
+  (only for elements of a `Files` literal: a `[]*os.File` built
+  elsewhere and stored in `Files` moves its files); `ProcAttr` has no
+  `Sys` (`syscall.SysProcAttr` is not provided); processes are
+  pid-based, not pidfd-based: Wait blocks in `waitid(WNOWAIT)` and
+  reaps under the lock Signal sends under, so a child is never
+  signalled after it is reaped, but a `FindProcess` handle of a process
+  that is not the caller's child may signal a reused pid (as Go without
+  pidfd); `Release` sets `Pid` to -1 only in the handle it is called
+  on (its copies report the release through Signal and Wait);
+  `SysUsage` returns a new copy each call (Go returns the same
+  pointer); `Process.WithHandle` is out of scope by design.
+  context (M39, 0035 decision 6): `Value` returns a borrow
   (`ref[any]`); keys must be basic types or empty structs; `Cause`
   returns a program's cause wrapped (`errors.Is` works, `==` does not);
   a `CancelFunc` cannot be passed where a `*func()` is expected (named

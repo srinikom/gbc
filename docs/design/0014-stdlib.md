@@ -62,7 +62,7 @@ programs (and the M14 translator) map onto them directly.
 | `path` | `Clean`, `Split`, `Join`, `Ext`, `Base`, `IsAbs`, `Dir`, `Match`, `ErrBadPattern` (M40, 0036 decision 2) |
 | `path/filepath` | `Separator`, `ListSeparator`, `Clean`, `Split`, `Join`, `Ext`, `Base`, `Dir`, `IsAbs`, `Match`, `ToSlash`, `FromSlash`, `VolumeName`, `SplitList`, `Abs`, `Rel`, `Glob`, `WalkDir`, `SkipDir`, `SkipAll`, `ErrBadPattern` (M40; Linux paths); since M91: `Walk` (Go's `WalkFunc` callback, `func(path ref[string], info fs.FileInfo, err error) error`; the `WalkFunc` name is not declared) |
 | `os/exec` | `Command(name string, arg ...string) *Cmd`; `Cmd` (`Path`, `Args`, `Env`, `Dir`, `Stdin`/`Stdout`/`Stderr` owned interface values, `Process`, `ProcessState`, `Err`, `Run`, `Start`, `Wait`, `Output`, `CombinedOutput`, `StdinPipe`, `StdoutPipe`, `StderrPipe`, `String`), `LookPath`, `Error`, `ExitError` (embeds `*os.ProcessState`; `Stderr`), `ErrNotFound` (M40, 0036 decision 5) |
-| `syscall` | `Signal` (`SIGHUP` … `SIGSYS`, Go's names), `Exec`, `Kill`, `Exit`, `Getpid`, `Getppid`, `Getuid`, `Geteuid`, `Getgid`, `Getegid`, `Getgroups`, `Getpagesize`, `Errno` (an int; Go's Linux `E*` constants and messages, `Is` for io/fs's errors, `Temporary`, `Timeout`) — a small package, not Go's (M40, 0036 decision 6; M84, 0068 decision 1). `os` has the same `Get*` calls |
+| `syscall` | `Signal` (`SIGHUP` … `SIGSYS`, Go's names), `Exec`, `Kill`, `Exit`, `Getpid`, `Getppid`, `Getuid`, `Geteuid`, `Getgid`, `Getegid`, `Getgroups`, `Getpagesize`, `WaitStatus` (Go's Linux methods), `Rusage`, `Timeval` (`Unix`, `Nano`), `NsecToTimeval` (M99 T13), `Errno` (an int; Go's Linux `E*` constants and messages, `Is` for io/fs's errors, `Temporary`, `Timeout`) — a small package, not Go's (M40, 0036 decision 6; M84, 0068 decision 1). `os` has the same `Get*` calls |
 | `os/signal` | `Notify(c chan<- os.Signal, sig ...os.Signal)` (a cloned channel handle; all relayable signals if none), `Stop`, `Reset`, `Ignore`, `Ignored`, `NotifyContext` (M40, 0036 decision 7) |
 | `os/user` | `Current`, `Lookup`, `LookupId`, `LookupGroup`, `LookupGroupId`, `User` (`GroupIds`), `Group`, `UnknownUserError`, `UnknownUserIdError`, `UnknownGroupError`, `UnknownGroupIdError`: Go's pure-Go implementation over /etc/passwd and /etc/group (no NSS) (M84, 0068 decision 2) |
 | `time/tzdata` | `import _ "time/tzdata"` links Go 1.26.2's zoneinfo.zip, read after ZONEINFO and the system zone directories; `time` also reads a ZONEINFO zip archive (M84, 0068 decision 4) |
@@ -414,9 +414,9 @@ sentinels `strconv.ErrSyntax`, `strconv.ErrRange`.
   `os`: externs in
   `extern_gbc.go`; `File.Drop` is `//gbc:drop`; `Signal` (cloneable,
   which Go cannot say), `Interrupt` and `Kill` stay GBC in
-  `signal_gbc.go`, with `signum` and `Process.signal`, whose borrowed
-  values (a type switch's case binding, `errors.As`'s target) the
-  translator does not yet dereference; `fileStat.Sys` is in a `!gbc`
+  `signal_gbc.go`, with `signum`, whose borrowed value (a type
+  switch's case binding) the translator does not yet dereference
+  (`Process.signal` moved to `proc.go`, M99 T13); `fileStat.Sys` is in a `!gbc`
   file. `os/exec` and `os/signal` are not converted yet (`signal`
   holds a `mutex[state]`, clones channel handles and returns an owning
   closure; `exec` moves out of fields and switches on borrowed

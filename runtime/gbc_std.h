@@ -17,6 +17,7 @@
 #include <poll.h>
 #include <signal.h>
 #include <sys/wait.h>
+#include <sys/resource.h> /* os.Process.Wait: wait4 rusage (M99 T13) */
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <sys/un.h> /* log/syslog: Unix sockets (M84) */
@@ -630,6 +631,125 @@ static int64_t gbc_std_os_sysPipe(void) {
 	__atomic_add_fetch(&gbc_fds_open, 2, __ATOMIC_RELAXED);
 	return (int64_t)fds[0] | ((int64_t)fds[1] << 32);
 }
+/* ---- os processes (M99 T13, docs/design/0078-os-net-http-slog-
+ * coverage.md decision 15) ---- */
+static int64_t gbc_std_os_sysKill(int64_t pid, int64_t sig) {
+	return kill((pid_t)pid, (int)sig) < 0 ? -errno : 0;
+}
+/* blocks until pid can be reaped, without reaping it (a blocking call:
+ * the worker hands its processor over): 0 or -errno */
+static int64_t gbc_std_os_sysWaitable(int64_t pid) {
+	siginfo_t si;
+	int r;
+	gbc_entersyscall();
+	do r = waitid(P_PID, (id_t)pid, &si, WEXITED | WNOWAIT);
+	while (r < 0 && errno == EINTR);
+	int e = errno;
+	gbc_exitsyscall();
+	return r < 0 ? -e : 0;
+}
+/* wait4(pid, WNOHANG): empty if pid has not exited; else [pid or -errno,
+ * status, utime sec, usec, stime sec, usec, maxrss ... nivcsw] */
+static gbc_sbytes gbc_std_os_sysWait4(int64_t pid) {
+	int st = 0;
+	struct rusage ru;
+	memset(&ru, 0, sizeof ru);
+	pid_t r;
+	do r = wait4((pid_t)pid, &st, WNOHANG, &ru);
+	while (r < 0 && errno == EINTR);
+	int e = errno;
+	gbc_buf b = {0};
+	if (r == 0) return gbc_std_bytes_from_buf(&b);
+	gbc_std_put64(&b, r < 0 ? -(int64_t)e : (int64_t)r);
+	gbc_std_put64(&b, r < 0 ? 0 : (int64_t)st);
+	int64_t v[18] = {ru.ru_utime.tv_sec, ru.ru_utime.tv_usec, ru.ru_stime.tv_sec, ru.ru_stime.tv_usec, ru.ru_maxrss, ru.ru_ixrss, ru.ru_idrss, ru.ru_isrss, ru.ru_minflt, ru.ru_majflt, ru.ru_nswap, ru.ru_inblock, ru.ru_oublock, ru.ru_msgsnd, ru.ru_msgrcv, ru.ru_nsignals, ru.ru_nvcsw, ru.ru_nivcsw};
+	for (int i = 0; i < 18; i++) gbc_std_put64(&b, r < 0 ? 0 : v[i]);
+	return gbc_std_bytes_from_buf(&b);
+}
+/* fcntl(F_DUPFD_CLOEXEC): the new descriptor (counted; its File owns
+ * it) or -errno */
+static int64_t gbc_std_os_sysDup(int64_t fd) {
+	int r = fcntl((int)fd, F_DUPFD_CLOEXEC, 0);
+	if (r < 0) return -errno;
+	__atomic_add_fetch(&gbc_fds_open, 1, __ATOMIC_RELAXED);
+	return r;
+}
+/* a NUL-separated list (b) as a NULL-terminated argv/envp array */
+static char **gbc_std_os_cstrv(gbc_sbview b) {
+	int64_t n = 0;
+	for (int64_t i = 0; i < b.len; i++)
+		if (b.ptr[i] == 0) n++;
+	char **v = (char **)gbc_alloc((n + 1) * (int64_t)sizeof(char *));
+	int64_t k = 0, start = 0;
+	for (int64_t i = 0; i < b.len; i++)
+		if (b.ptr[i] == 0) {
+			v[k++] = (char *)b.ptr + start;
+			start = i + 1;
+		}
+	v[k] = NULL;
+	return v;
+}
+/* os.StartProcess: posix_spawn of path (no fork: the process may be
+ * threaded) with argv and env (NUL-terminated lists) in dir (if not
+ * empty). fds holds 4-byte little-endian descriptors that become the
+ * child's 0, 1, ... (-1: closed); 0-2 not given are closed, as Go's
+ * forkExec. Each source is first duplicated above the last target (so
+ * one dup2 cannot clobber another's source); the duplicates are
+ * close-on-exec in the parent and closed before returning. Everything
+ * is borrowed for the call. The pid, or -errno. */
+static int64_t gbc_std_os_sysSpawn(const gbc_string *path, gbc_sbview argv, gbc_sbview env, const gbc_string *dir, gbc_sbview fds) {
+	int n = (int)(fds.len / 4);
+	int lim = n < 3 ? 3 : n;
+	int *tmp = (int *)gbc_alloc((int64_t)(n + 1) * (int64_t)sizeof(int));
+	int64_t err = 0;
+	for (int i = 0; i < n; i++) {
+		int32_t fd = (int32_t)((uint32_t)fds.ptr[4 * i] | (uint32_t)fds.ptr[4 * i + 1] << 8 | (uint32_t)fds.ptr[4 * i + 2] << 16 | (uint32_t)fds.ptr[4 * i + 3] << 24);
+		tmp[i] = -1;
+		if (fd >= 0 && !err) {
+			tmp[i] = fcntl(fd, F_DUPFD_CLOEXEC, lim);
+			if (tmp[i] < 0) err = -errno;
+		}
+	}
+	char *cpath = gbc_std_cpath(path);
+	char *cdir = dir->len ? gbc_std_cpath(dir) : NULL;
+	if (!cpath || (dir->len && !cdir)) err = err ? err : -EINVAL;
+	int64_t result = err;
+	if (!err) {
+		char **av = gbc_std_os_cstrv(argv);
+		char **ev = gbc_std_os_cstrv(env);
+		posix_spawn_file_actions_t fa;
+		posix_spawn_file_actions_init(&fa);
+		for (int i = 0; i < lim; i++) {
+			if (i < n && tmp[i] >= 0) posix_spawn_file_actions_adddup2(&fa, tmp[i], i);
+			else posix_spawn_file_actions_addclose(&fa, i);
+		}
+		if (cdir) posix_spawn_file_actions_addchdir_np(&fa, cdir);
+		posix_spawnattr_t at;
+		posix_spawnattr_init(&at);
+		/* the child starts with default signal handling and no blocked
+		 * signals */
+		sigset_t none, all;
+		sigemptyset(&none);
+		sigfillset(&all);
+		posix_spawnattr_setsigmask(&at, &none);
+		posix_spawnattr_setsigdefault(&at, &all);
+		posix_spawnattr_setflags(&at, POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
+		pid_t pid;
+		fflush(stdout); /* keep order with fmt.Print */
+		int r = posix_spawn(&pid, cpath, &fa, &at, av, ev);
+		posix_spawnattr_destroy(&at);
+		posix_spawn_file_actions_destroy(&fa);
+		gbc_free(av);
+		gbc_free(ev);
+		result = r ? -r : (int64_t)pid;
+	}
+	for (int i = 0; i < n; i++)
+		if (tmp[i] >= 0) close(tmp[i]);
+	gbc_free(tmp);
+	if (cdir) gbc_free(cdir);
+	if (cpath) gbc_free(cpath);
+	return result;
+}
 /* ---- os/exec and syscall (docs/design/0036-files-processes.md
  * decisions 5 and 6) ---- */
 
@@ -703,17 +823,6 @@ static int64_t gbc_std_os_exec_sysSpawn(const gbc_string *path, gbc_sbview argv,
 	if (cdir) gbc_free(cdir);
 	gbc_free(cpath);
 	return r ? -r : (int64_t)pid;
-}
-/* waitpid: the raw wait status, or -errno (a blocking call: the worker
- * hands its processor over) */
-static int64_t gbc_std_os_exec_sysWait(int64_t pid) {
-	int st = 0, r;
-	gbc_entersyscall();
-	do r = waitpid((pid_t)pid, &st, 0);
-	while (r < 0 && errno == EINTR);
-	int e = errno;
-	gbc_exitsyscall();
-	return r < 0 ? -e : (int64_t)st;
 }
 /* poll of up to three descriptors (fd < 0: none): their revents in
  * bytes 0, 1, 2 of the result, or -errno */

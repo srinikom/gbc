@@ -30,13 +30,3 @@ func signum(sig Signal) int {
 	}
 	return -1
 }
-
-func (p *Process) signal(sig syscall.Signal) error {
-	if err := syscall.Kill(p.Pid, sig); err != nil {
-		if errno, ok := err.(syscall.Errno); ok && errno == syscall.ESRCH {
-			return errProcessDone
-		}
-		return err
-	}
-	return nil
-}

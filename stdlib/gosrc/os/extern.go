@@ -204,3 +204,24 @@ func sysLink(from string, to string, sym bool) int {
 func sysReadlink(path string) []byte {
 	panic("os: sysReadlink is implemented by the GBC runtime")
 }
+
+func sysKill(pid int, sig int) int {
+	panic("os: sysKill is implemented by the GBC runtime")
+}
+
+func sysWaitable(pid int) int {
+	panic("os: sysWaitable is implemented by the GBC runtime")
+}
+
+func sysWait4(pid int) []byte {
+	panic("os: sysWait4 is implemented by the GBC runtime")
+}
+
+//gbc:param path=ref argv=view env=view dir=ref fds=view
+func sysSpawn(path string, argv []byte, env []byte, dir string, fds []byte) int {
+	panic("os: sysSpawn is implemented by the GBC runtime")
+}
+
+func sysDup(fd int) int {
+	panic("os: sysDup is implemented by the GBC runtime")
+}

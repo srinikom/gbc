@@ -20,7 +20,6 @@ import (
 func sysPipe() int64 // read | write << 32, or -errno
 func sysClose(fd int) int
 func sysSpawn(path ref[string], argv view[byte], env view[byte], hasEnv bool, dir ref[string], fd0, fd1, fd2 int) int
-func sysWait(pid int) int // raw status or -errno
 func sysPoll(fd0, ev0, fd1, ev1, fd2, ev2 int) int
 func sysRead(fd int, p mutview[byte]) int
 func sysWrite(fd int, p view[byte]) int
@@ -325,7 +324,7 @@ func (c mut[Cmd[a]]) Start() error {
 		return &os.PathError{Op: "fork/exec", Path: clone(c.Path), Err: errnoErr(-pid)}
 	}
 	c.started = true
-	c.Process = &os.Process{Pid: pid}
+	c.Process, _ = os.FindProcess(pid) // never fails for a child (M99 T13)
 	if c.stdinW >= 0 {
 		sysNonblock(c.stdinW)
 	}
@@ -434,13 +433,15 @@ func (c mut[Cmd[a]]) Wait() error {
 	}
 	c.waited = true
 	ioErr := c.copyIO()
-	st := sysWait(c.Process.Pid)
-	if st < 0 {
-		return &os.SyscallError{Syscall: "wait", Err: errnoErr(-st)}
+	// through the Process, so its Signal reports ErrProcessDone after
+	// this (Go's Cmd.Wait calls Process.Wait)
+	ps, err := c.Process.Wait()
+	if err != nil {
+		return err
 	}
-	c.ProcessState = os.NewProcessState(c.Process.Pid, st)
-	if !c.ProcessState.Success() {
-		return &ExitError{ProcessState: os.NewProcessState(c.Process.Pid, st), Stderr: take(c.errBuf)}
+	c.ProcessState = clone(ps)
+	if !ps.Success() {
+		return &ExitError{ProcessState: ps, Stderr: take(c.errBuf)}
 	}
 	return ioErr
 }
@@ -541,7 +542,7 @@ func (c mut[Cmd[a]]) Drop() {
 		msg := "exec.Cmd " + clone(c.Path) + " destroyed after Start without Wait: waiting for process " + strconv.Itoa(c.Process.Pid)
 		sysWarn(&msg)
 		c.closeCopyFds()
-		sysWait(c.Process.Pid)
+		c.Process.Wait()
 	}
 	c.closeCopyFds()
 }

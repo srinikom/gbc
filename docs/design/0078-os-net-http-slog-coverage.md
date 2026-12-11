@@ -848,6 +848,37 @@ proxy is cached in a package-level `mutex`. None loosens a rule.
   0050 decision 4) makes both fail afterwards, as Go's; the descriptor
   is released when the last of them is destroyed.
 
+**Implemented (M99 T13, 2026-12-11): processes.** `stdlib/gosrc/os/
+proc.go`: a `Process` is `{Pid int; s *procState}` with `procState` a
+`//gbc:shared arc` type holding the status (running, done, released)
+behind a mutex, so copies of a `*Process` (the translator clones them
+where Go copies the pointer; `*os.Process` and `*os.ProcAttr` are boxes,
+`stdBoxed`) share it. `Wait` blocks in `waitid(P_PID, WEXITED|WNOWAIT)`
+without the lock, then reaps with `wait4(WNOHANG)` under it and marks the
+process done; `Signal` and `Kill` send under the same lock, so no
+signal reaches a reaped (possibly reused) pid. Errors are Go's pidfd
+path's: a second `Wait` is `wait: no child processes`, `Wait` of a
+process that is not a child `waitid: no child processes`, after
+`Release` `invalid argument` and `os: process already released`.
+`FindProcess` returns a done process when `kill(pid, 0)` reports
+`ESRCH` (Go: `pidfd_open`). `StartProcess` is `posix_spawn` (extern
+`sysSpawn`: each given descriptor is duplicated above the highest
+target first, so no `dup2` clobbers another's source; descriptors 0-2
+not given are closed, as Go's `forkExec`); `ProcessState` holds a
+`syscall.WaitStatus` and a `syscall.Rusage` (both new in `syscall`, with
+`Timeval`); os/exec's `Cmd` now waits through its `Process`. Externs:
+`sysKill`, `sysWaitable`, `sysWait4`, `sysSpawn`, `sysDup`.
+Defaults taken under the human's delegation of 2026-12-10 (pending
+review): `StartProcess` owns its `*ProcAttr` (the files of `Files` are
+closed when it returns; refs cannot be slice elements, so "borrowed
+for the call" is not expressible), and the translator writes a file of
+a `Files` literal that the program uses again as `os.DupFile(&*w)` (a
+GBC-only duplicate: the child receives the same open file; the parent's
+`w` stays open until the program closes it, as in Go); processes are
+pid-based (no pidfd). `Process.WithHandle` is rejected by design at
+the use (`internal/stdscope`, member `Process.WithHandle`; the checker
+now looks up methods of standard-library types there too).
+
 ## Ownership invariants
 
 * Every descriptor (file, pipe end, socket, root directory, duplicate)

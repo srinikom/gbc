@@ -69,7 +69,8 @@ func (t *translator) planAssertTakes(uses map[int][]offsetUse) {
 
 // takeAssert is the assertion of statement s to rewrite: s is
 // `lhs = call().(T)`, `v := call().(T)` or `return call().(T)` with T a
-// type that is neither an interface, a pointer nor implicitly copyable,
+// type that is neither an interface, a pointer (other than a library
+// pointer GBC represents as a value) nor implicitly copyable,
 // and nothing else in s calls a function.
 func (t *translator) takeAssert(s ast.Stmt) *ast.TypeAssertExpr {
 	var rhs ast.Expr
@@ -103,7 +104,9 @@ func (t *translator) takeAssert(s ast.Stmt) *ast.TypeAssertExpr {
 	if ty == nil || isIfaceType(ty) || isCopy(ty) {
 		return nil
 	}
-	if _, ptr := ty.Underlying().(*types.Pointer); ptr {
+	if _, ptr := ty.Underlying().(*types.Pointer); ptr && !t.stdPtr(ty) {
+		// (a library pointer GBC hands out as a value moves out as one:
+		// st.SysUsage().(*syscall.Rusage), M99 T13)
 		return nil
 	}
 	for _, e := range rest {

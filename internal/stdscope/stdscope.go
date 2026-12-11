@@ -40,6 +40,9 @@ var Compiler = []Entry{
 
 // Members are rejected members of packages GBC provides, sorted.
 var Members = []Entry{
+	// os (docs/design/0078-os-net-http-slog-coverage.md, out of scope by
+	// design; a method is named Type.Method)
+	{Path: "os", Name: "Process.WithHandle", Why: "it hands the process's pidfd to a callback as a raw number, which GBC's safe code has no system calls to use", Alt: "use Process.Signal, Kill and Wait"},
 	{Path: "runtime", Name: "AddCleanup", Why: "GBC frees a value when its owner goes away, with no garbage collector to run cleanups", Alt: "put the cleanup in a method (Close) and defer it"},
 	{Path: "runtime", Name: "KeepAlive", Why: "a value lives until its owner's scope ends, so there is nothing to keep alive", Alt: "delete the call"},
 	{Path: "runtime", Name: "SetFinalizer", Why: "GBC frees a value when its owner goes away, with no garbage collector to run finalizers", Alt: "put the cleanup in a method (Close) and defer it"},
