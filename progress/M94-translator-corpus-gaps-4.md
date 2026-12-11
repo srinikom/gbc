@@ -1,7 +1,7 @@
 # Progress: M94-translator-corpus-gaps-4
 
 ## Current State  (rewritten each session)
-T1-T19, T21-T24 done 2026-12-10 (lane a). T24: methods a Do function calls that use the group on their receiver get it as a `ref[G]` parameter (oncehelpers.go). Next: T20 (close-out: full corpus run with -update-ecosystem, docs, full make check).
+T1-T19, T21-T24 done 2026-12-10 (lane a). T20 in progress: the full corpus run (-update-ecosystem, manifest unchanged), make ecosystem, docs/ecosystem.md's M94 summary and the limitations update are done and landed. Resume T20 with only the full make check (`flock /home/srinik/Projects/Sandbox/gbc_lanes/locks/makecheck.lock sh -c 'make fmt-check vet roadmap-check && go test -count=1 -timeout 180m ./...'`): cite it in T20's evidence (and as the batched check of T1-T19, T21-T24), set T20 done.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (planning, delegated): 0072 accepted except 1b/1c, 5 and 12 (the human's); decided: 9 (B) a `zeroable` constraint for type-parameter zero values; 10 (A) generic errors.As forwarders, no run-time target; 13 (A) dirhash keeps indexes, not borrowed pointers, in its map.
@@ -98,6 +98,8 @@ T1-T19, T21-T24 done 2026-12-10 (lane a). T24: methods a Do function calls that 
 - 2026-12-10: T23 done (lane a). translator onceresults.go, oncefields.go. Fixtures run/once_result_borrow (gocompat), fail/once_result_borrow, fail/once_result_reads; fail/once_zero_reads updated (Err accepted). Corpus: errgroup unchanged, line 60 translates, next 57/58 g.cancel (no plan).
 
 - 2026-12-10: T24 done (lane a). translator oncehelpers.go (planOnceHelpers, genOnceHelperCalls), oncefields.go (helper regions, onceCallsDo), onceresults.go (helpers excluded). Fixtures run/once_helpers (gocompat), fail/once_helpers, translate/once_helpers; fail/once_zero_reads and once_result_reads' size became a function (the 1c message stays tested). Corpus: no status change; sumdb's 321-460 translate, next 487 (checkRecord, request below), 505 (Height: self-reference), initWork's c.tileReader.c = c, Lookup's return of init's borrowed error; gosumcheck: modfile (M97), sumdb.
+
+- 2026-12-10: T20 partly done (lane a): full corpus run on c8c87346 (57 packages, ok; manifest unchanged), make ecosystem ok; docs/ecosystem.md "T20, close-out" (10 of 29 targeted packages unblocked; status counts; 1147 distinct error lines), limitations' once entry updated. The full make check waited over an hour for the shared lock behind other lanes and was cancelled before it started; it is all that is left.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

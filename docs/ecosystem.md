@@ -148,6 +148,73 @@ report.
 
 ## M94 re-runs (translator corpus gaps, round 4)
 
+**T20, close-out (2026-12-10).** Full corpus run on lane a at main
+c8c87346 (`GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc
+-run 'TestEcosystem$' -count=1 -v -update-ecosystem`, 57 packages in 28
+modules), then `make ecosystem` against the manifest: both pass, and
+the rewrite left `ecosystem/manifest.txt` unchanged (each task had
+already edited its changed lines). Against the manifest M94 started from
+(main de3b67c4, after M96's triage):
+
+| Status | 2026-12-09 (de3b67c4) | 2026-12-10 (M94 close) |
+|---|---|---|
+| ok | 4 | 10 |
+| needs-hints | 3 | 7 |
+| blocked:translate | 25 | 18 |
+| blocked:reflect-setter | 8 | 9 |
+| blocked:borrowing-struct | 7 | 7 |
+| blocked:global-mutation | 3 | 3 |
+| blocked:struct-equality | 0 | 1 |
+| blocked:nil-value | 1 | 1 |
+| blocked:unsafe | 1 | 1 |
+| blocked:stdlib:flag.Usage, pkg:database/sql/driver, pkg:crypto/ed25519, named-func-type, append-copy | 1 each | 0 |
+
+The run reports 1147 distinct error lines (file, line, message; `sort
+-u` over the `-v` output, module paths normalized), 654 outside tests
+(M96: 1249 and 748). Two changes are other plans': oklog/ulid/v2
+(`pkg:database/sql/driver` -> `translate`, M80) and sumdb/note
+(`pkg:crypto/ed25519` -> `translate`, M76).
+
+Every package M94 targets (M96's 23 plus the 5 folded in on
+2026-12-09, and lo/it), before and after. A package counts as unblocked
+only at ok or needs-hints: 10 of 29 (semaphore was already needs-hints;
+with its `//gbc:locked mu` hint it is ok since T5). The needs-hints
+packages' remaining suggestions are `//gbc:unsupported`, `//gbc:take` or
+`//gbc:clone` directives, which change what the program does where they
+apply (the hint text says how).
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `x/mod/internal/lazyregexp` | blocked:translate | ok | — | — |
+| `x/mod/module` | blocked:translate, tests blocked | ok, tests:same | — | — |
+| `x/mod/sumdb/dirhash` | blocked:translate, tests blocked | ok, tests:same | — | — |
+| `Masterminds/semver/v3` | blocked:translate | ok, tests blocked:reflect | tests: `collection_test.go:43` `reflect.DeepEqual` | no plan |
+| `x/sync/syncmap` | blocked:translate | ok, tests blocked:reflect-setter | tests: `map_bench_test.go:24` `reflect.New`, `map_reference_test.go:100` (`//gbc:locked mu`) | no plan |
+| `samber/lo/internal/constraints` | blocked:translate | ok | — | — |
+| `mitchellh/go-homedir` | blocked:translate | needs-hints | `homedir.go:29` moves `homedirCache` out from behind `RLock` (suggests `//gbc:take`/`//gbc:clone`); tests: `homedir_test.go:13` | no plan |
+| `x/mod/sumdb/tlog` | blocked:translate | needs-hints, tests blocked:nil-value | `note.go:38`/`90` `fmt.Appendf` (`//gbc:unsupported`), `note.go:133` and `tlog.go:90` sub-slices (`//gbc:clone`) | no plan |
+| `dustin/go-humanize` | blocked:translate | needs-hints | `bigbytes.go:174` `fmt.Sscanf` (`//gbc:unsupported`); tests: `comma_test.go:157`, `testing/quick` | no plan |
+| `dustin/go-humanize/english` | blocked:translate | needs-hints, tests needs-hints | go-humanize's `fmt.Sscanf` | no plan |
+| `x/sync/semaphore` | needs-hints | needs-hints (ok with the hint) | tests: errgroup (below), `semaphore_bench_test.go:118`, `semaphore_test.go:205` | no plan |
+| `x/mod/sumdb` | blocked:translate | blocked:translate | `client.go:487` `checkRecord`'s `&c.tileReader` (called only after `Do`, but no helper; progress M94 plan change request), `client.go:505` `tileReader.Height` through `r.c`, then `initWork`'s `c.tileReader.c = c` (a self-reference) and `Lookup`'s `return nil, err` of `init()`'s borrowed error | no plan |
+| `x/mod/gosumcheck` | blocked:stdlib:flag.Usage | blocked:translate | modfile `work.go:314` (`LineBlock` borrowing struct), sumdb (above); then its own `main.go:79`+ | M97; no plan |
+| `x/sync/errgroup` | blocked:translate | blocked:translate | `errgroup.go:57`/`58` `g.cancel`, a func field the `Do` literal calls and `WithContext` sets | no plan (func-typed fields shared across goroutines) |
+| `x/sync/singleflight` | blocked:translate | blocked:translate | `singleflight.go:96`/`127` `c, ok := g.m[key]` copying a map entry | no plan |
+| `google/shlex` | blocked:translate | blocked:translate | `shlex.go:154` `(*Tokenizer)(l)` of a borrowing type (`bufio.Reader` of a borrowed reader) | no plan (borrowing struct) |
+| `gorilla/mux` | blocked:translate | blocked:translate | `middleware.go:25` an owning `MiddlewareFunc` copied out of a slice; `http.HandlerFunc` (M99 T3), routes in maps | no plan; M99 |
+| `julienschmidt/httprouter` | blocked:translate | blocked:translate | `router.go:121` `Params` returned from a borrow, `router.go:188` `*Router` as `http.Handler`, `FileSystem`/`FileServer` | no plan; M99 |
+| `bmatcuk/doublestar/v4` | blocked:translate | blocked:translate | `glob.go:176` a view assigned to `[]string`, `globwalk.go:221` `ref[fs.DirEntry]` stored owned, `utils.go:121` `os.DirFS` | no plan; M99 |
+| `spf13/pflag` | blocked:translate | blocked:reflect-setter, tests blocked:global-mutation | `text.go:24` `reflect.Value.Set` from another `Value` | no plan |
+| `pmezard/go-difflib/difflib` | blocked:translate | blocked:struct-equality | `difflib.go:130`/`141` `&a == &m.a` (pointer identity) | no plan |
+| `BurntSushi/toml/internal/tag` | blocked:translate | blocked:nil-value | `rm.go:82`/`107` `nil` as a `time.Location` value | no plan |
+| `oklog/ulid/v2/cmd/ulid` | blocked:nil-value | blocked:translate | `main.go:45`-`51` `formatFunc` reassigned, `main.go:70` `*rand.Rand` as `io.Reader`, ulid's and getopt's own errors | no plan |
+| `cenkalti/backoff/v4` | blocked:named-func-type | blocked:translate | `ticker.go:49` `go t.run(...)` with a borrowed receiver, `ticker.go:60` `defer close(...)` | no plan |
+| `sergi/go-diff/diffmatchpatch` | blocked:append-copy | blocked:translate | `diff.go:386`/`387`, `602`-`605` sub-slices as owned `[]rune`, `patch.go:162` | no plan |
+| `pkg/errors` | blocked:translate | blocked:translate | `errors.go:127`+ `fmt.State` in `Format` methods, `go113.go:37` `Unwrap` of a borrow as an owned `error` | no plan |
+| `agnivade/levenshtein` | blocked:translate | blocked:translate, tests needs-hints | `levenshtein.go:92`/`95` writes `x[j]` while the view `y := x[1:]` lives | no plan |
+| `samber/lo/parallel` | blocked:translate | blocked:translate | `slice.go:15`/`56` goroutines writing disjoint `result[_i]` | no plan |
+| `samber/lo/it` | blocked:global-mutation | blocked:global-mutation | `lo/internal/xtime`'s `clock` global (M98), `lo.IsNotEmpty` as a function value (`//gbc:param v=own`) | M98 |
+
 **T1, `sync.Once` (2026-12-09).** Full corpus run
 (`GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run
 'TestEcosystem$' -count=1 -v -update-ecosystem`): two statuses changed.

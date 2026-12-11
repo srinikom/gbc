@@ -419,5 +419,10 @@ tasks:
       - "GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$' -count=1 -v -update-ecosystem, then make ecosystem against the rewritten manifest: both ok, cited"
       - "docs/ecosystem.md: every package M94 targets with its status before and after and its next blocker (cause, owning plan); a package counts as unblocked only at ok or needs-hints"
       - "full make check green, cited in the evidence of every task whose per-task check was batched"
-    status: todo
-    evidence: []
+    status: in_progress
+    owner: "agent (lane a)"
+    since: "2026-12-10"
+    evidence:
+      - "corpus: GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$' -count=1 -v -update-ecosystem (main c8c87346, 57 packages): ok (88 s); manifest unchanged by the rewrite (tasks had edited their lines); then make ecosystem against it: ok (81 s)"
+      - "docs/ecosystem.md 'M94 re-runs' T20: status counts before (de3b67c4) and after (ok 4 -> 10, needs-hints 3 -> 7, blocked:translate 25 -> 18), 1147 distinct error lines (654 outside tests; M96: 1249/748), and all 29 targeted packages with before, after, next blocker and owner (10 unblocked at ok or needs-hints); docs/limitations.md once entry brought up to date (1d, 1e, T24); docs/testing.md counts updated per task (T23, T24)"
+      - "PENDING: full make check (flock ... make fmt-check vet roadmap-check && go test -count=1 -timeout 180m ./...) not run: queued behind other lanes' checks on the shared lock for over an hour, cancelled before it started; to be cited here and in T1-T19, T21-T24 evidence when run"

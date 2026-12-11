@@ -1818,10 +1818,13 @@ items: [ROADMAP.md](../ROADMAP.md).
   M94 T24) get the group as a shared parameter: they cannot write it,
   and may be called only from the `Do` function, from each other or
   after a dominating `Do`; a method reached only through an interface
-  (sumdb's `tileReader.Height`) cannot get it. Also rejected: any other write (a
-  setter called before the first `Do`, x/mod/sumdb's `SetTileHeight`,
-  awaiting a decision; a constructor writing the field after the
-  literal), a goroutine started in a `Do` function, `Do` called again
+  (sumdb's `tileReader.Height`) cannot get it. A write outside `Do`
+  is accepted only through an exclusive borrow of the owner in a
+  declared function (M94 T22, decision 1d: sumdb's `SetTileHeight`;
+  the field is then never read through `Peek`). Also rejected: any
+  other write (through a shared borrow, from a goroutine or a function
+  literal, in a function the `Do` function calls; a constructor writing
+  the field after the literal), a goroutine started in a `Do` function, `Do` called again
   from its own function (Go deadlocks), a `Do` on a receiver that is
   not a variable. Calling a func field inside `Do`
   counts as writing it (it joins the group: errgroup's `cancel`, which
