@@ -1,7 +1,7 @@
 # Progress: M97-borrowing-struct-shapes
 
 ## Current State  (rewritten each session)
-T1, T2, T3, T4, T6, T7 done (lane a). Next ready: T5 (deps T4), then T8. sumdb/storage after T7: blocked:translate at mem.go:41/65 (the retry loop moves tx into the Transaction[_] value each iteration), then the held-lock read (M98). sumdb and gosumcheck: blocked:borrowing-struct (tileReader borrows its Client, client.go:89). shlex after T6: blocked:borrowing-struct at shlex.go:147, no plan.
+T1-T7 done (lane a). Next: T8 (close the round: full corpus re-run with -update-ecosystem, make ecosystem, docs, full make check). btree with //gbc:shared hint: Clone translates, next blockers generic helpers (guarded struct, box helper) and generic shared-handle methods. sumdb/storage after T7: blocked:translate at mem.go:41/65 (loop move of tx), then the held-lock read (M98). shlex: blocked:borrowing-struct at shlex.go:147, no plan.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (planning, delegated): 0073 decision 1 (A): sub-slice fields own copies, only where the source or gbc.hints marks them; lifetimes (B) and shared arrays (C) not pursued.
@@ -22,6 +22,7 @@ T1, T2, T3, T4, T6, T7 done (lane a). Next ready: T5 (deps T4), then T8. sumdb/s
 - 2026-12-11 (T6, default taken under the human's delegation of 2026-12-10, pending review): library borrowing types are every standard-library struct with exactly one type parameter that is a lifetime (read from the embedded sources), not only bufio.Reader; only the simplest shape (non-generic struct, own field list, the field declared alone, nothing else borrowed, no //gbc:borrows); stores of *p other than in literals of the struct (t.f = *bufio.NewReader(r)) are left to the checker's rejection.
 - 2026-12-11 (T7, default taken under the human's delegation of 2026-12-10, pending review): only a pointer receiver stored into a *T field borrows; a pointer parameter stored so stays an owning store (moved in), since a borrow there would change every constructor storing a pointer parameter.
 - 2026-12-11 (T7, default taken under the human's delegation of 2026-12-10, pending review): an inferred callback spec lends *S as ref[S], mut[S] only when a literal passed for the parameter writes through it directly (a mutating method call needs //gbc:param f=func(mut)); a directive's spec wins; only parameters of plain function type (not defined function types), of functions not used as values. A function literal's *S parameter takes elided lifetimes except for structs borrowing only through slice fields (those keep the //gbc:clone suggestion, decisions 1/3).
+- 2026-12-11 (T5, default taken under the human's delegation of 2026-12-10, pending review): the shared local is rewritten in the Go source into Go's own heap form (new(T), &x -> x) so the existing rc machinery makes it a handle; locals used inside any function literal, multi-name := with other names, op= and := redeclarations are not rewritten (they keep the previous diagnostics). Generic shared types are included.
 
 ## Blockers
 - (none)
@@ -43,6 +44,8 @@ T1, T2, T3, T4, T6, T7 done (lane a). Next ready: T5 (deps T4), then T8. sumdb/s
 - 2026-12-11: T6 (lane a) — library borrowing structs as fields (libfields.go); fixtures run/lib_borrow_fields (gocompat), translate/lib_fields (+ goldens), translate/fail/lib_field_iface and lib_field_temp; shlex blocked:translate -> blocked:borrowing-struct (shlex.go:147); full make check batched. T7 started and backed out (resume notes in Current State).
 
 - 2026-12-11: T7 (lane a) — receiver stored into a *T field borrows; inferred callback func specs (ref[S], I[_]) through interface methods, implementations and literals (callbackborrows.go); fixtures run/callback_borrow_tx (gocompat), translate/callback_tx (+ goldens), translate/fail/callback_tx_keep and _return; x/mod re-run (storage's next blocker is the loop move, not yet the lock); full make check batched.
+
+- 2026-12-11: T5 (lane a) — &x of a local of a //gbc:shared type declares it as an rc handle (sharedlocals.go, Go-source rewrite); fixtures run/shared_local_addr (gocompat), translate/fail/shared_local_range and _unshared; btree re-run with the hint recorded; full make check batched.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

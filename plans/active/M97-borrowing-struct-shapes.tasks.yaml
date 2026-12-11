@@ -92,8 +92,18 @@ tasks:
       - "make sanitize on the run fixture"
       - "re-run google/btree with //gbc:shared hints on copyOnWriteContext (and node if needed, in a scratch gbc.hints) and record its next blocker (expected: shared nodes used from goroutines after Clone, FreeListG's own mutex, generic shared types) in progress/M97 and docs/ecosystem.md"
       - "make check green (translator and driver changes)"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane a)"
+    since: 2026-12-11
+    evidence:
+      - "internal/translate/sharedlocals.go: a Go-source rewrite before planning (with offsetfields.go's): a local of a //gbc:shared struct type (generic too) whose address is written, declared in a block by :=, a multi-name := of such locals, var x T or var x T = e, never used inside a function literal, becomes Go's heap form (x := new(T); *x = e, &x -> x, x = e -> *x = e, other uses (*x)); its pointers are then rc handles. Default taken under the human's delegation of 2026-12-10 (pending review): locals used inside any function literal are not rewritten"
+      - "run fixture testdata/run/shared_local_addr.go (gocompat: the B5 repro with //gbc:shared on context printing 0 0, then clones of clones; a counter written through &c by calls and read afterwards; var c T then &c twice; a handle per loop iteration; a //gbc:drop Res in the shared objects, counter 0 before any is dropped; early exit findFirst and recovered panic mustPositive): go test ./internal/driver -run 'TestRunFixtures/shared_local_addr$|TestGoCompat/shared_local_addr$' ok (output equal to go run, leak check clean)"
+      - "fail fixtures: translate/fail/shared_local_range.go (&it of a range variable of a shared type: '-rc: cannot share the address of it'), translate/fail/shared_local_unshared.go (B5 without the directive: 'Tree.cow both owns and borrows its pointer' at both stores, 'Tree borrows and cannot be passed to or returned from a function'); TestTranslateFail ok"
+      - "sanitize: GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/shared_local_addr$' ok (narrowed, human 2026-12-10)"
+      - "google/btree v1.1.3 re-run (scratch copy, //gbc:shared on copyOnWriteContext[T]): Clone's &cow1/&cow2 translate; next blockers //gbc:guards freelist (btree_generic.go:90), then generic types through translator helpers (guarded struct of FreeListG[T] without T :93, Clone's box helper :635), methods through a generic shared handle (:240), items[T] truncations as views (:187-205), zero values of T (:244), mut methods through shared nodes (:284); goroutine use not reached; progress/M97, docs/ecosystem.md 'M97 re-runs' T5"
+      - "regression check: the 17 driver fixtures using //gbc:shared (shared, shared_identity, shared_closures, sync_map_shared, ...) via go test ./internal/driver -run 'TestRunFixtures|TestFailFixtures|TestGoCompat' narrowed to them ok"
+      - "checks: make fmt-check ok, go vet ./... ok, genroadmap -check ok, go test ./internal/translate ./stdlib/lower ./internal/gotest ./internal/gosrc -count=1 ok"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T6
     description: "0073 decision 4 (B7, from M93): a field of a library borrowing struct type (bufio.Reader by value, *bufio.Reader as a box) makes its struct borrowing with that lifetime; Go's *bufio.NewReader(r) is the GBC value result; the interface parameter passed to the library constructor becomes ref[io.Reader, a]"
     deps: []

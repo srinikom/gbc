@@ -714,3 +714,33 @@ arises here.
   takes the box (`mem.go:41`, `mem.go:65`: `cannot move captured
   variable tx out of a borrowing closure`); the guarded read under the
   caller's lock (M98) comes after it.
+* **T5 (decision 6).** `internal/translate/sharedlocals.go`, a rewrite
+  of the Go source before anything else is planned (with
+  offsetfields.go's other rewrites): a local of a `//gbc:shared` struct
+  type (generic ones too, `copyOnWriteContext[T]`) whose address is
+  written (`&x`) and that is declared in a block by `x := e`, `x1, x2 :=
+  e1, e2` (every name such a local), `var x T` or `var x T = e`, and
+  never used inside a function literal, becomes Go's heap form: `x :=
+  new(T); *x = e` (`x := &T{...}` for a literal), `&x` is `x`, `x.f` and
+  `x.M()` go through the pointer, `x = e` is `*x = e` and any other use
+  `(*x)`, a value copy. The rewritten program means what Go's does; the
+  shared type's pointers are then rc handles (rc.go), so `x` is a
+  handle and `&x` a clone. Parameters, results, range variables (the
+  `-rc` error stays), package variables, locals captured by closures or
+  goroutines, `x op= e` and `:=` redeclarations keep their diagnostics.
+  Default taken under the human's delegation of 2026-12-10 (pending
+  review): a local used inside any function literal is not rewritten
+  (conservative; 0046's capture rules are not extended to it). Fixtures:
+  `run/shared_local_addr.go` (gocompat), `translate/fail/
+  shared_local_range.go`, `translate/fail/shared_local_unshared.go`.
+  google/btree v1.1.3 (scratch copy, `//gbc:shared` on
+  `copyOnWriteContext[T]`, then `//gbc:guards freelist` on
+  `FreeListG.mu`): `Clone`'s `&cow1`/`&cow2` translate; the next
+  blockers are generic types through the translator's helpers (the
+  guarded struct of `FreeListG[T]` is declared without `T`,
+  `btree_generic.go:93`; `Clone`'s box helper of `BTreeG[T]`, 635),
+  methods called through a generic shared handle
+  (`cow.Borrow().newNode undefined`, 240), `items[T]` in-place
+  truncations as views (187-205), zero values of `T` (`make(items[T],
+  n)`, 244), and `mut` methods called through shared nodes (284); the
+  goroutine use of shared nodes after `Clone` was not reached.

@@ -128,6 +128,13 @@ items: [ROADMAP.md](../ROADMAP.md).
   value, kept in one variable (0052 decision 3). Go's `*bufio.NewReader(r)`
   copies the reader, GBC moves it. Conversions to a `type S T` of such a
   struct (shlex's `(*Lexer)(NewTokenizer(r))`) are not translated.
+* Go input, the address of a local of a `//gbc:shared` type (M97 T5,
+  0073 decision 6): the local is an rc handle from its declaration, as
+  Go's heap variable; only for locals declared in a block by `:=` (every
+  name of a multi-name `:=` such a local) or `var`, never used inside a
+  function literal. A range variable's, a parameter's or a captured
+  local's address keeps the `-rc` error; `&x` of a type that is not
+  shared keeps 0025's borrow.
 * Go input, a struct literal storing a pointer receiver in a `*T` field
   (`&memTx{m: m}`, M97 T7, 0073 decision 7): the struct borrows the
   receiver. A pointer parameter stored so stays an owning store (moved

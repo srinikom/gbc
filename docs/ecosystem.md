@@ -199,6 +199,17 @@ take `f func(context.Context, Transaction[_]) error` in `Mem` and in the
 | `x/mod/sumdb` | blocked:translate | blocked:borrowing-struct | `client.go:89`: `tileReader borrows and cannot be a field of another struct` (`c.tileReader.c = c` stores the receiver: tileReader now borrows its `Client`, a self-reference), then the earlier `&c.tileReader` and once errors (`client.go:487`, `505`) | no plan |
 | `x/mod/gosumcheck` | blocked:translate | blocked:borrowing-struct | modfile `work.go:314` (`LineBlock`, needs its field hint), sumdb (above) | as modfile, sumdb |
 
+**T5, the address of a local of a shared type (2026-12-11).** google/btree
+v1.1.3 on a scratch copy of the module cache (test files removed), `gbc
+translate .` with `//gbc:shared` above `copyOnWriteContext[T]` (what a
+`type copyOnWriteContext //gbc:shared` hint gives); without the hint the
+manifest status (blocked:borrowing-struct) is unchanged, so the
+manifest is not edited.
+
+| Package | Before | After (with the hint) | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `google/btree` | blocked:borrowing-struct | still blocked (needs-hints, then translate errors) | `Clone`'s `&cow1`, `&cow2` now translate (handles); first `//gbc:guards freelist` on `FreeListG.mu` (`btree_generic.go:90`); then generic types through the translator's helpers (`FreeListG[T]`'s guarded struct declared without `T`, `:93`; `Clone`'s box helper of `BTreeG[T]`, `:635`), methods through a generic shared handle (`cow.Borrow().newNode undefined`, `:240`), `items[T]` truncations as views (`:187-205`), zero values of `T` (`:244`), `mut` methods through shared nodes (`:284`); goroutine use of shared nodes after `Clone` not reached | no plan (generic helpers: translator gaps) |
+
 ## M94 re-runs (translator corpus gaps, round 4)
 
 **T20, close-out (2026-12-10).** Full corpus run on lane a at main
