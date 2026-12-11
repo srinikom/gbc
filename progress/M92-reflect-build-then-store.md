@@ -1,7 +1,7 @@
 # Progress: M92-reflect-build-then-store
 
 ## Current State  (rewritten each session)
-T1 done (2026-12-11, lane f): `reflect.MutValue.Take` in the library and runtime, GBC-syntax run/fail/panic fixtures. T2 done (2026-12-11): translator anchors, Take on stores, `Value.Equal`. T3 done (2026-12-11): helpers returning `MutValue[a]` (internal/translate/reflhelper.go). T4 done (2026-12-11): in-place-or-new variables (internal/translate/reflinplace.go). Next ready task: T5 (corpus re-run, close-out docs, make check).
+T1 done (2026-12-11, lane f): `reflect.MutValue.Take` in the library and runtime, GBC-syntax run/fail/panic fixtures. T2 done (2026-12-11): translator anchors, Take on stores, `Value.Equal`. T3 done (2026-12-11): helpers returning `MutValue[a]` (internal/translate/reflhelper.go). T4 done (2026-12-11): in-place-or-new variables (internal/translate/reflinplace.go). T5 in_progress only for the batched full make check (corpus re-run and docs done: docs/ecosystem.md "M92 re-run"; no target status changed, x/sync/syncmap tests now needs-hints). To finish: cite the coordinator's batch run covering the M92 commits in T1-T5's evidence, set T5 done, then plan close-out.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (the human, soundness): 0075 decision 1 (B): each reflect constructor result has an owned anchor; a store consumes a built Value with `MutValue.Take()` (moves the value out, leaves a zero value; creatable places only); a built Value used after its store is rejected.
@@ -29,6 +29,7 @@ T1 done (2026-12-11, lane f): `reflect.MutValue.Take` in the library and runtime
 - 2026-12-11 (lane f): T2 done: internal/translate/reflbuild.go, reflect.Value.Equal (runtime vEqual, codegen reflectEq), run fixture reflect_build (gocompat), translate fixture and fail fixture reflect_build; driver reflect fixtures, TestGBCSyntax, narrowed sanitize, translate/lower/gotest green; full make check batched.
 - 2026-12-11 (lane f): T3 done: internal/translate/reflhelper.go; run fixture reflect_helpers (gocompat), translate/fail reflect_helpers and reflect_helper_borrow; reflect driver fixtures, narrowed sanitize, translate/lower/gotest/gosrc green; full make check batched.
 - 2026-12-11 (lane f): T4 done: internal/translate/reflinplace.go; run fixture reflect_inplace (gocompat), translate/fail reflect_inplace; reflect driver fixtures, narrowed sanitize, translate/lower/gotest/gosrc green; full make check batched.
+- 2026-12-11 (lane f): T5 corpus re-run (toml x6, mapstructure, go-querystring, yaml.v3, pflag, x/sync): statuses unchanged except x/sync/syncmap tests (needs-hints); next blockers in docs/ecosystem.md "M92 re-run"; 0075 implemented. Full make check pending (batched).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

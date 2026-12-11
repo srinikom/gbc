@@ -294,7 +294,9 @@ cloneable type when they use `SetFrom`.
   return a settable `Value`, and "in place or new" variables: answered
   by docs/design/0075-reflect-build-then-store.md (M92): each built
   value has one owned anchor, and a store consumes it with
-  `MutValue.Take()` (implemented in M92 T1).
+  `MutValue.Take()`; helpers return `MutValue[a]` tied to one
+  parameter; in-place-or-new variables get an anchor and a flag
+  (implemented in M92 T1-T4).
 
 * `DeepEqual`, `Convert`, type constructors (`SliceOf`, `MapOf`,
   `PointerTo`) and `Method`/`Call`: later plans, by corpus need.

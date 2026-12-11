@@ -84,5 +84,11 @@ tasks:
       - "docs/ecosystem.md gains an 'M92 re-run' section: per package, before and after status, the reflect-setter errors left (expected: mapstructure's decodeMap and decodeBasic, B7 sites) and the next blocker with its owner (expected: toml M97/M98 then reflect API and Addr (M106); mapstructure MapOf/SliceOf/ArrayOf, MapKeys (M106); go-querystring Values in a slice, Type.Implements (M106))"
       - "docs/design/0075 Status implemented, 0057 Unresolved questions point to it; docs/limitations.md, docs/gbc_vs_go.md, docs/testing.md current"
       - "make check green (cited in the evidence of every task of the plan that batched it)"
-    status: todo
-    evidence: []
+    status: in_progress
+    owner: "agent (lane f)"
+    since: 2026-12-11
+    evidence:
+      - "GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/(github.com_(BurntSushi_toml|mitchellh_mapstructure|google_go-querystring|spf13_pflag)|gopkg.in_yaml.v3|golang.org_x_sync)$' -count=1 -v on bc73c00d: every module subtest PASS (the top-level FAIL lists only the modules not run); statuses of toml (6 packages), mapstructure, go-querystring, yaml.v3, pflag unchanged; golang.org/x/sync/syncmap tests blocked:reflect-setter -> needs-hints; manifest line edited by hand (a partial -update-ecosystem would drop the other modules), diff explained in docs/ecosystem.md 'M92 re-run'"
+      - "docs/ecosystem.md 'M92 re-run': per package before/after, the reflect-setter errors left (toml: indirect's v.Addr() return and what follows from it; mapstructure: decodeMap across functions, decodeBasic, B7 sites, dataVal outer-block Zero, mval used after store; go-querystring: read-only sv of an outer block) and next blockers with owners (M106, M97 suggestions, M98, no plan)"
+      - "docs/design/0075 Status implemented; 0057 Unresolved questions point to it (T1-T4); limitations.md, gbc_vs_go.md, testing.md current (T3/T4 commits)"
+      - "make check: pending, batched (human 2026-12-10); this task stays in_progress until the coordinator batch run covering the M92 commits is cited here and in T1-T4"

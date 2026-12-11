@@ -146,6 +146,28 @@ check then rejected them.
 T12 aggregates every error, not just the first, into the blocker
 report.
 
+## M92 re-run (reflect build-then-store, 2026-12-11)
+
+After T1-T4 (`MutValue.Take`, anchors for built values, helpers
+returning `MutValue[a]`, in-place-or-new variables): `GBC_ECOSYSTEM=1
+GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run
+'TestEcosystem$/modules/(github.com_(BurntSushi_toml|mitchellh_mapstructure|google_go-querystring|spf13_pflag)|gopkg.in_yaml.v3|golang.org_x_sync)$'
+-count=1 -v` on main bc73c00d. No status of the M92 targets changed (as
+0075 "Corpus impact" expected, M92 unblocks none by itself); the one
+changed line of `ecosystem/manifest.txt`, edited by hand, is
+`golang.org/x/sync/syncmap` tests `blocked:reflect-setter` ->
+`needs-hints` (`map_bench_test.go:24`,
+`reflect.New(t).Interface().(mapInterface)`, now the owned `any`;
+next: `map_reference_test.go:100` `m.dirty` needs `//gbc:locked`).
+
+| Package | Before | After | reflect-setter errors left | Next blocker | Owner |
+|---|---|---|---|---|---|
+| `BurntSushi/toml` (and `cmd/toml-test-decoder`, `cmd/toml-test-encoder`, `cmd/tomlv`, `internal/toml-test`, `ossfuzz` through it) | `blocked:reflect-setter` (own and tests) | unchanged | `indirect` (`decode.go:608`) returns `v.Addr()` (`611`) for `TextUnmarshaler`/`Unmarshaler` targets, so it is not a one-parameter helper; `rvalue` (`597`) and the `SetMapIndex` of `unifyMap` (`381`, `rvkey` reached through `indirect`) follow from it. unifyMap's `rvval`, B5 `encode.go:684` and B6 `unifySliceArray` translate | `Value.Addr` with pointer-method calls through `Interface()`, then borrowing structs `parser`/`field` (`parse.go:32`/`69`/`486`, `type_fields.go:233`, `decode.go:308`: field `//gbc:clone` suggestions), the receiver compared with nil (`lex.go:1173`), `fieldCache` mutated | M106 (Addr: open question), M97 suggestions (needs-hints once the field directives are added), M98, no plan (`lex.go:1173`) |
+| `mitchellh/mapstructure` | `blocked:reflect-setter` (own and tests) | unchanged | `decodeMap` passing `val` and `valMap` to one function (`818`, then `811`, `838`-`898`, `974`/`987` in `decodeMapFromStruct`), `decodeBasic` (`524`/`537`), B7 `Set`/`SetMapIndex` from Values not built here (`561`, `1000`-`1012`, `1074`, `1228`), `dataVal = reflect.Zero(...)` in an outer block (`551`), `mval` used after it was stored (`1253`, Go shares the map). `decodeSlice`, `decodePtr`, `decodeArray`, `dereferencePtrToStructIfNeeded`, `currentKey`/`currentVal`, `nilValue`, B8 translate | `reflect.MapOf`/`SliceOf`/`ArrayOf` (`810`, `979`, `1083`, `1160`), `MapKeys`, `AssignableTo`, `Convert`; tests `reflect.DeepEqual` | M106; across-function in-place-or-new and B7 cloning: no plan (0075 unresolved questions) |
+| `google/go-querystring/query` | `blocked:reflect-setter` (own and tests) | unchanged | `encode.go:193` `sv = reflect.New(...)` assigned to a read-only `sv` of an outer block (0075 decision 4's function-scope anchor, not implemented in T2) | then `var embedded []reflect.Value` (`152`), `Type.Implements` (`189`) | no plan (the read-only anchor: a follow-up of M92 T2's default), M106 |
+| `gopkg.in/yaml.v3` | `blocked:reflect-setter` (own and tests) | unchanged | not an M92 target: `prepare`/`fieldByIndex` (helpers whose result is not reached from one parameter), `settableValueOf` (returns a value it builds), B7 `Set` from Values, `out = reflect.MakeMap` in an outer block, encoder `ValueOf` of non-pointers | borrowing structs `yaml_parser_t`/`yaml_event_t` (field `//gbc:clone` suggestions) | M97 suggestions, then no plan |
+| `spf13/pflag` | `blocked:reflect-setter`, tests `blocked:global-mutation` | unchanged | `text.go:24` `Set` from another Value (B7, needs `//gbc:clone`) | as before | no plan (B7, 0075 decision 7) |
+
 ## M97 re-runs (borrowing-struct shapes)
 
 **T3, field `//gbc:clone` and converging suggestions (2026-12-10).**

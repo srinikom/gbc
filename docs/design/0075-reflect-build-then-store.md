@@ -1,6 +1,7 @@
 # 0075 — reflect build-then-store
 
-Status: accepted (delegated, 2026-12-09). The human decided the three
+Status: implemented (M92, 2026-12-11; corpus effect in
+docs/ecosystem.md "M92 re-run"). Accepted (delegated, 2026-12-09). The human decided the three
 soundness questions on 2026-12-09: 1 (B), `MutValue.Take()` moves a
 built value out of its place on store; 2 (B), helpers return
 `MutValue[a]` tied to their one settable parameter; 3 (B), an anchor
