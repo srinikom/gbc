@@ -1,0 +1,15 @@
+GBC decisions:
+  locked_pkg_funcs.go:16: type timeMuGuarded struct { lasttime uint64; clockSeq uint16 }
+  locked_pkg_funcs.go:22: func GetTime() uint64
+  locked_pkg_funcs.go:28: func getTime(_g4 mut[timeMuGuarded]) uint64
+  locked_pkg_funcs.go:40: func base() uint64
+  locked_pkg_funcs.go:43: func setClockSequence(_g3 mut[timeMuGuarded], seq int)
+  locked_pkg_funcs.go:50: func clockSequence(_g5 ref[timeMuGuarded]) int
+  locked_pkg_funcs.go:52: func ClockSequence() int
+  locked_pkg_funcs.go:63: func incCount(_g8 mut[int])
+  locked_pkg_funcs.go:65: func readCount(_g9 ref[int]) int
+  locked_pkg_funcs.go:67: func Inc()
+  locked_pkg_funcs.go:73: func Count() int
+  locked_pkg_funcs.go:79: func main()
+
+ok: translates with no directives needed

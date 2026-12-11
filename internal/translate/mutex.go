@@ -235,7 +235,8 @@ func (t *translator) planMutexes() {
 		t.mutexes[mu] = p
 		order = append(order, p)
 	}
-	t.planLocked() // //gbc:locked helpers (locked.go)
+	t.planLocked()     // //gbc:locked helpers (locked.go)
+	t.planPkgHelpers() // package functions as helpers (lockedpkg.go)
 	for _, p := range order {
 		t.planGuarded(p)
 	}
@@ -387,6 +388,7 @@ func (t *translator) planGuarded(p *mutexPlan) {
 		p.gset[v] = true
 		t.guardedBy[v] = p
 	}
+	t.prunePkgHelpers(p)
 	if len(cands) == 0 {
 		if p.mu.IsField() {
 			pos := t.fset.Position(p.mu.Pos())

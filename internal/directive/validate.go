@@ -449,14 +449,16 @@ func guardsArgs(d Directive) string {
 	return ""
 }
 
-// lockedArgs: //gbc:locked mu on a method (0047 decision 5); the
-// translator checks that mu is a mutex field of the receiver's struct.
+// lockedArgs: //gbc:locked mu on a method (0047 decision 5) or on a
+// package function (0074 decision 2); the translator checks that mu is
+// a mutex field of the receiver's struct, or a package-level mutex of
+// the function's package.
 func lockedArgs(d Directive) string {
 	if len(d.Args) != 1 {
 		return "the mutex field expected"
 	}
-	if fd := d.Node.(*ast.FuncDecl); fd.Recv == nil {
-		return "applies to a method"
+	if fd := d.Node.(*ast.FuncDecl); fd.Recv == nil && fd.Name.IsExported() {
+		return "an exported function cannot be called with the guard from another package"
 	}
 	return ""
 }

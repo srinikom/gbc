@@ -30,8 +30,19 @@ tasks:
       - "make tsan on the run fixture (GBC_SANITIZE=thread, the direct go test command if make's RUN= mangles the pattern)"
       - "docs/design/0047 amended (decision 5 for package functions) in the same commit; docs/limitations.md updated"
       - "re-run google/uuid; record its remaining errors (expected: rander only) in progress/M98"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane f)"
+    since: 2026-12-11
+    evidence:
+      - "internal/translate/lockedpkg.go: //gbc:locked mu on unexported package functions (mu a package-level mutex of the same package), inference for unexported non-generic functions whose every use is a direct call inside a region of mu or a candidate's body (greatest fixed point over candidates, nested regions of two mutexes not inferred), pruning of inferred helpers that touch none of mu's data (planGuarded, once the guarded set is known), functions also called outside every region become helpers when they touch mu's data so the outside call is the error; locked.go: guard parameter (mut[T]/ref[T] of the one variable for a one-variable mutex), call rewriting and misuse reports for package functions; internal/directive/validate.go: //gbc:locked on a package function accepted, exported ones rejected; repair.go guardedPlace: a field of a guarded package-level variable (res.name) is copied exactly like a guarded field"
+      - "testdata/pkgs/run/lockedpkg (gocompat module: uuid package of node.go/node_net.go/time.go/version7.go/res.go; setNodeInterface -> getHardwareInterface two calls deep, interfaces and lastV7time declared in other files than their mutexes, randomBits pruned, 8 goroutines calling the public functions; a *Res with a Drop counter replaced in a helper on normal return, early return and a recovered panic in the helper): TestPkgRunFixtures/lockedpkg ok on both runtimes and TestGoCompat/pkgs/lockedpkg ok (output equal to go run); the GBC drop count is 3 (a, b, c replaced; checked with a printing copy, 2026-12-11), the fixture prints only d == 0 || d == 3 since go run never calls Drop; leak check clean"
+      - "GBC_SANITIZE=1 and GBC_SANITIZE=thread go test ./internal/driver -run 'TestPkgRunFixtures/lockedpkg$': ok"
+      - "testdata/fail/locked_pkg_funcs_bad.go (called outside a lock region: 'setNodeInterface writes ifname, which nodeMu guards, and is called here without nodeMu held: lock nodeMu around the call'; used as a value; go; defer; locks its own mutex; writes from an RLock region): TestFailFixtures/locked_pkg_funcs_bad ok; testdata/translate/fail/locked_pkg_bad.go (a mutex of another package, a mutex never locked) and locked_pkg_exported_bad.go (an exported function; the directive check stops compilation, so it has its own file)"
+      - "testdata/translate/locked_pkg_funcs.go + .gbc.golden + .report.golden: inferred getTime(_g4 mut[timeMuGuarded], ...), clockSequence(_g5 ref[timeMuGuarded]), incCount(_g8 mut[int]) / readCount(_g9 ref[int]) for a one-variable RWMutex, explicit //gbc:locked timeMu on setClockSequence agreeing with the inference (report: no directives needed, nothing stale), base() stays ordinary"
+      - "docs/design/0047 decision 5 amended (package functions); docs/limitations.md (inferred package helpers, what is rejected)"
+      - "google/uuid v1.6.0 scratch copy (tests removed), gbc check: 1 error left, uuid.go:321 rander (modified after initialization), as expected"
+      - "make fmt-check, go vet ./..., genroadmap -check: ok; go test ./internal/translate -parallel 6 -timeout 60m: ok after two fixture updates (translate/fail/held_locks.go: count, called inside and outside logMu regions, is now reported at its outside call with the new message; a new exported Count() called inside the region keeps the old message; locked_pkg_exported_bad.go expectation matches the directive validator wording), re-run ok; go test ./stdlib/lower ./internal/gotest ./internal/directive: ok"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T3
     description: "0074 decision 3 (B), the human 2026-12-09: owned interface types nested in a package-level variable's type (mutex[I], rwmutex[I], []I, map[K]I, structs) are accepted in every package, as in the standard library; borrowed interfaces stay rejected"
     deps: []

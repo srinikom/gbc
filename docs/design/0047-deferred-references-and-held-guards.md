@@ -113,6 +113,25 @@ deadlocks on the second iteration; GBC ran it).
    hold it"). Implementation: the helper's body is a lock region without
    Lock/Unlock (`muRegion.helper`), so its accesses use the guard
    parameter; callers pass `mut(*_g)` or `&*_g` of their region's guard.
+   **Amended (M98, 0074 decision 2): package functions.** `//gbc:locked
+   mu` is also accepted on an unexported, non-generic package function
+   when `mu` is a package-level `sync.Mutex`/`sync.RWMutex` of the same
+   package that some code locks (an exported function: "an exported
+   function cannot be called with the guard from another package").
+   Without the directive it is inferred for an unexported function every
+   use of which is a direct call inside a lock region of `mu`, or inside
+   another such helper (a greatest fixed point; recursion allowed), when
+   it reads or writes `mu`'s data directly or through further helpers;
+   one that touches none stays an ordinary function. The variables such
+   a helper writes join `mu`'s guarded set (a guarded variable may be
+   declared in another file). The rules above hold (no function value,
+   no `go`/`defer`, never locks `mu`, no write from an `RLock` region);
+   a function called both inside and outside the regions that touches
+   `mu`'s data is a helper whose outside calls are errors ("f writes v,
+   which mu guards, and is called here without mu held: lock mu around
+   the call"). The guard parameter is `mut[T]`/`ref[T]` of the one
+   guarded variable's type when `mu` guards only one
+   (`internal/translate/lockedpkg.go`).
 6. **No silent second lock path.** For an inferred mutex (no
    `//gbc:guards`), a call inside a lock region of `mu` (or inside a
    `//gbc:locked` helper) that may reach an access the translator would

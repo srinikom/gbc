@@ -1,0 +1,88 @@
+package main
+
+// Package functions that run with their caller holding a package-level
+// mutex (docs/design/0074-globals-written-after-start.md decision 2):
+// inferred helpers get the caller's guard as a hidden first parameter
+// (mut[...] when they write, ref[...] when they only read); an explicit
+// //gbc:locked on a package function agrees with the inference; a
+// mutex guarding one variable passes mut[T] of that variable; a function
+// called only by a helper that touches no guarded data stays ordinary.
+
+import (
+	"fmt"
+	"sync"
+)
+
+type timeMuGuarded struct {
+	lasttime uint64
+	clockSeq uint16
+}
+
+var timeMu = mutex(timeMuGuarded{})
+
+func GetTime() uint64 {
+	_g := timeMu.Lock()
+	return getTime(mut(*_g))
+}
+
+func getTime(_g4 mut[timeMuGuarded]) uint64 {
+	now := base() + 1000
+	if now <= _g4.lasttime {
+		now = _g4.lasttime + 1
+	}
+	if _g4.clockSeq == 0 {
+		setClockSequence(mut(*_g4), -1)
+	}
+	_g4.lasttime = now
+	return now
+}
+
+func base() uint64 { return 0 }
+
+//gbc:locked timeMu
+func setClockSequence(_g3 mut[timeMuGuarded], seq int) {
+	if seq == -1 {
+		seq = 0x1234
+	}
+	_g3.clockSeq = uint16(seq&0x3fff) | 0x8000
+}
+
+func clockSequence(_g5 ref[timeMuGuarded]) int { return int(_g5.clockSeq & 0x3fff) }
+
+func ClockSequence() int {
+	_g2 := timeMu.Lock()
+	return clockSequence(&*_g2)
+}
+
+var (
+	count rwmutex[int]
+)
+
+func incCount(_g8 mut[int]) { (*_g8)++ }
+
+func readCount(_g9 ref[int]) int { return (*_g9) }
+
+func Inc() {
+	_g6 := count.Lock()
+	incCount(mut(*_g6))
+	_g6.Unlock()
+}
+
+func Count() int {
+	_g7 := count.RLock()
+	return readCount(&*_g7)
+}
+
+func main() {
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Go(func() {
+			for j := 0; j < 10; j++ {
+				GetTime()
+				Inc()
+			}
+		})
+	}
+	wg.Wait()
+	fmt.Println(GetTime(), ClockSequence(), Count())
+}

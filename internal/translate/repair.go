@@ -598,6 +598,25 @@ func (t *translator) guardedPlace(e ast.Expr, name string) bool {
 	// a field nested in a guarded field (r.s.rerr with r.s guarded,
 	// GBC's _g.s.rerr; 0066 decision 8): the paths below the root agree
 	for x := ast.Expr(se); ; {
+		if id, ok := unparen(x).(*ast.Ident); ok {
+			// a field of a guarded package-level variable (res.name with
+			// res guarded: GBC's _g.res.name, or (*_g).name when the
+			// mutex guards only res)
+			v, _ := t.info.Uses[id].(*types.Var)
+			p := t.guardedBy[v]
+			if v == nil || p == nil || p.kind == muField {
+				return false
+			}
+			src := t.srcOf(e)
+			i, j := strings.Index(src, "."), strings.Index(name, ".")
+			if i < 0 || j < 0 {
+				return false
+			}
+			if p.tname != "" {
+				return name[j+1:] == src && !strings.ContainsAny(name[:j], "[(*")
+			}
+			return src[i:] == name[j:] && strings.Contains(name[:j], "_g")
+		}
 		xs, ok := unparen(x).(*ast.SelectorExpr)
 		if !ok {
 			return false

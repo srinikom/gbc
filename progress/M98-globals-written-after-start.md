@@ -1,9 +1,9 @@
 # Progress: M98-globals-written-after-start
 
 ## Current State  (rewritten each session)
-Approved 2026-12-09 (design 0074 accepted; the human's soundness decisions 3 (B), 4 (B) and 6 recorded). T1 done (2026-12-11, lane f): defer-first lock pairs. Next ready: T2 (T3, T5, T6 also ready).
+Approved 2026-12-09 (design 0074 accepted; the human's soundness decisions 3 (B), 4 (B) and 6 recorded). T1 done (2026-12-11, lane f): defer-first lock pairs. T2 done (2026-12-11, lane f): lock-holding package functions (internal/translate/lockedpkg.go). Next ready: T3 (T5, T6 also ready; T4 after T3).
 
-uuid after T1 (scratch copy, tests removed): 7 errors: the helpers (node.go:36, node.go:64, version1.go:38, version6.go:50: "nodeMu is locked here and this call may lock it again"), interfaces (node_net.go:22), clockSeq (time.go:63), rander (uuid.go:321).
+uuid after T2 (scratch copy, tests removed): 1 error, uuid.go:321 rander (modified after initialization).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (the human, soundness): 0074 decision 3 (B): owned interface values nested in a package-level variable's type (mutex[I], rwmutex[I], []I, map[K]I, structs) are accepted in user packages, as in the standard library; borrowed interfaces stay rejected.
@@ -16,12 +16,15 @@ uuid after T1 (scratch copy, tests removed): 7 errors: the helpers (node.go:36, 
 - 2026-12-09 (planning, delegated): M97's B6 "the caller holds the lock" through a stored pointer (0073 decision 7) is recorded in 0074's unresolved questions, not a task; a run-time held-lock check would go to the human.
 - 2026-12-09 (the human): confirmed 0074 decision 3 as (B) in its broad form: owned interface values anywhere in a global's type, not only inside mutex-guarded globals.
 
+- 2026-12-11 (lane f, T2): a function called both inside and outside lock regions of a package-level mutex, touching its data, is made a helper so that the error is at the outside call (0074's message); its own writes do not join the guarded set, so a variable only it writes keeps its rules (no program accepted before is rejected for that reason). Inferred helpers that touch none of the mutex's data stay ordinary functions. A call inside a function literal within a region counts as outside. Default taken under the human's delegation of 2026-12-10 (pending review).
+
 ## Blockers
 - (none)
 
 ## Log
 - 2026-12-09: approved; design 0074 accepted, tasks written.
 - 2026-12-11 (lane f): T1 done: defer m.Unlock(); m.Lock() pairs are lock regions (mutex.go); a returned guarded package-level string is copied exactly like a guarded field (repair.go guardedPlace). uuid re-run recorded in Current State.
+- 2026-12-11 (lane f): T2 done: package functions run with their caller's package-level mutex held, //gbc:locked or inferred (lockedpkg.go); uuid down to rander. translate/fail/held_locks.go: a package function called both inside and outside logMu's regions is now reported at the outside call (new message) instead of at the inside one; an exported function called inside the region keeps the old message (new case).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

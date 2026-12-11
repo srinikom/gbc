@@ -22,7 +22,12 @@ type lockedHelper struct {
 	fn     *types.Func
 	plan   *mutexPlan
 	region *muRegion
-	recv   *types.Var
+	recv   *types.Var // nil: a package function (lockedpkg.go)
+	// package functions: inferred (not //gbc:locked), and the first
+	// guarded variable the helper reaches (a write first)
+	inferred bool
+	touch    *types.Var
+	writes   bool
 }
 
 // planLocked records the helpers and adds their regions (planMutexes,
@@ -35,8 +40,8 @@ func (t *translator) planLocked() {
 			continue
 		}
 		fd, ok := d.Node.(*ast.FuncDecl)
-		if !ok || fd.Body == nil || len(d.Args) != 1 {
-			continue
+		if !ok || fd.Body == nil || len(d.Args) != 1 || fd.Recv == nil {
+			continue // package functions: lockedpkg.go
 		}
 		t.dirUsed[i] = true
 		rv := t.recvVar(fd)
@@ -81,6 +86,16 @@ func (t *translator) lockedMut() map[*lockedHelper]bool {
 	type edge struct{ from, to *lockedHelper }
 	var edges []edge
 	for _, h := range t.lockedOrder {
+		if h.recv == nil {
+			w, calls := t.lockedFuncMut(h)
+			if w {
+				out[h] = true
+			}
+			for _, to := range calls {
+				edges = append(edges, edge{h, to})
+			}
+			continue
+		}
 		ast.Inspect(h.fd.Body, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.SelectorExpr:
@@ -125,7 +140,7 @@ func (t *translator) genLocked(f *ast.File) {
 	fi := t.fileIndex(f.Pos())
 	muts := t.lockedMut()
 	for _, h := range t.lockedOrder {
-		if t.fileIndex(h.fd.Pos()) != fi || h.plan.tname == "" {
+		if t.fileIndex(h.fd.Pos()) != fi || len(h.plan.guarded) == 0 || h.plan.tname == "" && h.recv != nil {
 			continue
 		}
 		w := "ref["
@@ -136,7 +151,19 @@ func (t *translator) genLocked(f *ast.File) {
 		if h.fd.Type.Params.NumFields() > 0 {
 			sep = ", "
 		}
-		t.insertAt(h.fd.Type.Params.Opening+1, h.region.guard+" "+w+h.plan.tname+"]"+sep)
+		tname := h.plan.tname
+		if tname == "" {
+			tname = t.gbcType(h.plan.guarded[0].Type()) // a package-level mutex guarding one variable
+		}
+		t.insertAt(h.fd.Type.Params.Opening+1, h.region.guard+" "+w+tname+"]"+sep)
+		if h.recv == nil {
+			for _, r := range h.plan.regions {
+				if r.helper == nil && h.fd.Body.Pos() <= r.from && r.from < h.fd.Body.End() {
+					t.errorf(r.lock.Pos(), "%s runs with %s locked (its callers hold it): locking it again deadlocks", h.fd.Name.Name, h.plan.mu.Name())
+				}
+			}
+			continue
+		}
 		// a helper that locks its own mutex again
 		for _, r := range h.plan.regions {
 			if r.helper == nil && r.recv == h.recv.Name() && h.fd.Body.Pos() <= r.from && r.from < h.fd.Body.End() {
@@ -145,6 +172,13 @@ func (t *translator) genLocked(f *ast.File) {
 		}
 	}
 	ast.Inspect(f, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok {
+			fn, _ := t.info.Uses[id].(*types.Func)
+			if h := t.lockedFuncs[fn]; h != nil && h.recv == nil && len(h.plan.guarded) > 0 {
+				t.genLockedFuncCall(id, h, muts)
+			}
+			return true
+		}
 		se, ok := n.(*ast.SelectorExpr)
 		if !ok {
 			return true

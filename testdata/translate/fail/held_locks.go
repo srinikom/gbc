@@ -76,10 +76,22 @@ var lines []string
 
 func count() int { return len(lines) }
 
+// exported: never a helper (callers in other packages cannot pass the
+// guard), so the call in the region is the error
+func Count() int { return len(lines) }
+
+func logCount() {
+	logMu.Lock()
+	lines = append(lines, "count")
+	n := Count() // CANNOT "logMu is locked here and this call may lock it again"
+	logMu.Unlock()
+	fmt.Println(n)
+}
+
 func logf(msg string) {
 	logMu.Lock()
 	lines = append(lines, msg)
-	n := count() // CANNOT "logMu is locked here and this call may lock it again"
+	n := count() // a helper of logMu (0074 decision 2): its call below, without logMu held, is the error
 	logMu.Unlock()
 	fmt.Println(n)
 }
@@ -92,5 +104,6 @@ func main() {
 	s.loop()
 	s.literal()
 	logf("x")
-	fmt.Println(count())
+	logCount()
+	fmt.Println(count()) // CANNOT "count reads lines, which logMu guards, and is called here without logMu held: lock logMu around the call"
 }

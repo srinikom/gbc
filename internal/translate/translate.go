@@ -590,6 +590,7 @@ type translator struct {
 	// //gbc:locked helpers (locked.go, M60), planned once
 	lockedFuncs map[*types.Func]*lockedHelper
 	lockedOrder []*lockedHelper
+	nearLocked  []*pkgCand // lockedpkg.go
 
 	// per generation round
 	ed      []*editor

@@ -475,7 +475,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   type and, for function values, by signature: `c.Merge(other)` is
   rejected). Fields named by `//gbc:guards` can only be
   accessed with their mutex locked: reads after `wg.Wait()` are errors,
-  and "Locked" helper methods need `//gbc:locked mu` (M60, 0047). A
+  and "Locked" helper methods need `//gbc:locked mu` (M60, 0047);
+  package functions called only with a package-level mutex held are
+  inferred as such helpers (M98, 0074 decision 2), but one also called
+  without the mutex held, used as a value, or exported is rejected. A
   `//gbc:locked` helper cannot return a pointer or sub-slice into the
   data it guards, be a method value, satisfy an interface (its signature
   gains the guard), or be called on a receiver the caller reassigns;
