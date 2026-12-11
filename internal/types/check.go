@@ -97,6 +97,7 @@ type checker struct {
 	pending      []*Func                // instances whose bodies are not checked yet
 	instDepth    int                    // nesting of instantiations
 	inConstraint bool                   // resolving a constraint
+	staticParam  string                 // the static parameter an argument is checked for (staticConv)
 	inIfaceEmbed bool                   // resolving an interface's embedded element
 	instName     string                 // name of the function instance being declared
 	valueHint    *Type                  // the target type of the identifier/selector/index being checked (0029 inference)
@@ -1109,6 +1110,21 @@ func (c *checker) typ(e ast.Expr) *Type {
 	case *ast.ChanType:
 		return c.chanType(e)
 	case *ast.FuncType:
+		if marked, params := splitMarker(e.Params, "static"); marked {
+			// func(static, P...) R: a static function type, a code
+			// pointer (docs/design/0081-image.md, "Amends 0013 and 0048")
+			ft := c.funcType(&ast.FuncType{Func: e.Func, Params: params, Results: e.Results})
+			if ft.Kind == Invalid {
+				return ft
+			}
+			st := *ft
+			st.Kind = StaticFn
+			if Borrows(st.Elem) {
+				c.errorf(e.Pos(), diag.Type, "a static function type cannot return a reference: %s", st.Elem)
+				return TInvalid
+			}
+			return &st
+		}
 		if marked, params := splitMarker(e.Params, "sync"); marked {
 			// func(sync, P...) R: a thread-safe function type (0048)
 			ft := c.funcType(&ast.FuncType{Func: e.Func, Params: params, Results: e.Results})

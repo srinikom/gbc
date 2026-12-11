@@ -49,6 +49,9 @@ func (b *builder) sharedCall(e ast.Expr) bool {
 	if t := types.Under(b.info.TypeOf(e)); t != nil && (t.Kind == types.Fn || t.Kind == types.OwnFn) && t.SyncMark {
 		return true // a thread-safe function value (0048 decision 3a), owning too (0078 decision 3)
 	}
+	if types.IsStaticFn(b.info.TypeOf(e)) {
+		return true // a code pointer: no environment (0081)
+	}
 	if v := b.prog.fnPtrRoot(e, 0); v != nil {
 		return true // a function pointer read from a package-level variable (0013, M91)
 	}

@@ -43,6 +43,9 @@ func (t *translator) callbackRepair(pos token.Pos, msg string) bool {
 		want = stdOwnFnParams[m[1]] // a library owning closure type (namedfuncs.go)
 	} else if m := funcArgRe.FindStringSubmatch(msg); m != nil {
 		want = splitTopLevel(m[1])
+		if len(want) > 0 && want[0] == "static" {
+			want = want[1:] // a static parameter (0081): the modes follow the marker
+		}
 	} else {
 		return false
 	}

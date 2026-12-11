@@ -454,6 +454,13 @@ func (c *checker) checkGlobalIface(gs *globalSpec, i int, v *Var) {
 					}
 					return
 				}
+				if pk, ok := c.info.Uses[id].(*PkgName); ok && pk.Pkg != nil && pk.Pkg.Std && pk.Path == "image/color" && sel.Sel.Name == "ModelFunc" {
+					// a model of a static function value (Copy, Send
+					// and Sync; docs/design/0081-image.md, "Amends
+					// 0013 and 0048"): var Gray4Model =
+					// color.ModelFunc(gray4)
+					return
+				}
 			}
 		}
 	}

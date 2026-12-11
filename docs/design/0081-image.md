@@ -573,3 +573,52 @@ no gate.
     have no nil): Go encodes `NewPaletted(r, nil)` without a palette
     and `NewPaletted(r, color.Palette{})` fails ("bad palette length:
     0"); GBC does the former for both.
+
+### T4 (2026-12-10): static function parameters
+
+* The checker: a new kind of function type, `func(static, P...) R`
+  (`types.StaticFn`; GBC syntax spells the marker like `func(sync,
+  ...)`, since Go's parser cannot read `static func(...)`). A static
+  value is Copy, Send and Sync, has no destructor and may be a field,
+  element, map value or global; it may be nil (a call of nil panics,
+  as a nil `*func`'s does). It is made only from a named function (also
+  a generic instance) or a function literal that captures nothing,
+  checked where the value is made (`staticConv`: an argument, an
+  assignment, a composite literal, a return, a conversion); at a call
+  the error names the parameter and the callee (`cannot pass a closure
+  that captures limit as static parameter decode: only named functions
+  and function literals that capture nothing may be stored by
+  image.RegisterFormat`). Local variables holding a function, method
+  values, owning closures, parameters and call results are rejected
+  (their environment is not known); so is a recursive literal. A
+  static value converts to `func(...)`, `func(sync, ...)`, `*func(...)`
+  and `*func(sync, ...)` by copying the code pointer (no environment
+  to borrow or drop); between static types as Go's assignability and
+  conversions allow. Calls through a static value are shared uses. A
+  static type cannot return a borrow (its result would borrow from no
+  argument the checker could name; not needed yet).
+* The runtime representation is `gbc_fnval` with a NULL environment
+  and destructor, as a named function's or a capture-free literal's
+  value already is, so no new code paths in the C output.
+* The translator: func specs take `static` and `+static`
+  (`//gbc:param f=static`, `decode=func(ref)+static`); a named function
+  or literal given for such a parameter gets the parameter's modes as
+  for other func specs (callbacks.go strips the marker from the wanted
+  modes). No inference from function bodies (option (b) stays
+  rejected); a user function gets a static parameter only through the
+  directive.
+* The library: `image.RegisterFormat` registers a `staticCodec`
+  (`codec_gbc.go`: the two static values, Copy and cloneable, so the
+  format table is unchanged); `color.ModelFunc` returns a `modelFunc`
+  holding the static value (`iface_gbc.go`).
+* Defaults taken under the human's delegation of 2026-12-10 (pending
+  review):
+  * GBC syntax is `func(static, ...)`, not the `static func(...)` the
+    amendment wrote (Go's parser, which GBC uses, cannot read the
+    latter); a defined type `type F func(static, ...)` works as usual.
+  * A local variable bound once to a named function or a capture-free
+    literal is rejected as a static argument (0048 decision 3d accepts
+    such a local for `func(sync, ...)`); pass the function or the
+    literal itself. More permissive later if programs need it.
+  * Static values may be nil (Go's zero value of a function type), and
+    a call of a nil one panics as a nil owning closure's call does.

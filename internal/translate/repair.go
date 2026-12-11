@@ -639,5 +639,41 @@ func (t *translator) paletteGlobal(e ast.Expr) bool {
 		return false
 	}
 	v, _ := t.info.Uses[id].(*types.Var)
+	if v != nil && v.Pkg() != nil && t.local(v.Pkg()) && v.Parent() == v.Pkg().Scope() && t.modelFuncGlobal(v) {
+		return true // a model of a static function value (M82 T4): a copy is exact
+	}
 	return v != nil && v.Pkg() != nil && (v.Pkg().Path() == "image/color/palette" || v.Pkg().Path() == "image/color") && v.Parent() == v.Pkg().Scope()
+}
+
+// modelFuncGlobal reports whether the package-level variable v of the
+// program is initialized by color.ModelFunc(f): its value is a model
+// holding a static function value, which GBC copies exactly
+// (docs/design/0081-image.md, "Amends 0013 and 0048").
+func (t *translator) modelFuncGlobal(v *types.Var) bool {
+	for _, f := range t.files {
+		for _, d := range f.Decls {
+			gd, ok := d.(*ast.GenDecl)
+			if !ok {
+				continue
+			}
+			for _, sp := range gd.Specs {
+				vs, ok := sp.(*ast.ValueSpec)
+				if !ok || len(vs.Values) != len(vs.Names) {
+					continue
+				}
+				for i, n := range vs.Names {
+					if t.info.Defs[n] != v {
+						continue
+					}
+					call, ok := unparen(vs.Values[i]).(*ast.CallExpr)
+					if !ok {
+						return false
+					}
+					fn := t.calleeFunc(call)
+					return fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "image/color" && fn.Name() == "ModelFunc"
+				}
+			}
+		}
+	}
+	return false
 }

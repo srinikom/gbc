@@ -1,0 +1,10 @@
+gray4 3x2: 10 30 50 70 90 b0
+rev 4x1: 61 62 63 64
+gray4: error EOF
+: error image: unknown format
+gray4 3 2 <nil>
+rev 4 1 <nil>
+{240}
+{64}
+{112}
+{48}

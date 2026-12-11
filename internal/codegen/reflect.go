@@ -111,7 +111,7 @@ func reflectKind(t *types.Type) int {
 		return rkInterface
 	case types.Chan:
 		return rkChan
-	case types.Fn, types.OwnFn:
+	case types.Fn, types.OwnFn, types.StaticFn:
 		return rkFunc
 	}
 	return rkInvalid // rc, arc, cell, mutex, atomic, views, ...: opaque

@@ -1,7 +1,7 @@
 # Progress: M82-image
 
 ## Current State  (rewritten each session)
-T1, T2, T3 done (2026-12-10, lane d). T3: image's format table (format.go, format_gbc.go, codec_gbc.go: owned Codec objects behind a mutex, Decode/DecodeConfig through a 4 KiB bufReader) and image/png (decoder and encoder) lowered; flatecore.Compressor.TakeWrites (Go's write boundaries); translator lends borrowing structs to interface parameters the callee only lends. Next ready task: T4 (static function parameters), then T5 (gif) and T6 (jpeg), T7.
+T1-T4 done (2026-12-10, lane d). T4: static function values `func(static, ...)` (types.StaticFn; checker staticConv, IR copies/makes code pointers, func specs `static`/`+static`); image.RegisterFormat registers a staticCodec, color.ModelFunc returns a modelFunc. Next ready tasks: T5 (gif), T6 (jpeg), then T7. Pending from the coordinator: replace T3's png error retype by message prefix (see Decisions, T4 entries).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (the human, soundness): 0081 decision 1 (A): `SubImage` returns an owned copy of the bytes Go would share, typed `Image[_]` so it keeps the parent shared-borrowed while it lives; drawing into a sub-image is a translate error; `//gbc:clone` gives an independent copy.
@@ -28,6 +28,11 @@ T1, T2, T3 done (2026-12-10, lane d). T3: image's format table (format.go, forma
 - 2026-12-10 (T3, default under the delegation, pending review): png.Encode treats an empty palette as none (GBC has no nil slices): Go fails `color.Palette{}` with "bad palette length: 0", GBC encodes it as without a palette.
 - 2026-12-10 (T3, default under the delegation, pending review): translator: a borrowing struct may be passed to an interface parameter its callee only lends (pinned //gbc:param x=ref|mut, or a library parameter the summary borrows); the checker still checks the lend.
 - 2026-12-10 (T3): png retypes an idatReader error the inflater returns again (flatecore's sticky-error copy keeps only the text) to FormatError/UnsupportedError by its prefix (found by FuzzPNG).
+- 2026-12-10 (T4, default under the delegation, pending review): GBC syntax spells the static marker `func(static, ...)` (Go's parser cannot read the amendment's `static func(...)`).
+- 2026-12-10 (T4, default under the delegation, pending review): a local variable bound once to a named function or capture-free literal is not accepted as a static value (0048 3d accepts it for sync); only the function or the literal itself.
+- 2026-12-10 (T4, default under the delegation, pending review): static values may be nil (Go's zero value); calling nil panics as a nil `*func` does. A static type cannot return a borrow.
+- 2026-12-10 (T4, default under the delegation, pending review): a package-level interface variable may be initialized by `color.ModelFunc(f)` (0081's accepted example; the result is a model of a static value, Sync); the translator copies such a variable where Go reads it as a value (as for color's predefined models).
+- 2026-12-10 (T4): for a closure value given to a static parameter whose parameter modes also differ, the static error is reported (no mode repair could make it static).
 
 ## Blockers
 - (none)
@@ -38,6 +43,7 @@ T1, T2, T3 done (2026-12-10, lane d). T3: image's format table (format.go, forma
 - 2026-12-10 (lane d): corpus re-run for T1 decision 5 (unsupported library calls a translate error): no corpus change from it (no package worse, no diagnostic names an unsupported library function); three statuses improved from earlier main commits (go-homedir, sumdb/tlog, levenshtein tests), manifest refreshed, docs/ecosystem.md 'M82 re-runs'. Decision 5 kept.
 - 2026-12-10 (lane d): T2 done: imageutil and draw lowered, TestStdDifferentialDraw, image_draw/lend_args_m82 run fixtures, image_draw_self fail fixture; maintenance fix (`*q = v` through pointers to library value types).
 - 2026-12-10 (lane d): T3 done: format table and image/png lowered; TestStdDifferentialPNG, FuzzPNG (one regression input kept), image_png run fixture.
+- 2026-12-10 (lane d): T4 done: static function parameters (checker, IR, codegen kind mapping, translator func specs), RegisterFormat and ModelFunc turned on; gbcsyntax run/fail `static_funcs`, run `image_register_format` (gocompat), fail `image_register_format`.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

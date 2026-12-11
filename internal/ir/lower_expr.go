@@ -95,6 +95,31 @@ func (b *builder) exprTo(e ast.Expr, t *types.Type) Operand {
 		b.assign(Place{Local: tmp}, &Ref{Mut: t.Kind == types.MutRef, Place: p, Pos: e.Pos(), Conv: &RefConv{Kind: ConvIface, Type: t.Elem, Value: value}}, true, e.Pos())
 		return placeOp(Place{Local: tmp}, t)
 	}
+	if t != nil && et != nil && types.IsStaticFn(t) && types.IsFunc(et) && !types.IsStaticFn(et) && !b.isNil(e) {
+		// a static function value (docs/design/0081-image.md, "Amends
+		// 0013 and 0048"): a named function or a function literal that
+		// captures nothing, checked by the type checker; a code pointer
+		// without an environment
+		var rv Rvalue
+		if f := b.info.FuncValue(e); f != nil {
+			rv = &FuncValue{Func: f, Type: t}
+		} else if fl, ok := types.Unparen(e).(*ast.FuncLit); ok {
+			rv = b.makeClosure(fl, false, t)
+		}
+		if rv != nil {
+			tmp := b.temp(t, e.Pos())
+			b.assign(Place{Local: tmp}, rv, true, e.Pos())
+			return placeOp(Place{Local: tmp}, t)
+		}
+	}
+	if t != nil && et != nil && types.IsStaticFn(et) && types.IsFunc(t) && !types.IsStaticFn(t) {
+		// a static value lent as a func or owned as a *func: the code
+		// pointer is copied (no environment to borrow or drop)
+		op := b.expr(e)
+		tmp := b.temp(t, e.Pos())
+		b.assign(Place{Local: tmp}, &Use{Op: op}, true, e.Pos())
+		return placeOp(Place{Local: tmp}, t)
+	}
 	if t != nil && t.Kind == types.Fn && et.Kind == types.Fn && t.SyncMark && !et.SyncMark {
 		b.syncCheck(e)
 	}
@@ -743,6 +768,8 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 			op = b.argTo(a, types.NewRef(from.Elem))
 		} else if ci.Conv.Kind == types.MutRef {
 			op = b.argTo(a, types.NewMutRef(from.Elem))
+		} else if types.IsStaticFn(from) != types.IsStaticFn(ci.Conv) {
+			return &Use{Op: b.exprTo(a, ci.Conv)} // to or from a static function type (0081)
 		} else if types.Identical(types.Under(from), types.Under(ci.Conv)) {
 			op = b.expr(a) // ownership transfers through the conversion
 		} else if fu, tu := types.Under(from), types.Under(ci.Conv); fu.Kind == types.OwnFn && tu.Kind == types.OwnFn {

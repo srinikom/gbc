@@ -1230,9 +1230,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   models and colors cannot be compared with `==` (GBC compares only
   error interface values). `Paletted.ColorModel` returns a copy of the
   palette and `Uniform.ColorModel` a new `Uniform` of the same color
-  (Go returns the palette and the receiver). `color.ModelFunc` is
-  `//gbc:unsupported` until static function parameters (T4): declare
-  a type with a `Convert` method. `NewPaletted` owns its palette;
+  (Go returns the palette and the receiver). `color.ModelFunc` (T4)
+  accepts only named functions and function literals that capture
+  nothing (a static function parameter, below). `NewPaletted` owns its palette;
   passing `palette.Plan9`/`WebSafe` (or a predefined model) where an
   owned value is needed copies it. `NewYCbCr`/`NewNYCbCrA` allocate
   each plane separately (Go slices them from one allocation; no
@@ -1253,8 +1253,19 @@ items: [ROADMAP.md](../ROADMAP.md).
   set for programs using only the standard library) and always read
   through their own 4 KiB buffer (Go uses the reader itself when it
   has a `Peek` method: GBC's `bufio.Reader` is not an `io.Reader`, its
-  `Read` mutates). `image.RegisterFormat` is `//gbc:unsupported` until
-  static function parameters (T4). `png.Decode` and `png.Encode`
+  `Read` mutates). `image.RegisterFormat` (T4) accepts only named
+  functions and function literals that capture nothing for `decode`
+  and `decodeConfig` (static function parameters, 0081 "Amends 0013
+  and 0048"): a literal capturing a local, a local variable holding a
+  function (even one bound to a capture-free literal), a method value,
+  a function parameter or a call result is rejected at the call with
+  the parameter's name; a named function passed there that is also
+  used as a value elsewhere keeps Go's owned reader parameter and does
+  not match (`decode` borrows the reader). Static function values
+  (`func(static, ...)` in GBC syntax, `//gbc:param f=static` or
+  `f=func(...)+static` in Go input) cannot return a borrow, and Go
+  code gets them only through such a directive (no inference from a
+  function's body). `png.Decode` and `png.Encode`
   borrow the reader, writer and image; a decoded paletted image owns a
   copy of its palette (Go shares one backing array of 256 entries
   between the images of one decode, so reslicing an image's palette up

@@ -91,6 +91,11 @@ const (
 	// Do through Get (docs/design/0072-translator-corpus-gaps-4.md
 	// decision 1).
 	Once
+	// StaticFn is a static function type func(static, P...) R: a code
+	// pointer with no environment (a named function or a function
+	// literal that captures nothing), Copy, Send and Sync, storable
+	// anywhere (docs/design/0081-image.md, "Amends 0013 and 0048").
+	StaticFn
 )
 
 // Type is a GBC type. Basic, named and tuple types are compared by identity
@@ -102,7 +107,7 @@ type Type struct {
 	Len     int64      // Array
 	Fields  []*Field   // Struct
 	Elems   []*Type    // Tuple
-	Params  []*Type    // Fn, OwnFn (result in Elem: TVoid, a type, or a tuple)
+	Params  []*Type    // Fn, OwnFn, StaticFn (result in Elem: TVoid, a type, or a tuple)
 	Methods []*IMethod // Iface, sorted by name
 	// Constraint interfaces (docs/design/0023-generics.md): a type set
 	// (HasTerms: only these types), comparable, copyable. Such interfaces
@@ -630,7 +635,15 @@ func NewFunc(params []*Type, result *Type, owned bool) *Type {
 // IsFunc reports whether t is a function value type.
 func IsFunc(t *Type) bool {
 	t = Under(t)
-	return t != nil && (t.Kind == Fn || t.Kind == OwnFn)
+	return t != nil && (t.Kind == Fn || t.Kind == OwnFn || t.Kind == StaticFn)
+}
+
+// IsStaticFn reports whether t's underlying type is a static function
+// type func(static, ...) (docs/design/0081-image.md, "Amends 0013 and
+// 0048").
+func IsStaticFn(t *Type) bool {
+	t = Under(t)
+	return t != nil && t.Kind == StaticFn
 }
 
 // SameSignature reports whether two function types have identical
@@ -694,7 +707,7 @@ func identical(a, b *Type, tags bool) bool {
 		return identical(a.Key, b.Key, tags) && identical(a.Elem, b.Elem, tags)
 	case Chan:
 		return a.Dir == b.Dir && identical(a.Elem, b.Elem, tags)
-	case Fn, OwnFn:
+	case Fn, OwnFn, StaticFn:
 		return a.SyncMark == b.SyncMark && SameSignature(a, b)
 	case Iface:
 		if len(a.Methods) != len(b.Methods) || a.NeedCloneable != b.NeedCloneable || a.LifeIface != b.LifeIface {
@@ -880,10 +893,13 @@ func (t *Type) str(q func(*TypeName) string) string {
 			return ctor + "[" + t.Elem.str(q) + ", nil]"
 		}
 		return ctor + "[" + t.Elem.str(q) + "]"
-	case Fn, OwnFn:
+	case Fn, OwnFn, StaticFn:
 		ps := paramStrings(t, q)
 		if t.SyncMark {
 			ps = append([]string{"sync"}, ps...)
+		}
+		if t.Kind == StaticFn {
+			ps = append([]string{"static"}, ps...)
 		}
 		s := "func(" + strings.Join(ps, ", ") + ")"
 		if t.Kind == OwnFn {
@@ -1027,6 +1043,8 @@ func IsCopy(t *Type) bool {
 		return true
 	case Ref, View:
 		return true
+	case StaticFn:
+		return true // a code pointer (0081)
 	case Array:
 		return IsCopy(t.Elem)
 	case Struct:

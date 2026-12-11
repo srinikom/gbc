@@ -360,3 +360,12 @@ The checker records the property on the variable (`types.Var.FnPtr`);
 the IR marks calls rooted at such a variable, or at a local declared
 once from one, as shared calls (`CallValue.Shared`), which the borrow
 checker treats as reads.
+
+Amended again by 0081 ("Amends 0013 and 0048", the human, 2026-12-09,
+implemented in M82 T4): static function values (`func(static, ...)`,
+code pointers made only from named functions and function literals
+that capture nothing) are Copy, Send and Sync and may be stored in
+fields, slices, maps and mutex-guarded package-level tables such as
+`image.RegisterFormat`'s, which the function-pointer rule above does
+not cover (it keeps the variable read-only after initialization); see
+docs/design/0081-image.md.

@@ -73,8 +73,16 @@ tasks:
       - "fail fixtures, each with its message: a literal capturing a local passed to a static parameter (RegisterFormat, ModelFunc); a static parameter given an owning closure variable"
       - "gbcsyntax run and fail fixtures for static func parameters; make sanitize and make tsan on the run fixture"
       - "docs/limitations.md: RegisterFormat and ModelFunc accept only named functions and capture-free literals"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane d)"
+    since: 2026-12-10
+    evidence:
+      - "checker: types.StaticFn, func(static, ...) parsed in GBC syntax (check.go), staticConv (expr.go) at arguments (naming the parameter), assignments, composite literals, returns and conversions; IR exprTo/conversion copies or makes code pointers, static calls are shared; codegen maps StaticFn to gbc_fnval. Translator: func specs static and +static (directive/funcspec.go, translate/funcspecs.go), callbacks.go strips the marker. Stored in a mutex-guarded table and called from several goroutines: testdata/gbcsyntax/run/static_funcs.go (registry under mutex[table], wg.Go callers). 0048 decision 1 and 0013's end point to 0081's amendment"
+      - "testdata/run/image_register_format.go (gocompat): two user formats via image.RegisterFormat (named functions, a capture-free literal) decoded through image.Decode/DecodeConfig from several goroutines; var Gray4Model = color.ModelFunc(gray4); go test ./internal/driver -run 'TestRunFixtures/image_register_format$|TestGoCompat/image_register_format$' ok (user and threads runtimes); golden equal to go run"
+      - "testdata/fail/image_register_format.go: literals capturing limit/level given to RegisterFormat and ModelFunc, an owning closure variable (cfg := pick(1)) given to RegisterFormat; testdata/gbcsyntax/fail/static_funcs.go (11 annotations); TestFailFixtures/image_register_format and TestGBCSyntaxFailFixtures ok"
+      - "testdata/gbcsyntax/run/static_funcs.go (golden equal to the Go program in its comment); go test ./internal/driver -run 'TestGBCSyntax' ok; GBC_SANITIZE=1 and GBC_SANITIZE=thread on TestRunFixtures/image_register_format and TestGBCSyntaxRunFixtures/static_funcs ok"
+      - "docs/limitations.md image entry: RegisterFormat and ModelFunc accept only named functions and capture-free literals"
+      - "per-task checks: make fmt-check, go vet ./..., genroadmap -check, go test ./internal/types ./internal/borrow ./internal/directive ./internal/translate ./stdlib/lower ./internal/gotest ok, TestStdDifferential(PNG|Image|Draw) and TestRunFixtures/image_ ok, go run ./scripts/stdcov (no change). full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T5
     description: "image/gif lowered from Go's source: Decode, DecodeAll, DecodeConfig, Encode, EncodeAll (GIF with []*image.Paletted frames, global color table copied per frame, Options with a Quantizer and Drawer), over compress/lzw"
     deps: [T3]

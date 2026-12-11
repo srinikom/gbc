@@ -11,8 +11,10 @@
 // predefined models (RGBAModel, ..., CMYKModel) are values of concrete
 // empty struct types with a Convert method instead of ModelFunc values
 // (a package-level interface variable is made from a concrete value);
-// ModelFunc is not supported until static function parameters
-// (M82 T4; modelFunc is left out). Color is cloneable (docs/design/0039-cloneable-interfaces.md),
+// ModelFunc takes a static function parameter (M82 T4: a named
+// function or a function literal that captures nothing,
+// docs/design/0081-image.md "Amends 0013 and 0048"); modelFunc is
+// declared in iface_gbc.go. Color is cloneable (docs/design/0039-cloneable-interfaces.md),
 // which Go cannot say: it is declared in iface_gbc.go (iface.go is Go's
 // spelling), so that a palette entry or a Uniform's color can be
 // returned as an owned Color (Palette.Convert clones the entry); Model
@@ -141,10 +143,12 @@ func (c Gray16) RGBA() (r, g, b, a uint32) {
 }
 
 // ModelFunc returns a [Model] that invokes f to implement the conversion.
+// (GBC: f is a static function value, a named function or a function
+// literal that captures nothing.)
 //
-//gbc:unsupported "stores a function value in a Model; declare a type with a Convert method instead"
-func ModelFunc(f func(Color) Color) Model {
-	panic("ModelFunc is //gbc:unsupported: stores a function value in a Model; declare a type with a Convert method instead")
+//gbc:param f=static
+func ModelFunc(f func(static, Color) Color) Model {
+	return newModelFunc(f)
 }
 
 // Models for the standard color types.

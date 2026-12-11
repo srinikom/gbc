@@ -23,3 +23,14 @@ type Model interface {
 	cloneable
 	Convert(c Color) Color
 }
+
+// modelFunc is ModelFunc's model: a static function value (a code
+// pointer, docs/design/0081-image.md "Amends 0013 and 0048"), so the
+// model is Copy, Send and Sync, as the predefined ones are.
+type modelFunc struct {
+	f func(static, Color) Color
+}
+
+func (m ref[modelFunc]) Convert(c Color) Color { return m.f(c) }
+
+func newModelFunc(f func(static, Color) Color) Model { return modelFunc{f: f} }

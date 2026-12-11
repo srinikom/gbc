@@ -723,7 +723,7 @@ func keyx(t *types.Type, named bool) string {
 		return fmt.Sprintf("guard%d%v:%s", t.Src, t.Excl, keyx(t.Elem, named))
 	case types.Atomic:
 		return keyx(t.Elem, named)
-	case types.Fn, types.OwnFn:
+	case types.Fn, types.OwnFn, types.StaticFn:
 		return "fn"
 	case types.Box, types.Ref, types.MutRef:
 		return "*" + keyx(t.Elem, named)
@@ -786,7 +786,7 @@ func (g *gen) ctype(t *types.Type) string {
 		return g.ctype(t.Elem) + "*"
 	case types.Atomic:
 		return g.ctype(t.Elem)
-	case types.Fn, types.OwnFn:
+	case types.Fn, types.OwnFn, types.StaticFn:
 		return "gbc_fnval"
 	case types.Map:
 		return "gbc_map"
@@ -2257,7 +2257,7 @@ func (f *fgen) builtin(r *ir.Builtin) string {
 		if types.IsMap(r.Args[0].Type) {
 			return fmt.Sprintf("((%s).idx == NULL)", arg(0))
 		}
-		if types.Under(r.Args[0].Type).Kind == types.OwnFn {
+		if k := types.Under(r.Args[0].Type).Kind; k == types.OwnFn || k == types.StaticFn {
 			return fmt.Sprintf("((%s).fn == NULL)", arg(0))
 		}
 		return fmt.Sprintf("(%s == NULL)", arg(0))

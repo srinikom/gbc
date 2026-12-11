@@ -5,6 +5,7 @@ import (
 	"go/constant"
 	"go/token"
 	"math"
+	"strings"
 
 	"gbc/internal/diag"
 )
@@ -810,7 +811,7 @@ func (c *checker) binaryHint(e *ast.BinaryExpr, hint *Type) TV {
 			c.errorf(e.Pos(), diag.Type, "invalid operation: %s (operator %s not defined on nil)", exprStr(e), e.Op)
 			return invalid
 		}
-		if u.Kind != Box && u.Kind != Slice && u.Kind != OwnFn && u.Kind != Iface && u.Kind != Map && u.Kind != Chan && u.Kind != Rc && u.Kind != Arc && !IsNilable(other.Type) {
+		if u.Kind != Box && u.Kind != Slice && u.Kind != OwnFn && u.Kind != StaticFn && u.Kind != Iface && u.Kind != Map && u.Kind != Chan && u.Kind != Rc && u.Kind != Arc && !IsNilable(other.Type) {
 			if IsIfaceRef(other.Type) {
 				c.errorf(e.Pos(), diag.Type, "invalid operation: %s (borrowed interface %s is never nil)", exprStr(e), other.Type)
 				return invalid
@@ -1181,7 +1182,7 @@ func (c *checker) convert(e ast.Expr, tv TV, t *Type) TV {
 	ok := false
 	switch tv.Type.Kind {
 	case UntypedNil:
-		ok = u.Kind == Box || u.Kind == Slice || IsView(u) || u.Kind == OwnFn || u.Kind == Iface || u.Kind == Map || u.Kind == Chan || u.Kind == Rc || u.Kind == Arc || IsNilable(t)
+		ok = u.Kind == Box || u.Kind == Slice || IsView(u) || u.Kind == OwnFn || u.Kind == StaticFn || u.Kind == Iface || u.Kind == Map || u.Kind == Chan || u.Kind == Rc || u.Kind == Arc || IsNilable(t)
 	case UntypedBool:
 		ok = IsBoolean(u)
 	case UntypedString:
@@ -1324,6 +1325,9 @@ func (c *checker) assign(e ast.Expr, tv TV, t *Type, ctx string) bool {
 	if ok, handled := c.ownSyncConv(e, tv.Type, t, ctx, false); handled {
 		return ok // *func(sync, ...) made or forgotten (0078 decision 3)
 	}
+	if ok, handled := c.staticConv(e, tv.Type, t, ctx, false); handled {
+		return ok // a static function value made or lent (0081)
+	}
 	if t.Kind == OwnFn && tv.Type.Kind == Fn && SameSignature(tv.Type, t) && c.IsFuncName(e) {
 		return true // named functions have no environment to own
 	}
@@ -1374,6 +1378,71 @@ func (c *checker) assign(e ast.Expr, tv TV, t *Type, ctx string) bool {
 	}
 	c.errorf(e.Pos(), diag.Type, "cannot use %s (type %s) as type %s in %s", exprStr(e), tv.Type, t, ctx)
 	return false
+}
+
+// staticConv handles a static function type func(static, P) R on
+// either side of an assignment of e (docs/design/0081-image.md, "Amends
+// 0013 and 0048"): a static value converts to the borrowing func(P) R
+// (thread-safe or not) and to the owning *func(P) R (thread-safe or
+// not), a code pointer having no environment to borrow or own; a static
+// value is made only from a named function or from a function literal
+// that captures nothing (checked here, where the value is made), or is
+// another static value (a conversion may change between defined types).
+// handled is false when the rule does not apply.
+func (c *checker) staticConv(e ast.Expr, from, to *Type, ctx string, conv bool) (ok, handled bool) {
+	fu, tu := Under(from), Under(to)
+	if fu == nil || tu == nil {
+		return false, false
+	}
+	if fu.Kind == StaticFn {
+		switch {
+		case tu.Kind == StaticFn && SameSignature(fu, tu):
+			// a defined static type and its underlying type (Go's
+			// assignability), or any two in a conversion
+			return conv || from.Kind != Named || to.Kind != Named, true
+		case (tu.Kind == Fn || tu.Kind == OwnFn) && SameSignature(fu, tu):
+			return true, true // lent or owned: no environment
+		}
+		return false, false
+	}
+	if tu.Kind != StaticFn || fu.Kind != Fn && fu.Kind != OwnFn {
+		return false, false
+	}
+	if !SameSignature(fu, tu) {
+		if _, isLit := unparen(e).(*ast.FuncLit); isLit || c.IsFuncName(e) || len(fu.Params) != len(tu.Params) {
+			return false, false // the parameter modes differ: the usual error
+		}
+		// a closure value whose modes differ too: its environment is
+		// the reason it can never be static (below)
+	}
+	param, callee := c.staticParam, strings.TrimPrefix(ctx, "argument to ")
+	if fu.Kind == Fn && c.IsFuncName(e) {
+		return true, true // a named function: no environment
+	}
+	if x, isLit := unparen(e).(*ast.FuncLit); isLit && fu.Kind == Fn {
+		lit := c.info.Lits[x]
+		switch {
+		case lit == nil:
+			return false, true // reported with the literal
+		case lit.Self != nil:
+			c.errorf(e.Pos(), diag.Unsupported, "cannot use a recursive function literal as type %s in %s: a static function value must be a named function or a function literal that captures nothing", to, ctx)
+			return false, true
+		case len(lit.Captures) > 0:
+			if param != "" {
+				c.errorf(e.Pos(), diag.Send, "cannot pass a closure that captures %s as static parameter %s: only named functions and function literals that capture nothing may be stored by %s", lit.Captures[0].Name, param, callee)
+			} else {
+				c.errorf(e.Pos(), diag.Send, "cannot use a closure that captures %s as type %s in %s: only named functions and function literals that capture nothing are static function values", lit.Captures[0].Name, to, ctx)
+			}
+			return false, true
+		}
+		return true, true
+	}
+	if param != "" {
+		c.errorf(e.Pos(), diag.Send, "cannot pass %s (type %s) as static parameter %s: only named functions and function literals that capture nothing may be stored by %s (its environment is not known here)", exprStr(e), from, param, callee)
+	} else {
+		c.errorf(e.Pos(), diag.Send, "cannot use %s (type %s) as type %s in %s: only named functions and function literals that capture nothing are static function values (its environment is not known here)", exprStr(e), from, to, ctx)
+	}
+	return false, true
 }
 
 // syncConv checks the conversion of a function value e of type func(P) R

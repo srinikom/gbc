@@ -60,7 +60,7 @@ A **func spec** gives the GBC modes of a Go function type, position by
 position, plus an optional thread-safety marker:
 
 ```
-SPEC  := "func(" [MODE {"," MODE}] ")" [RES] ["+sync"]  |  "sync"
+SPEC  := "func(" [MODE {"," MODE}] ")" [RES] ["+sync" | "+static"]  |  "sync"  |  "static"
 MODE  := "_" | "own" | "ref" | "mut" | "view" | "mutview"
 RES   := MODE | "(" MODE {"," MODE} ")"
 ```
@@ -113,6 +113,12 @@ types often lack; inferring the modes from the callee's body alone,
 which cannot choose `ref` against `mut` (the callbacks decide) and would
 change exported signatures with their bodies (the directive is the
 pin; the translator suggests it, decision 2).
+
+Amended by 0081 ("Amends 0013 and 0048", M82 T4): `static` and
+`+static` make the parameter a static function type `func(static,
+...)`, a code pointer with no environment that callers give only as a
+named function or a function literal that captures nothing; see
+docs/design/0081-image.md.
 
 ### 2. Borrowed parameters and results (lowering)
 

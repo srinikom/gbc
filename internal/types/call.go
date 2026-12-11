@@ -314,7 +314,12 @@ func (c *checker) args(e *ast.CallExpr, params []*Var, name string, variadic boo
 			// call and keeps Go's value record (0043 decision 2)
 			a = c.borrowAnyArg(e, a, true)
 		}
-		c.assign(a, c.expr(a, pt), pt, "argument to "+name)
+		tv := c.expr(a, pt)
+		if IsStaticFn(pt) {
+			c.staticParam = params[i].Name // named in staticConv's errors (0081)
+		}
+		c.assign(a, tv, pt, "argument to "+name)
+		c.staticParam = ""
 	}
 }
 
@@ -373,6 +378,12 @@ func (c *checker) conversion(e *ast.CallExpr, t *Type) TV {
 			return invalid
 		}
 		return TV{Mode: Value, Type: t} // F(&func(...) {...}) to a thread-safe owning closure type (0078 decision 3)
+	}
+	if ok, handled := c.staticConv(a, x.Type, t, "conversion", true); handled {
+		if !ok {
+			return invalid
+		}
+		return TV{Mode: Value, Type: t} // F(f) to or from a static function type (0081)
 	}
 	if u, xu := Under(t), Under(x.Type); u != nil && xu != nil && u.Kind == OwnFn &&
 		(xu.Kind == OwnFn && Identical(xu, u) || x.Type.Kind == Fn && SameSignature(x.Type, u) && c.IsFuncName(a)) {

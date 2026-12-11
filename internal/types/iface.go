@@ -236,7 +236,7 @@ func goName(t *Type, src bool) string {
 		}
 		ctor := map[Kind]string{Ref: "ref", MutRef: "mut", View: "view", MutView: "mutview", Mutex: "mutex", RWMutex: "rwmutex", Once: "once", Cell: "cell", Rc: "rc", Arc: "arc", Weak: "weak"}[t.Kind]
 		return ctor + "[" + goName(t.Elem, src) + "]"
-	case Fn, OwnFn:
+	case Fn, OwnFn, StaticFn:
 		s := "func" + goSig(t, src)
 		if t.Kind == OwnFn && !src {
 			s = "*" + s

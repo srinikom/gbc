@@ -605,7 +605,7 @@ func typeDepth(ts []*Type) int {
 			for _, f := range t.Fields {
 				walk(f.Type, n+1)
 			}
-		case Fn, OwnFn:
+		case Fn, OwnFn, StaticFn:
 			for _, p := range t.Params {
 				walk(p, n+1)
 			}
@@ -666,7 +666,7 @@ func hasArchetype(t *Type) bool {
 				return true
 			}
 		}
-	case Fn, OwnFn:
+	case Fn, OwnFn, StaticFn:
 		for _, p := range t.Params {
 			if hasArchetype(p) {
 				return true

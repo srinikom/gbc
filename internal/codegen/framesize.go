@@ -130,7 +130,7 @@ func typeSize(t *types.Type, depth int) int64 {
 		return 4
 	case types.Named:
 		return typeSize(t.Name.Underlying, depth+1)
-	case types.String, types.Slice, types.Fn, types.OwnFn, types.DeferList:
+	case types.String, types.Slice, types.Fn, types.OwnFn, types.StaticFn, types.DeferList:
 		return 24
 	case types.View, types.MutView:
 		return 16

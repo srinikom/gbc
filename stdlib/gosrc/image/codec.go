@@ -22,3 +22,22 @@ type Codec interface {
 }
 
 func clone(c Codec) Codec { return c }
+
+// staticCodec is the codec of a format registered with RegisterFormat.
+type staticCodec struct {
+	decode       func(io.Reader) (Image, error)
+	decodeConfig func(io.Reader) (Config, error)
+}
+
+//gbc:param r=ref
+func (c staticCodec) Decode(r io.Reader) (Image, error) { return c.decode(r) }
+
+//gbc:param r=ref
+func (c staticCodec) DecodeConfig(r io.Reader) (Config, error) { return c.decodeConfig(r) }
+
+// funcCodec is RegisterFormat's codec of decode and decodeConfig.
+//
+//gbc:param decode=func(ref)+static decodeConfig=func(ref)+static
+func funcCodec(decode func(io.Reader) (Image, error), decodeConfig func(io.Reader) (Config, error)) Codec {
+	return staticCodec{decode: decode, decodeConfig: decodeConfig}
+}

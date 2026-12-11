@@ -25,3 +25,14 @@ type Model interface {
 }
 
 func clone(c Color) Color { return c }
+
+type modelFunc struct {
+	f func(Color) Color
+}
+
+func (m modelFunc) Convert(c Color) Color {
+	return m.f(c)
+}
+
+//gbc:param f=static
+func newModelFunc(f func(Color) Color) Model { return modelFunc{f} }

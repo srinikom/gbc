@@ -25,8 +25,12 @@ type fnSpec struct {
 	// results: one per result when the spec gives any borrowed (T4),
 	// else nil
 	results []mode
-	sync    bool   // func(sync, ...): thread-safe (0048 decision 3)
-	src     string // as written
+	sync    bool // func(sync, ...): thread-safe (0048 decision 3)
+	// static: func(static, ...), a code pointer with no environment
+	// (docs/design/0081-image.md, "Amends 0013 and 0048"): callers pass
+	// named functions or function literals that capture nothing
+	static bool
+	src    string // as written
 	// inferred: thread-safe because a wg.Go goroutine captures it, not
 	// by a directive (0048 decision 4); -pin writes it
 	inferred bool
@@ -49,7 +53,7 @@ func (t *translator) specParam(d directive.Directive, fn *types.Func, v *types.V
 	}
 	sig, ok := v.Type().Underlying().(*types.Signature)
 	if !ok {
-		if _, iface := v.Type().Underlying().(*types.Interface); iface && sp.Bare {
+		if _, iface := v.Type().Underlying().(*types.Interface); iface && sp.Bare && sp.Sync {
 			if fn == nil {
 				t.dirErrorf(d, "%s: a thread-safe interface parameter of an interface method is not supported; mark the implementations' parameters", v.Name())
 				return
@@ -61,7 +65,7 @@ func (t *translator) specParam(d directive.Directive, fn *types.Func, v *types.V
 		return
 	}
 	n := sig.Params().Len()
-	out := &fnSpec{sync: sp.Sync, src: s, params: make([]mode, n)}
+	out := &fnSpec{sync: sp.Sync, static: sp.Static, src: s, params: make([]mode, n)}
 	if !sp.Bare {
 		if len(sp.Params) != n {
 			t.dirErrorf(d, "%s takes %d parameter(s), the spec gives %d", v.Name(), n, len(sp.Params))
@@ -95,6 +99,10 @@ func (t *translator) specParam(d directive.Directive, fn *types.Func, v *types.V
 			}
 			if rm == mOwned {
 				continue
+			}
+			if sp.Static {
+				t.dirErrorf(d, "%s: a static function cannot return a borrow (its result would borrow from nothing it is given)", v.Name())
+				return
 			}
 			if out.results == nil {
 				out.results = make([]mode, len(sp.Results))
@@ -141,6 +149,9 @@ func (t *translator) specType(sig *types.Signature, sp *fnSpec) string {
 	var ps []string
 	if sp.sync {
 		ps = append(ps, "sync")
+	}
+	if sp.static {
+		ps = append(ps, "static")
 	}
 	named := sig.Params().Len() > 0 && sig.Params().At(0).Name() != ""
 	for i := 0; i < sig.Params().Len(); i++ {

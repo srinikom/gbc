@@ -8,8 +8,11 @@ package image
 // holds owned codec objects (Codec, codec_gbc.go: GBC only) behind a
 // mutex, registered by the codecs' init functions through RegisterCodec,
 // instead of Go's function values in an atomic.Value; sniff copies the
-// table under the lock (Go loads a snapshot). RegisterFormat is
-// //gbc:unsupported until M82 T4 (static function parameters). Decode
+// table under the lock (Go loads a snapshot). RegisterFormat (M82 T4)
+// takes static function parameters (func(static, ...): named functions
+// or function literals that capture nothing, docs/design/0081-image.md
+// "Amends 0013 and 0048") and registers them as a funcCodec
+// (codec_gbc.go). Decode
 // and DecodeConfig read through their own buffer (bufReader: Go's
 // bufio.Reader, 4096 bytes), always: Go uses r itself when it has a
 // Peek method, but GBC's bufio.Reader reads through a mutable receiver,
@@ -44,9 +47,13 @@ var formats []format
 // [Decode] is the function that decodes the encoded image.
 // [DecodeConfig] is the function that decodes just its configuration.
 //
-//gbc:unsupported "stores function values in the format table; the standard library's gif, jpeg and png register themselves, user formats come with static function parameters (M82 T4)"
+// (GBC: decode and decodeConfig are static function values, named
+// functions or function literals that capture nothing, and borrow the
+// reader.)
+//
+//gbc:param name=own magic=own decode=func(ref)+static decodeConfig=func(ref)+static
 func RegisterFormat(name, magic string, decode func(io.Reader) (Image, error), decodeConfig func(io.Reader) (Config, error)) {
-	// GBC: not reached (the call is rejected) until M82 T4.
+	RegisterCodec(name, magic, funcCodec(decode, decodeConfig))
 }
 
 // RegisterCodec registers an image format for use by [Decode], decoded
