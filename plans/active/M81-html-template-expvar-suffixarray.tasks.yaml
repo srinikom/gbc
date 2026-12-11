@@ -44,8 +44,14 @@ tasks:
       - "the files are Go's source with recorded edits, lowered; TestLoweredCurrent passes"
       - "TestStdDifferentialHTMLEscapers: htmlEscaper, attrEscaper, jsValEscaper (strings, numbers, structs, nil, json.Marshaler), jsStrEscaper, jsRegexpEscaper, cssEscaper, cssValueFilter, urlEscaper, urlNormalizer, urlFilter, srcsetFilterAndEscaper, commentEscaper, htmlNameFilter, and the context transition function over Go's escape_test inputs: output equal to go run's"
       - "make sanitize for the new tests"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane c)"
+    since: 2026-12-10
+    evidence:
+      - "stdlib/gosrc/html/template: Go 1.26.2's attr, content, context, css, error, html, js, transition, url and stringer files with edits recorded in doc.go and marked GBC (M81); escfuncs.go (funcMap as escFuncOf/escapeString, escapeArg one argument at a time), marshal_gbc.go; lowered to stdlib/_src/html/template (lower.Packages += html/template); go test ./stdlib/lower: ok (TestLoweredCurrent)"
+      - "TestStdDifferentialHTMLEscapers (internal/driver/stdlib_godiff_htmlesc_test.go): GOROOT's html/template files as package main (go build) against the stdlib/gosrc files as package main (gbc), one shared main: all 17 escaping functions (htmlEscaper, attrEscaper, rcdataEscaper, htmlNospaceEscaper, jsValEscaper, jsStrEscaper, jsTmplLitEscaper, jsRegexpEscaper, cssEscaper, cssValueFilter, urlEscaper, urlNormalizer, urlFilter, srcsetFilterAndEscaper, commentEscaper, htmlNameFilter, _eval_args_) over strings, content types, numbers, nil, structs, Stringers, errors, json.Marshalers, several arguments; jsValEscaper over Go's TestJSValEscaper values; the context transitions over all 153 TestEscapeText inputs: go test ./internal/driver -run 'TestStdDifferentialHTMLEscapers$': ok"
+      - "make sanitize for the new test: GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialHTMLEscapers$': ok"
+      - "per task (human 2026-12-10): make fmt-check, go vet ./..., genroadmap -check, go test ./stdlib/lower ./internal/gotest; full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T4
     description: "0080 decisions 5-7: the escaper pass over the node store (escapeTemplate, derived templates, pipeline, template-call and text-node edits) and html/template.Template as one owned set (decision 5 (B), the human, 2026-12-09): New, Must, Parse, ParseFiles, ParseGlob, ParseFS, Execute, ExecuteTemplate (escape once under the write lock, execute under read locks), Delims, Option, Clone, DefinedTemplates, Name, IsTrue, HTMLEscape*/JSEscape*/URLQueryEscaper; the New method, Lookup and Templates are translate errors"
     deps: [T3]

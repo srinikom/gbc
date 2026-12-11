@@ -1319,6 +1319,19 @@ items: [ROADMAP.md](../ROADMAP.md).
   recursion's subproblem text and temporary space: up to about the
   input size in `int32`s more, transiently), and `Read` always
   allocates new arrays; results and the written index are Go's.
+* `html/template` (M81, lowered from Go 1.26.2; edits in doc.go; 0080
+  decisions 5-7): in progress, the package is not importable until M81
+  T4. Its escaping functions take the stringified arguments (Go:
+  `...any`), formatted one at a time as Go's `stringify`/`evalArgs`/
+  `jsValEscaper` do. `Error` has no `Node` field (GBC has no
+  `text/template/parse`); the location is kept unexported and `Error()`
+  prints Go's text. Two escaping contexts whose errors have equal
+  fields compare equal (Go compares the error pointers). A Go pointer
+  stored directly in an `any` reflects as its pointee in GBC (0005), so
+  the escapers cannot tell `&T{}` from `T{}` there: the executor passes
+  such data as the pointee (T4); GBC's `encoding/json` names the
+  pointee's type (`main.T`, Go: `*main.T`) in the error of a
+  pointer-receiver `MarshalJSON`, which jsValEscaper puts in its comment.
 * `//gbc:shared arc` (M80 T3, 0076 decision 8): handles do not compare
   with `==` (no pointer identity); the type's methods may change only
   `//gbc:guards`-guarded fields, atomics and channels, and its fields

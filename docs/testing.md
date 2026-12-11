@@ -585,6 +585,20 @@ README.md §Testing and `make help`. Fixture conventions:
   non-matching expressions and n = -1, 2, 0; Write/Read round trips;
   an index written by Go's suffixarray read back, searched and
   rewritten byte for byte; Read errors. Output equal to go run's.
+* `TestStdDifferentialHTMLEscapers` (M81 T3,
+  `stdlib_godiff_htmlesc_test.go`): html/template's contexts and
+  escapers; Go's escaper functions are unexported, so the package's
+  files are compiled as package main on both sides (GOROOT's with go
+  build, stdlib/gosrc's with gbc), each with a small adapter (Go:
+  funcMap, the transitionFunc array; GBC: escapeArg, one argument at a
+  time as the executor passes them) and one shared main: all 17
+  escaping functions over 40 strings (Go's all-ASCII input among them),
+  the content types, numbers, nil, structs, slices, maps, Stringers,
+  errors, json.Marshalers (a failing one) and several arguments;
+  jsValEscaper over Go's TestJSValEscaper values; the context
+  transitions (Go's contextAfterText over the transition function)
+  over every input of Go's TestEscapeText, each step printed. Output
+  equal to Go's, under -leakcheck.
 * Compression and archives lowered from Go's source (M71,
   `internal/driver/stdlib_godiff_lzw_test.go`, ...):
   `TestStdDifferentialLZW` (T1): compress/lzw at both orders and every

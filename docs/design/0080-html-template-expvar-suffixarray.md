@@ -288,6 +288,22 @@ definition order (Go: map order); `Clone` deep-copies the store and
 not the escaper. The store split and the Escaper protocol are defaults
 taken under the human's delegation of 2026-12-10 (pending review).
 
+Implemented (M81 T3): html/template's contexts, transitions and
+escaping functions are Go's source in `stdlib/gosrc/html/template`
+(edits listed in its doc.go). The escaping functions take the
+stringified text and its content type; `escfuncs.go` maps the
+`_html_template_*` names (Go's funcMap) to them and formats a call's
+arguments one at a time (`escapeArg`: Go's `stringify` for one argument,
+fmt.Sprint's operands with Go's spacing and nil skipping for several;
+`_eval_args_` and `jsValEscaper` as Go's), so T4's `tmpltree.Escaper`
+only forwards each borrowed argument. The `reflect.TypeFor` globals are
+type switches; `jsValEscaper` marshals the borrowed value with GBC's
+`encoding/json`. `Error.Node` is an unexported location string;
+contexts are cloned where Go copies them and compare errors by their
+fields (Go: pointer identity); `transitionFunc` is a switch over the
+state. These are defaults taken under the human's delegation of
+2026-12-10 (pending review).
+
 ### 8. `Funcs` (out of scope, Decided (delegated, 2026-12-09))
 
 `Funcs(template.FuncMap{...})` needs calls of arbitrary function values

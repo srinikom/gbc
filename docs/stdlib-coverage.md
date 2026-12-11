@@ -4,9 +4,9 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 128 of Go's 176 public packages (123 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 2562 of 3367 (76%), not counting `syscall`.
-* Out of scope by design: 11 packages; not provided yet: 38.
+* Packages: GBC provides 129 of Go's 176 public packages (124 lowered library packages, 5 built into the compiler).
+* Functions and methods of the lowered packages: 2563 of 3397 (75%), not counting `syscall`.
+* Out of scope by design: 11 packages; not provided yet: 37.
 
 ## Lowered packages
 
@@ -69,6 +69,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `hash/fnv` | 6 / 6 | 100% | 0 / 0 | 0 |
 | `hash/maphash` | 16 / 16 | 100% | 2 / 2 | 0 |
 | `html` | 2 / 2 | 100% | 0 / 0 | 0 |
+| `html/template` | 1 / 30 | 3% | 9 / 11 | 0 |
 | `image` | 181 / 181 | 100% | 20 / 20 | 4 |
 | `image/color` | 20 / 20 | 100% | 14 / 14 | 1 |
 | `image/color/palette` | 0 / 0 | – | 0 / 0 | 0 |
@@ -170,14 +171,13 @@ Members of provided packages:
 
 ## Not provided
 
-38 packages:
+37 packages:
 
 * `crypto/dsa`, `crypto/ecdsa`, `crypto/elliptic`, `crypto/rsa`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
 * `debug/buildinfo`, `debug/dwarf`, `debug/elf`, `debug/gosym`, `debug/macho`, `debug/pe`, `debug/plan9obj`
 * `encoding/asn1`, `encoding/gob`
 * `expvar`
 * `go/ast`, `go/build`, `go/build/constraint`, `go/constant`, `go/doc`, `go/doc/comment`, `go/format`, `go/importer`, `go/parser`, `go/printer`, `go/scanner`, `go/token`, `go/types`, `go/version`
-* `html/template`
 * `image/jpeg`
 * `net/rpc`, `net/rpc/jsonrpc`
 * `testing/quick`, `testing/slogtest`
@@ -242,6 +242,10 @@ Go's exported functions and methods each lowered package does not declare.
 ### flag
 
 `BoolFunc`, `FlagSet.BoolFunc`, `FlagSet.Func`, `FlagSet.Lookup`, `FlagSet.Output`, `FlagSet.SetOutput`, `FlagSet.TextVar`, `FlagSet.Var`, `FlagSet.Visit`, `FlagSet.VisitAll`, `Func`, `Getter.Get`, `Lookup`, `TextVar`, `UnquoteUsage`, `Value.Set`, `Value.String`, `Var`, `Visit`, `VisitAll`
+
+### html/template
+
+`HTMLEscape`, `HTMLEscapeString`, `HTMLEscaper`, `IsTrue`, `JSEscape`, `JSEscapeString`, `JSEscaper`, `Must`, `New`, `ParseFS`, `ParseFiles`, `ParseGlob`, `Template.AddParseTree`, `Template.Clone`, `Template.DefinedTemplates`, `Template.Delims`, `Template.Execute`, `Template.ExecuteTemplate`, `Template.Funcs`, `Template.Lookup`, `Template.Name`, `Template.New`, `Template.Option`, `Template.Parse`, `Template.ParseFS`, `Template.ParseFiles`, `Template.ParseGlob`, `Template.Templates`, `URLQueryEscaper`
 
 ### io
 
