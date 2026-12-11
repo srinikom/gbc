@@ -23,6 +23,7 @@ import (
 //	http.HandlerFunc(func(w, r) { n++ })  ->  http.LockedHandlerFunc(&func(w, r) { n++ })
 //	mux.HandleFunc("/", h)                ->  mux.HandleFunc(&"/", http.LockedHandlerFunc(h))
 //	srv.ConnState = func(c, s) { n++ }    ->  srv.ConnState = http.LockedConnState(&func(c, s) { n++ })
+//	t.Proxy = func(r) (*url.URL, error)   ->  t.Proxy = http.LockedProxy(&func(r) (*url.URL, error) {...})
 
 // A lockedWrapper is a library function that makes a thread-safe owning
 // closure of one that is not, by calling it under its own lock.
@@ -36,10 +37,11 @@ type lockedWrapper struct {
 
 // lockedWrappers are the library's thread-safe owning closure types with
 // a lock-guarded fallback (0078 decision 3 (C)): http.HandlerFunc
-// (M99 T3) and Server.ConnState (M99 T8).
+// (M99 T3), Server.ConnState (M99 T8) and Transport.Proxy (M99 T9).
 var lockedWrappers = []lockedWrapper{
 	{"*func(sync, mut[http.ResponseWriter], mut[http.Request])", "http.HandlerFunc", "LockedHandlerFunc", "handler", "its requests are serialized"},
 	{"*func(sync, ref[net.Conn], http.ConnState)", "", "LockedConnState", "ConnState hook", "the connections' calls are serialized"},
+	{"*func(sync, ref[http.Request]) (*url.URL, error)", "", "LockedProxy", "Proxy function", "the requests' calls are serialized"},
 }
 
 // lockedHandlerRepair handles the checker's rejection of a value given

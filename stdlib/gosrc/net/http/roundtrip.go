@@ -21,20 +21,6 @@ type RoundTripper interface {
 	RoundTrip(req *Request) (*Response, error)
 }
 
-// Transport is GBC's RoundTripper: one connection per request, the
-// whole response read before RoundTrip returns (0050 decision 11); its
-// fields are not provided.
-type Transport struct{}
-
-// RoundTrip implements the [RoundTripper] interface.
-func (t *Transport) RoundTrip(req *Request) (*Response, error) {
-	return req.send()
-}
-
-// DefaultTransport is the default implementation of [Transport] and is
-// used by [DefaultClient].
-var DefaultTransport RoundTripper = &Transport{}
-
 // A CookieJar manages storage and use of cookies in HTTP requests.
 //
 // Implementations of CookieJar must be safe for concurrent use by multiple

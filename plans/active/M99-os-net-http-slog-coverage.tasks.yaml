@@ -176,8 +176,18 @@ tasks:
     acceptance:
       - "differential test against Go: BasicAuth round trips and malformed headers, WriteProxy bytes, Location relative and absolute, Header.Write ordering and WriteSubset exclusions, PostForm bodies, ProxyFromEnvironment over HTTP_PROXY/NO_PROXY tables (Go's httpproxy cases), a request through a loopback proxy, file:// requests through NewFileTransport, CrossOriginProtection over Go's test table (Sec-Fetch-Site, Origin, bypass patterns, trusted origins)"
       - "make sanitize for the new tests; make tsan for the proxy test"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent (lane b)
+    since: 2026-12-11
+    evidence:
+      - "stdlib/gosrc/net/http: helpers_client.go (BasicAuth, SetBasicAuth, Location+ErrNoLocation, NewRequestWithContext, PostForm, Client.PostForm/CloseIdleConnections, ProtocolError.Is, ErrSkipAltProtocol), header.go (Header.Write/WriteSubset), wire.go (WriteProxy), client.go (proxy-aware send, Proxy-Authorization), proxy.go (x/net httpproxy, lowered), transport_gbc.go (Transport.Proxy *func(sync, ref[Request]) (*url.URL, error), LockedProxy, RoundTrip with registered protocols, RegisterProtocol, Clone, CloseIdleConnections, CancelRequest, ProxyFromEnvironment cached once, ProxyURL, NewFileTransport/NewFileTransportFS), csrf_gbc.go (CrossOriginProtection as a //gbc:shared arc handle); net/url URL.Parse/ResolveReference; translator lockedWrappers + LockedProxy"
+      - "TestStdDifferentialHTTPHelpers PASS: BasicAuth round trip and malformed headers, WriteProxy bytes, Location relative/absolute/invalid (and resolved against the sent request in TestStdDifferentialHTTPProxy), Header.Write ordering/cleaning/invalid keys, WriteSubset exclusions, PostForm, URL.Parse/ResolveReference over RFC 3986 examples"
+      - "TestStdDifferentialHTTPProxy PASS: requests through a loopback proxy (ProxyURL with user, Clone, Client over it, DefaultClient/DefaultTransport via HTTP_PROXY), proxyconnect error, Proxy function error, ProxyFromEnvironment over x/net httpproxy's NO_PROXY tables in 5 environments (CGI refusal, '*', schemeless proxies, read once), file:// and fs:// through NewFileTransport/NewFileTransportFS (files, listing, redirect, 404, range, 304), RegisterProtocol duplicate panic, ErrSkipAltProtocol"
+      - "TestStdDifferentialHTTPCrossOrigin PASS: Go's csrf_test.go tables (Sec-Fetch-Site, Origin vs Host, safe methods, trusted origins, bypass patterns incl. redirects/wildcards/methods, conflict panic, SetDenyHandler set/reset, Check, AddTrustedOrigin errors) and bypasses added concurrently"
+      - "run fixture testdata/run/http_proxy_locked.go (gocompat; -explain note[divergence] http.LockedProxy); fail fixture testdata/gbcsyntax/fail/http_transport_proxy.go; TestRunFixtures/TestGoCompat/TestGBCSyntax*/TestNoGCDependencies ok"
+      - "sanitize: GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/http_proxy_locked$|TestStdDifferentialHTTP(Helpers|CrossOrigin|Proxy)$' ok (after maintenance fix b7b22c73); GBC_SANITIZE=thread setarch -R ... -run 'TestRunFixtures/http_proxy_locked$|TestStdDifferentialHTTP(CrossOrigin|Proxy)$' ok"
+      - "checks: make fmt-check, go vet ./..., genroadmap -check ok; go test ./internal/translate ./stdlib/... ./internal/gotest ok; http regression: go test ./internal/driver -run 'TestStdDifferential(HTTP|URL|HTTPUtil)|TestRunFixtures/(http_|net_)|TestGoCompat/(http_|net_)|TestFailFixtures/http|TestGBCSyntax' ok; go run ./scripts/stdcov (docs/stdlib-coverage.md)"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T10
     description: "0078 decision 7 (a, decided under the delegation 2026-12-09): slog.Value owns its any for KindAny and KindLogValuer; Value.Any, Bool, Duration, Float64, Group, Int64, Uint64, Time, LogValuer, Resolve, Equal; GroupValue, GroupAttrs, Attr.Equal, Attr.String, LogValuer; Level and LevelVar (a handle: arc of an atomic) with MarshalJSON/MarshalText/AppendText/UnmarshalJSON/UnmarshalText/String/Set/Level"
     deps: []

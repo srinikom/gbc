@@ -79,14 +79,14 @@ func mapOpenError(originalErr error, name ref[string], sep rune, fsys ref[fs.FS]
 		return originalErr
 	}
 
-	_t10 := string(sep)
-	parts := strings.Split(name, &_t10)
+	_t13 := string(sep)
+	parts := strings.Split(name, &_t13)
 	for i := range parts {
 		if parts[i] == "" {
 			continue
 		}
-		_t11 := string(sep)
-		p := strings.Join(parts[:i+1], &_t11)
+		_t14 := string(sep)
+		p := strings.Join(parts[:i+1], &_t14)
 		var fi fs.FileInfo
 		var err error
 		if (*fsys) == nil {
@@ -112,8 +112,8 @@ var errInvalidUnsafePath = errors.New("http: invalid or unsafe file path")
 // Open implements [FileSystem] using [os.Open], opening files for reading rooted
 // and relative to the directory d.
 func (d ref[Dir] /*gbc:value*/) Open(name ref[string]) (File, error) {
-	_t12 := "/" + (*name)
-	path := path.Clean(&_t12)[1:]
+	_t15 := "/" + (*name)
+	path := path.Clean(&_t15)[1:]
 	if path == "" {
 		path = "."
 	}
@@ -210,8 +210,8 @@ func dirListing(f mut[File]) (string, error) {
 		// part of the URL path, and not indicate the start of a query
 		// string or fragment.
 		u := url.URL{Path: clone(name)}
-		_t13 := "<a href=\"" + u.String() + "\">" + htmlEscape(&name) + "</a>\n"
-		b.WriteString(&_t13)
+		_t16 := "<a href=\"" + u.String() + "\">" + htmlEscape(&name) + "</a>\n"
+		b.WriteString(&_t16)
 	}
 	b.WriteString(&"</pre>\n")
 	return b.String(), nil
@@ -441,9 +441,9 @@ func containsDotDot(v ref[string]) bool {
 	if !strings.Contains(v, &"..") {
 		return false
 	}
-	_t14 := strings.FieldsFunc(v, isSlashRune)
-	for _i7 := range _t14 {
-		ent := &_t14[_i7]
+	_t17 := strings.FieldsFunc(v, isSlashRune)
+	for _i7 := range _t17 {
+		ent := &_t17[_i7]
 		if (*ent) == ".." {
 			return true
 		}
@@ -567,10 +567,10 @@ func parseRange(s ref[string], size int64) ([]httpRange, error) {
 	}
 	var ranges []httpRange
 	noOverlap := false
-	_t16 := (*s)[len(b):]
-	_t15 := strings.Split(&_t16, &",")
-	for _i9 := range _t15 {
-		ra := clone(_t15[_i9])
+	_t19 := (*s)[len(b):]
+	_t18 := strings.Split(&_t19, &",")
+	for _i9 := range _t18 {
+		ra := clone(_t18[_i9])
 		ra = textproto.TrimString(ra)
 		if ra == "" {
 			continue

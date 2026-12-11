@@ -5,7 +5,7 @@
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
 * Packages: GBC provides 129 of Go's 176 public packages (124 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 2629 of 3397 (77%), not counting `syscall`.
+* Functions and methods of the lowered packages: 2656 of 3397 (78%), not counting `syscall`.
 * Out of scope by design: 11 packages; not provided yet: 37.
 
 ## Lowered packages
@@ -94,7 +94,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `mime/multipart` | 20 / 20 | 100% | 6 / 6 | 1 |
 | `mime/quotedprintable` | 5 / 5 | 100% | 2 / 2 | 0 |
 | `net` | 91 / 205 | 44% | 22 / 36 | 7 |
-| `net/http` | 104 / 150 | 69% | 24 / 30 | 2 |
+| `net/http` | 129 / 150 | 86% | 25 / 30 | 3 |
 | `net/http/cgi` | 4 / 4 | 100% | 1 / 1 | 0 |
 | `net/http/cookiejar` | 5 / 5 | 100% | 3 / 3 | 0 |
 | `net/http/fcgi` | 2 / 2 | 100% | 0 / 0 | 0 |
@@ -105,7 +105,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `net/netip` | 77 / 77 | 100% | 3 / 3 | 0 |
 | `net/smtp` | 18 / 20 | 90% | 3 / 3 | 0 |
 | `net/textproto` | 32 / 33 | 97% | 7 / 7 | 11 |
-| `net/url` | 33 / 40 | 82% | 6 / 6 | 0 |
+| `net/url` | 35 / 40 | 88% | 6 / 6 | 0 |
 | `os` | 93 / 131 | 71% | 10 / 12 | 2 |
 | `os/exec` | 14 / 16 | 88% | 3 / 3 | 2 |
 | `os/signal` | 6 / 6 | 100% | 0 / 0 | 0 |
@@ -289,7 +289,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### net/http
 
-`Client.CloseIdleConnections`, `Client.PostForm`, `ClientConn.Available`, `ClientConn.Close`, `ClientConn.Err`, `ClientConn.InFlight`, `ClientConn.Release`, `ClientConn.Reserve`, `ClientConn.RoundTrip`, `ClientConn.SetStateHook`, `CloseNotifier.CloseNotify`, `CrossOriginProtection.AddInsecureBypassPattern`, `CrossOriginProtection.AddTrustedOrigin`, `CrossOriginProtection.Check`, `CrossOriginProtection.Handler`, `CrossOriginProtection.SetDenyHandler`, `Header.Write`, `Header.WriteSubset`, `Hijacker.Hijack`, `ListenAndServeTLS`, `NewCrossOriginProtection`, `NewFileTransport`, `NewFileTransportFS`, `NewRequestWithContext`, `NewResponseController`, `PostForm`, `ProtocolError.Is`, `ProxyFromEnvironment`, `ProxyURL`, `Request.BasicAuth`, `Request.SetBasicAuth`, `Request.WriteProxy`, `Response.Location`, `ResponseController.EnableFullDuplex`, `ResponseController.Flush`, `ResponseController.Hijack`, `ResponseController.SetReadDeadline`, `ResponseController.SetWriteDeadline`, `ServeTLS`, `Server.ListenAndServeTLS`, `Server.ServeTLS`, `Transport.CancelRequest`, `Transport.Clone`, `Transport.CloseIdleConnections`, `Transport.NewClientConn`, `Transport.RegisterProtocol`
+`ClientConn.Available`, `ClientConn.Close`, `ClientConn.Err`, `ClientConn.InFlight`, `ClientConn.Release`, `ClientConn.Reserve`, `ClientConn.RoundTrip`, `ClientConn.SetStateHook`, `CloseNotifier.CloseNotify`, `Hijacker.Hijack`, `ListenAndServeTLS`, `NewResponseController`, `ResponseController.EnableFullDuplex`, `ResponseController.Flush`, `ResponseController.Hijack`, `ResponseController.SetReadDeadline`, `ResponseController.SetWriteDeadline`, `ServeTLS`, `Server.ListenAndServeTLS`, `Server.ServeTLS`, `Transport.NewClientConn`
 
 ### net/http/httptest
 
@@ -309,7 +309,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### net/url
 
-`JoinPath`, `URL.AppendBinary`, `URL.JoinPath`, `URL.MarshalBinary`, `URL.Parse`, `URL.ResolveReference`, `URL.UnmarshalBinary`
+`JoinPath`, `URL.AppendBinary`, `URL.JoinPath`, `URL.MarshalBinary`, `URL.UnmarshalBinary`
 
 ### os
 

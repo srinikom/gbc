@@ -27,3 +27,8 @@ func traceWroteRequest(req *Request, err error) {}
 
 //gbc:param req=ref
 func traceGotFirstResponseByte(req *Request) {}
+
+// Go twin of transport_gbc.go's defaultRoundTrip (M99 T9).
+//
+//gbc:param req=ref
+func defaultRoundTrip(req *Request) (*Response, error) { return nil, nil }

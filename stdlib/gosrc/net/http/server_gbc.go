@@ -235,7 +235,7 @@ func (mux ref[ServeMux]) ServeHTTP(w mut[ResponseWriter], r mut[Request]) {
 		w.WriteHeader(StatusBadRequest)
 		return
 	}
-	h, pattern, names, matches := mux.find(r)
+	h, pattern, names, matches, _ := mux.find(r)
 	r.Pattern = pattern
 	r.pathNames = names
 	r.matches = matches
@@ -248,7 +248,7 @@ func (mux ref[ServeMux]) ServeHTTP(w mut[ResponseWriter], r mut[Request]) {
 // or a 404). GBC: a route's handler is shared with the mux, handed out
 // behind a reference count.
 func (mux ref[ServeMux]) Handler(r ref[Request]) (Handler, string) {
-	h, pattern, _, _ := mux.find(r)
+	h, pattern, _, _, _ := mux.find(r)
 	return h, pattern
 }
 
@@ -334,8 +334,10 @@ func slashRedirect(u ref[url.URL]) string {
 }
 
 // find is Go's findHandler: the handler, the pattern, the pattern's
-// wildcard names and their values.
-func (mux ref[ServeMux]) find(r ref[Request]) (Handler, string, []string, []string) {
+// wildcard names and their values, and whether the handler is a
+// registered one (not a redirect, 405 or 404: CrossOriginProtection's
+// bypass patterns).
+func (mux ref[ServeMux]) find(r ref[Request]) (Handler, string, []string, []string, bool) {
 	escapedPath := r.URL.EscapedPath()
 	host := ""
 	path := ""
@@ -377,22 +379,22 @@ func (mux ref[ServeMux]) find(r ref[Request]) (Handler, string, []string, []stri
 	}
 	if redirect != "" {
 		g.RUnlock()
-		return RedirectHandler(&redirect, StatusTemporaryRedirect), redirectPattern, nil, nil
+		return RedirectHandler(&redirect, StatusTemporaryRedirect), redirectPattern, nil, nil, false
 	}
 	if n < 0 {
 		allow := muxMethods(&*g, &host, &path)
 		g.RUnlock()
 		if len(allow) > 0 {
-			return new(methodNotAllowed{allow: strings.Join(allow[:], &", ")}), "", nil, nil
+			return new(methodNotAllowed{allow: strings.Join(allow[:], &", ")}), "", nil, nil, false
 		}
-		return NotFoundHandler(), "", nil, nil
+		return NotFoundHandler(), "", nil, nil, false
 	}
 	e := &(*g)[n]
 	h := clone(e.h)
 	pattern := clone(e.pat.str)
 	names := e.pat.wildNames()
 	g.RUnlock()
-	return new(sharedHandler{h: h}), pattern, names, matches
+	return new(sharedHandler{h: h}), pattern, names, matches, true
 }
 
 // A Server defines parameters for running an HTTP server. The zero

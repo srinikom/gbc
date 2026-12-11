@@ -1884,9 +1884,23 @@ items: [ROADMAP.md](../ROADMAP.md).
   idiom `r.Body = http.MaxBytesReader(w, r.Body, n)` needs
   `//gbc:take` above it; a chunked body's trailer is in `Trailer`, not
   the header, but trailers declared in a `Trailer` header are not
-  pre-filled; `Transport` has no fields and `Response` has no
-  `Request`. Connection reuse and request cancellation are not
-  provided (0069 decision 9).
+  pre-filled; `Transport`'s only fields are `Proxy` (M99 T9; http://
+  proxies only: an https or SOCKS proxy is an error, no CONNECT
+  tunnels) and its registered protocols, and `Response` has no
+  `Request` (`Location` resolves against a copy of the sent request's
+  URL). A Proxy function that changes what it captures runs under its
+  own lock (`http.LockedProxy`, listed by `-explain`); a named function
+  of the program given as `Proxy` does not translate (write a function
+  literal calling it). `Transport.Clone` and `RegisterProtocol` borrow
+  the transport exclusively (call them before sharing it; Clone shares
+  the Proxy closure with the clone). `ProxyFromEnvironment` compares
+  non-ASCII host names as written (no IDNA conversion). A file transport
+  (`NewFileTransport`) runs the file handler before `RoundTrip`
+  returns, with the whole body read. `ProtocolError.Is` is always
+  false (`ErrNotSupported` and `errors.ErrUnsupported` are not
+  declared). Connection reuse and request cancellation are not
+  provided (0069 decision 9): `CloseIdleConnections` and
+  `CancelRequest` do nothing.
 * Compile time (M26): builds compile C units in parallel and cache the
   runtime's and standard library's objects (docs/design/0027-build-cache.md).
   A rebuild still compiles all of the program's own packages (user

@@ -6,7 +6,7 @@
 
 // Package url parses URLs and implements query escaping: GBC standard
 // library (docs/design/0050-networking.md), adapted from Go's net/url
-// (RFC 3986). Not provided: ResolveReference, JoinPath, the binary
+// (RFC 3986). Not provided: JoinPath, the binary
 // marshaling methods, and Go's GODEBUG settings (colons in http hosts
 // are strict, query parameters are limited to 10000).
 //
@@ -871,6 +871,173 @@ func (v ref[Values] /*gbc:value*/) Encode() string {
 		}
 	}
 	return string(buf)
+}
+
+// resolvePath applies special path segments from refs and applies
+// them to base, per RFC 3986.
+func resolvePath(base ref[string], ref ref[string]) string {
+	var full string
+	if (*ref) == "" {
+		full = clone(*base)
+	} else if ref[0] != '/' {
+		i := strings.LastIndex(base, &"/")
+		full = (*base)[:i+1] + (*ref)
+	} else {
+		full = clone(*ref)
+	}
+	if full == "" {
+		return ""
+	}
+
+	var (
+		elem string
+		dst  strings.Builder
+	)
+	first := true
+	remaining := full
+	// We want to return a leading '/', so write it now.
+	dst.WriteByte('/')
+	found := true
+	for found {
+		elem, remaining, found = strings.Cut(&remaining, &"/")
+		if elem == "." {
+			first = false
+			// drop
+			continue
+		}
+
+		if elem == ".." {
+			// Ignore the leading '/' we already wrote.
+			str := dst.String()[1:]
+			index := strings.LastIndexByte(&str, '/')
+
+			dst.Reset()
+			dst.WriteByte('/')
+			if index == -1 {
+				first = true
+			} else {
+				_t6 := str[:index]
+				dst.WriteString(&_t6)
+			}
+		} else {
+			if !first {
+				dst.WriteByte('/')
+			}
+			dst.WriteString(&elem)
+			first = false
+		}
+	}
+
+	if elem == "." || elem == ".." {
+		dst.WriteByte('/')
+	}
+
+	// We wrote an initial '/', but we don't want two.
+	r := dst.String()
+	if len(r) > 1 && r[1] == '/' {
+		r = r[1:]
+	}
+	return r
+}
+
+// Parse parses a [URL] in the context of the receiver. The provided URL
+// may be relative or absolute. Parse returns nil, err on parse
+// failure, otherwise its return value is the same as [URL.ResolveReference].
+func (u ref[URL]) Parse(ref ref[string]) (*URL, error) {
+	refURL, err := Parse(ref)
+	if err != nil {
+		return nil, err
+	}
+	u.resolve(mut(refURL))
+	return refURL, nil
+}
+
+// ResolveReference resolves a URI reference to an absolute URI from
+// an absolute base URI u, per RFC 3986 Section 5.2. The URI reference
+// may be relative or absolute. ResolveReference always returns a new
+// [URL] instance, even if the returned URL is identical to either the
+// base or reference. If ref is an absolute URL, then ResolveReference
+// ignores base and returns a copy of ref.
+func (u ref[URL]) ResolveReference(ref ref[URL]) *URL {
+	url := copyURL(ref)
+	u.resolve(mut(url))
+	return url
+}
+
+// copyURL returns a copy of u (Go's *u; the Userinfo is copied too).
+//
+//gbc:param u=ref
+func copyURL(u ref[URL]) *URL {
+	u2 := &URL{
+		Scheme:      u.Scheme + "",
+		Opaque:      u.Opaque + "",
+		Host:        u.Host + "",
+		Path:        u.Path + "",
+		RawPath:     u.RawPath + "",
+		OmitHost:    u.OmitHost,
+		ForceQuery:  u.ForceQuery,
+		RawQuery:    u.RawQuery + "",
+		Fragment:    u.Fragment + "",
+		RawFragment: u.RawFragment + "",
+	}
+	if u.User != nil {
+		u2.User = copyUserinfo(&*u.User)
+	}
+	return u2
+}
+
+//gbc:param u=ref
+func copyUserinfo(u ref[Userinfo]) *Userinfo {
+	return &Userinfo{username: u.username + "", password: u.password + "", passwordSet: u.passwordSet}
+}
+
+// resolve is ResolveReference's body: url (a copy of the reference)
+// resolved against u in place.
+func (u ref[URL]) resolve(url mut[*URL]) {
+	refScheme := url.Scheme != ""
+	if !refScheme {
+		url.Scheme = u.Scheme + ""
+	}
+	if refScheme || url.Host != "" || url.User != nil {
+		// The "absoluteURI" or "net_path" cases.
+		// We can ignore the error from setPath since we know we provided a
+		// validly-escaped path.
+		_t8 := url.EscapedPath()
+		_t7 := resolvePath(&_t8, &"")
+		url.setPath(&_t7)
+		return
+	}
+	if url.Opaque != "" {
+		url.User = nil
+		url.Host = ""
+		url.Path = ""
+		return
+	}
+	if url.Path == "" && !url.ForceQuery && url.RawQuery == "" {
+		url.RawQuery = u.RawQuery + ""
+		if url.Fragment == "" {
+			url.Fragment = u.Fragment + ""
+			url.RawFragment = u.RawFragment + ""
+		}
+	}
+	if url.Path == "" && u.Opaque != "" {
+		url.Opaque = u.Opaque + ""
+		url.User = nil
+		url.Host = ""
+		url.Path = ""
+		return
+	}
+	// The "abs_path" or "rel_path" cases.
+	url.Host = u.Host + ""
+	if u.User != nil {
+		url.User = copyUserinfo(&*u.User)
+	} else {
+		url.User = nil
+	}
+	_t10 := u.EscapedPath()
+	_t11 := url.EscapedPath()
+	_t9 := resolvePath(&_t10, &_t11)
+	url.setPath(&_t9)
 }
 
 // IsAbs reports whether the URL is absolute (has a non-empty scheme).

@@ -34,6 +34,11 @@ type Response struct {
 	// Trailer holds the trailer of a chunked body, read with the body
 	// (GBC reads bodies whole; Go fills it at the body's EOF).
 	Trailer Header
+
+	// reqURL is a copy of the URL of the request that was sent for
+	// this response (Go's Request.URL), for Location; nil for a
+	// response read with ReadResponse.
+	reqURL *url.URL
 }
 
 // A Client is an HTTP client. GBC's opens one connection per request
@@ -146,7 +151,7 @@ func (c ref[Client]) Do(req mut[Request]) (*Response, error) {
 	if c.Transport != nil {
 		resp, err = c.Transport.RoundTrip(req)
 	} else {
-		resp, err = req.send()
+		resp, err = defaultRoundTrip(req)
 	}
 	if err == nil && c.Jar != nil {
 		if rc := resp.Cookies(); len(rc) > 0 {
@@ -161,8 +166,13 @@ func (c ref[Client]) Do(req mut[Request]) (*Response, error) {
 	return resp, nil
 }
 
-// send writes req on a new connection and reads the response.
-func (req ref[Request]) send() (*Response, error) {
+// send writes req on a new connection and reads the response. With a
+// proxy (an http:// URL), the connection is to the proxy and the
+// request line carries the absolute URL (Go's transport for an http
+// request through an HTTP proxy).
+//
+//gbc:param proxy=own
+func (req ref[Request]) send(proxy *url.URL) (*Response, error) {
 	if req.URL.Scheme != "http" {
 		if req.URL.Scheme == "" {
 			return nil, errors.New("unsupported protocol scheme \"\"")
@@ -176,17 +186,34 @@ func (req ref[Request]) send() (*Response, error) {
 	if req.URL.Port() == "" {
 		addr = strings.TrimSuffix(&addr, &":") + ":80"
 	}
+	var extra Header
+	if proxy != nil {
+		if proxy.Scheme != "http" {
+			return nil, errors.New("proxyconnect tcp: GBC supports only http:// proxies, not " + strconv.Quote(&proxy.Scheme))
+		}
+		addr = canonicalAddr(&*proxy)
+		if proxy.User != nil {
+			extra = make(Header)
+			p, _ := proxy.User.Password()
+			_t3 := proxy.User.Username()
+			_t2 := "Basic " + basicAuth(&_t3, &p)
+			extra.Set(&"Proxy-Authorization", &_t2)
+		}
+	}
 	// httptrace hooks of the request's context (M75 T10, trace_gbc.go)
 	traceGetConn(req, &addr)
 	traceConnectStart(req, &"tcp", &addr)
 	conn, err := net.Dial(&"tcp", &addr)
 	traceConnectDone(req, &"tcp", &addr, &err)
 	if err != nil {
+		if proxy != nil {
+			return nil, errors.New("proxyconnect tcp: " + err.Error())
+		}
 		return nil, err
 	}
 	defer func() { conn.Close() }()
 	traceGotConn(req, &conn)
-	_, werr := conn.Write(req.wireBytes()[:])
+	_, werr := conn.Write(req.wireBytes(proxy != nil, extra)[:])
 	traceWroteHeaders(req)
 	traceWroteRequest(req, &werr)
 	if werr != nil {
@@ -194,7 +221,7 @@ func (req ref[Request]) send() (*Response, error) {
 	}
 	var cr connReader
 	first := true
-	return readResponse(mut(cr), func(n int) ([]byte, error) {
+	resp, err := readResponse(mut(cr), func(n int) ([]byte, error) {
 		p := make([]byte, n)
 		k, err := conn.Read(mut(p[:]))
 		p = p[:k]
@@ -204,18 +231,52 @@ func (req ref[Request]) send() (*Response, error) {
 		}
 		return p, err
 	}, &req.Method)
+	if err != nil {
+		return nil, err
+	}
+	resp.reqURL = cloneURL(&req.URL)
+	return resp, nil
+}
+
+// canonicalAddr returns u's host:port, the port defaulting to the
+// scheme's (Go's canonicalAddr, without IDNA conversion).
+func canonicalAddr(u ref[url.URL]) string {
+	port := u.Port()
+	if port == "" {
+		switch u.Scheme {
+		case "http":
+			port = "80"
+		case "https":
+			port = "443"
+		case "socks5", "socks5h":
+			port = "1080"
+		}
+	}
+	_t4 := u.Hostname()
+	return net.JoinHostPort(&_t4, &port)
 }
 
 // wireBytes formats req as Go's transport does: request line, Host,
-// User-Agent, Content-Length, the header sorted, Accept-Encoding is not
-// sent (no compression).
-func (req ref[Request]) wireBytes() []byte {
+// User-Agent, Content-Length, the header sorted, then extra (Go's
+// extra headers: Proxy-Authorization); Accept-Encoding is not sent (no
+// compression). usingProxy writes the absolute URL in the request line
+// (Go's Request.write for a proxy).
+//
+//gbc:param extra=own
+func (req ref[Request]) wireBytes(usingProxy bool, extra Header) []byte {
 	uri := req.URL.RequestURI()
 	host := clone(req.Host)
 	if host == "" {
 		host = clone(req.URL.Host)
 	}
-	b := []byte(req.Method + " " + uri + " HTTP/1.1\r\nHost: " + host + "\r\n")
+	if usingProxy && req.URL.Scheme != "" && req.URL.Opaque == "" {
+		uri = req.URL.Scheme + "://" + host + uri
+	}
+	method := clone(req.Method)
+	if method == "" {
+		method = "GET"
+	}
+	b := []byte(method + " " + uri + " HTTP/1.1\r\nHost: " + host + "\r\n")
 	userAgent := "Go-http-client/1.1"
 	if req.Header.has(&"User-Agent") {
 		userAgent = req.Header.Get(&"User-Agent")
@@ -228,9 +289,9 @@ func (req ref[Request]) wireBytes() []byte {
 	}
 	_c := req.Close
 	if _c {
-		_t3 := req.Header.Get(&"Connection")
-		_t2 := strings.ToLower(&_t3)
-		_c = !strings.Contains(&_t2, &"close")
+		_t6 := req.Header.Get(&"Connection")
+		_t5 := strings.ToLower(&_t6)
+		_c = !strings.Contains(&_t5, &"close")
 	}
 	if _c {
 		b = append(b, "Connection: close\r\n"...)
@@ -245,6 +306,9 @@ func (req ref[Request]) wireBytes() []byte {
 		b = append(b, "\r\n"...)
 	}
 	b = appendHeader(b, &req.Header, []string{"Host", "User-Agent", "Content-Length", "Transfer-Encoding", "Trailer"}[:])
+	if extra != nil {
+		b = appendHeader(b, &extra, nil)
+	}
 	b = append(b, "\r\n"...)
 	b = append(b, body...)
 	return b

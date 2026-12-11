@@ -457,3 +457,24 @@ there is no `Hijacker`). The hook is a thread-safe owning closure
 borrowing the connection for the call; a Go literal that changes what
 it captures becomes `http.LockedConnState(&func...)`, called under its
 own lock. `Protocols`, `PushOptions` and `Pusher` are Go's (`lifecycle.go`).
+
+## Amendment (M99 T9, 2026-12-11): proxies, file transports, helpers
+
+0078's T9 note. `Transport` gains `Proxy *func(sync, req ref[Request])
+(*url.URL, error)`: for an http request it names the proxy; the client
+connects to the proxy (default port by scheme), writes the absolute URL
+in the request line and adds `Proxy-Authorization` (Basic) from the
+proxy URL's user, after the request's own header, as Go's transport
+does; a dial failure is `proxyconnect tcp: ...`; a proxy scheme other
+than http is an error. A `Client` without a `Transport` (and
+`DefaultTransport`) use `ProxyFromEnvironment`, which reads
+HTTP_PROXY/HTTPS_PROXY/NO_PROXY/REQUEST_METHOD once (a package-level
+`mutex` cache) through a lowered port of x/net's httpproxy (localhost
+and loopback addresses never proxied). `RegisterProtocol(scheme, rt)`
+keeps `arc[RoundTripper]`s that `RoundTrip` consults first
+(`ErrSkipAltProtocol` falls back); `NewFileTransport(fs)` answers with
+a `fileHandler` run on the caller's goroutine into a buffering
+`ResponseWriter` (Go's `populateResponse`: HTTP/1.0, `Close`,
+`ContentLength` -1 with content, 500 when the handler writes nothing).
+`ServeMux.find` reports whether the handler is a registered route, so
+`CrossOriginProtection`'s bypass mux exempts only direct matches.

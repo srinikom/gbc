@@ -23,20 +23,6 @@ type RoundTripper interface {
 	RoundTrip(req ref[Request]) (*Response, error)
 }
 
-// Transport is GBC's RoundTripper: one connection per request, the
-// whole response read before RoundTrip returns (0050 decision 11); its
-// fields are not provided.
-type Transport struct{}
-
-// RoundTrip implements the [RoundTripper] interface.
-func (t ref[Transport]) RoundTrip(req ref[Request]) (*Response, error) {
-	return req.send()
-}
-
-// DefaultTransport is the default implementation of [Transport] and is
-// used by [DefaultClient].
-var DefaultTransport RoundTripper = &Transport{}
-
 // A CookieJar manages storage and use of cookies in HTTP requests.
 //
 // Implementations of CookieJar must be safe for concurrent use by multiple
@@ -103,8 +89,8 @@ func (r ref[Request]) Cookie(name ref[string]) (*Cookie, error) {
 func (r mut[Request]) AddCookie(c ref[Cookie]) {
 	s := fmt.Sprintf("%s=%s", sanitizeCookieName(&c.Name), sanitizeCookieValue(clone(c.Value), c.Quoted))
 	if c := r.Header.Get(&"Cookie"); c != "" {
-		_t41 := c + "; " + s
-		r.Header.Set(&"Cookie", &_t41)
+		_t54 := c + "; " + s
+		r.Header.Set(&"Cookie", &_t54)
 	} else {
 		r.Header.Set(&"Cookie", &s)
 	}

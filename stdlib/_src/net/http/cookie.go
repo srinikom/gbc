@@ -86,8 +86,8 @@ func ParseCookie(line ref[string]) ([]*Cookie, error) {
 	if !cookieNumWithinMax(strings.Count(line, &";") + 1) {
 		return nil, errCookieNumLimitExceeded
 	}
-	_t4 := textproto.TrimString(clone(*line))
-	parts := strings.Split(&_t4, &";")
+	_t7 := textproto.TrimString(clone(*line))
+	parts := strings.Split(&_t7, &";")
 	if len(parts) == 1 && parts[0] == "" {
 		return nil, errBlankCookie
 	}
@@ -114,8 +114,8 @@ func ParseCookie(line ref[string]) ([]*Cookie, error) {
 // ParseSetCookie parses a Set-Cookie header value and returns a cookie.
 // It returns an error on syntax error.
 func ParseSetCookie(line ref[string]) (*Cookie, error) {
-	_t5 := textproto.TrimString(clone(*line))
-	parts := strings.Split(&_t5, &";")
+	_t8 := textproto.TrimString(clone(*line))
+	parts := strings.Split(&_t8, &";")
 	if len(parts) == 1 && parts[0] == "" {
 		return nil, errBlankCookie
 	}
@@ -257,13 +257,13 @@ func (c ref[Cookie, nil]) String() string {
 	b.Grow(len(c.Name) + len(c.Value) + len(c.Domain) + len(c.Path) + extraCookieLength)
 	b.WriteString(&c.Name)
 	b.WriteRune('=')
-	_t6 := sanitizeCookieValue(clone(c.Value), c.Quoted)
-	b.WriteString(&_t6)
+	_t9 := sanitizeCookieValue(clone(c.Value), c.Quoted)
+	b.WriteString(&_t9)
 
 	if len(c.Path) > 0 {
 		b.WriteString(&"; Path=")
-		_t7 := sanitizeCookiePath(&c.Path)
-		b.WriteString(&_t7)
+		_t10 := sanitizeCookiePath(&c.Path)
+		b.WriteString(&_t10)
 	}
 	if len(c.Domain) > 0 {
 		if validCookieDomain(&c.Domain) {
@@ -283,13 +283,13 @@ func (c ref[Cookie, nil]) String() string {
 	}
 	if validCookieExpires(&c.Expires) {
 		b.WriteString(&"; Expires=")
-		_t8 := c.Expires.UTC().Format(&"Mon, 02 Jan 2006 15:04:05 GMT")
-		b.WriteString(&_t8)
+		_t11 := c.Expires.UTC().Format(&"Mon, 02 Jan 2006 15:04:05 GMT")
+		b.WriteString(&_t11)
 	}
 	if c.MaxAge > 0 {
 		b.WriteString(&"; Max-Age=")
-		_t9 := strconv.Itoa(c.MaxAge)
-		b.WriteString(&_t9)
+		_t12 := strconv.Itoa(c.MaxAge)
+		b.WriteString(&_t12)
 	} else if c.MaxAge < 0 {
 		b.WriteString(&"; Max-Age=0")
 	}

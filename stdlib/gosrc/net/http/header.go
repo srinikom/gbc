@@ -5,6 +5,7 @@
 package http
 
 import (
+	"io"
 	"sort"
 	"strings"
 	"time"
@@ -128,25 +129,93 @@ func (h Header) sortedKeys() []string {
 
 // appendHeader appends h in wire format, keys sorted, values with
 // newlines replaced by spaces and leading and trailing white space
-// removed (Go's Header.Write), skipping the keys in skip.
+// removed (Go's Header.Write), skipping the keys in skip and keys that
+// are not valid header field names (Go drops them).
 func appendHeader(b []byte, h Header, skip []string) []byte {
 	keys := h.sortedKeys()
 	for _, k := range keys {
-		if contains(skip, k) {
+		if contains(skip, k) || !validHeaderFieldName(k) {
 			continue
 		}
-		vv := h[k]
-		for _, v := range vv {
-			s := strings.ReplaceAll(v, "\r", " ")
-			s = strings.ReplaceAll(s, "\n", " ")
-			s = strings.TrimSpace(s)
-			b = append(b, k...)
-			b = append(b, ": "...)
-			b = append(b, s...)
-			b = append(b, "\r\n"...)
-		}
+		b = appendHeaderValues(b, k, h[k])
 	}
 	return b
+}
+
+// appendHeaderValues appends one "key: value" line per value.
+func appendHeaderValues(b []byte, k string, vv []string) []byte {
+	for _, v := range vv {
+		s := strings.ReplaceAll(v, "\r", " ")
+		s = strings.ReplaceAll(s, "\n", " ")
+		s = trimString(s)
+		b = append(b, k...)
+		b = append(b, ": "...)
+		b = append(b, s...)
+		b = append(b, "\r\n"...)
+	}
+	return b
+}
+
+// trimString is textproto.TrimString: s without leading and trailing
+// ASCII space, tab, CR and LF.
+func trimString(s string) string {
+	for len(s) > 0 && isASCIISpace(s[0]) {
+		s = s[1:]
+	}
+	for len(s) > 0 && isASCIISpace(s[len(s)-1]) {
+		s = s[:len(s)-1]
+	}
+	return s
+}
+
+func isASCIISpace(b byte) bool {
+	return b == ' ' || b == '\t' || b == '\n' || b == '\r'
+}
+
+// validHeaderFieldName is httpguts.ValidHeaderFieldName: a non-empty
+// token.
+func validHeaderFieldName(v string) bool {
+	if len(v) == 0 {
+		return false
+	}
+	for i := 0; i < len(v); i++ {
+		if !validHeaderFieldByte(v[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// Write writes a header in wire format: keys sorted, one line per
+// value, newlines in values replaced by spaces and surrounding white
+// space removed; keys that are not valid field names are dropped.
+func (h Header) Write(w io.Writer) error {
+	return writeAll(w, appendHeader(nil, h, nil))
+}
+
+// WriteSubset writes a header in wire format. If exclude is not nil,
+// keys where exclude[key] == true are not written. Keys are not
+// canonicalized before checking the exclude map.
+func (h Header) WriteSubset(w io.Writer, exclude map[string]bool) error {
+	var b []byte
+	keys := h.sortedKeys()
+	for _, k := range keys {
+		if exclude[k] || !validHeaderFieldName(k) {
+			continue
+		}
+		b = appendHeaderValues(b, k, h[k])
+	}
+	return writeAll(w, b)
+}
+
+// writeAll writes b to w unless it is empty (Go writes nothing for an
+// empty header).
+func writeAll(w io.Writer, b []byte) error {
+	if len(b) == 0 {
+		return nil
+	}
+	_, err := w.Write(b)
+	return err
 }
 
 func contains(list []string, s string) bool {

@@ -180,7 +180,22 @@ func (r *Request) Write(w io.Writer) error {
 	if r.URL == nil {
 		return errors.New("http: Request.Write on Request with no Host or URL set")
 	}
-	_, err := w.Write(r.wireBytes())
+	_, err := w.Write(r.wireBytes(false, nil))
+	if r.Body != nil {
+		r.Body.Close()
+	}
+	return err
+}
+
+// WriteProxy is like [Request.Write] but writes the request in the form
+// expected by an HTTP proxy. In particular, WriteProxy writes the
+// initial Request-URI line of the request with an absolute URI, per
+// section 5.3 of RFC 7230, including the scheme and host.
+func (r *Request) WriteProxy(w io.Writer) error {
+	if r.URL == nil {
+		return errors.New("http: Request.Write on Request with no Host or URL set")
+	}
+	_, err := w.Write(r.wireBytes(true, nil))
 	if r.Body != nil {
 		r.Body.Close()
 	}

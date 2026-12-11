@@ -182,7 +182,22 @@ func (r mut[Request]) Write(w ref[io.Writer]) error {
 	if r.URL == nil {
 		return errors.New("http: Request.Write on Request with no Host or URL set")
 	}
-	_, err := w.Write(r.wireBytes()[:])
+	_, err := w.Write(r.wireBytes(false, nil)[:])
+	if r.Body != nil {
+		r.Body.Close()
+	}
+	return err
+}
+
+// WriteProxy is like [Request.Write] but writes the request in the form
+// expected by an HTTP proxy. In particular, WriteProxy writes the
+// initial Request-URI line of the request with an absolute URI, per
+// section 5.3 of RFC 7230, including the scheme and host.
+func (r mut[Request]) WriteProxy(w ref[io.Writer]) error {
+	if r.URL == nil {
+		return errors.New("http: Request.Write on Request with no Host or URL set")
+	}
+	_, err := w.Write(r.wireBytes(true, nil)[:])
 	if r.Body != nil {
 		r.Body.Close()
 	}
@@ -200,8 +215,8 @@ func (r mut[Response]) Write(w ref[io.Writer]) error {
 			text = "status code " + strconv.Itoa(r.StatusCode)
 		}
 	} else {
-		_t42 := strconv.Itoa(r.StatusCode) + " "
-		text = strings.TrimPrefix(&text, &_t42)
+		_t55 := strconv.Itoa(r.StatusCode) + " "
+		text = strings.TrimPrefix(&text, &_t55)
 	}
 	b := []byte(fmt.Sprintf("HTTP/%d.%d %03d %s\r\n", r.ProtoMajor, r.ProtoMinor, r.StatusCode, text))
 	var body []byte
@@ -221,13 +236,13 @@ func (r mut[Response]) Write(w ref[io.Writer]) error {
 	if contentLength == -1 && !closing && r.ProtoAtLeast(1, 1) && !r.Uncompressed {
 		closing = true
 	}
-	_c2 := closing
-	if _c2 {
-		_t44 := r.Header.Get(&"Connection")
-		_t43 := strings.ToLower(&_t44)
-		_c2 = !strings.Contains(&_t43, &"close")
+	_c3 := closing
+	if _c3 {
+		_t57 := r.Header.Get(&"Connection")
+		_t56 := strings.ToLower(&_t57)
+		_c3 = !strings.Contains(&_t56, &"close")
 	}
-	if _c2 {
+	if _c3 {
 		b = append(b, "Connection: close\r\n"...)
 	}
 	if contentLength > 0 || contentLength == 0 && bodyAllowedForStatus(r.StatusCode) {
@@ -335,11 +350,11 @@ func cloneURL(u ref[*url.URL]) *url.URL {
 	if u.User != nil {
 		p, ok := u.User.Password()
 		if ok {
-			_t45 := u.User.Username()
-			u2.User = url.UserPassword(&_t45, &p)
+			_t58 := u.User.Username()
+			u2.User = url.UserPassword(&_t58, &p)
 		} else {
-			_t46 := u.User.Username()
-			u2.User = url.User(&_t46)
+			_t59 := u.User.Username()
+			u2.User = url.User(&_t59)
 		}
 	}
 	return u2
@@ -394,8 +409,8 @@ func (r mut[Request]) ParseMultipartForm(maxMemory int64) error {
 	for k := range f.Value {
 		keys = append(keys, clone(*k))
 	}
-	for _i19 := range keys {
-		k := &keys[_i19]
+	for _i21 := range keys {
+		k := &keys[_i21]
 		for i := range f.Value[(*k)] {
 			r.Form.Add(k, &f.Value[(*k)][i])
 			r.PostForm.Add(k, &f.Value[(*k)][i])

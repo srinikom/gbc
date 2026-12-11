@@ -233,8 +233,8 @@ func (r mut[Request]) ParseForm() error {
 		if len(r.PostForm) > 0 {
 			r.Form = make(url.Values)
 			for k, vs := range r.PostForm {
-				for _i16 := range *vs {
-					v := &(*vs)[_i16]
+				for _i18 := range *vs {
+					v := &(*vs)[_i18]
 					r.Form.Add(k, v)
 				}
 			}
@@ -250,8 +250,8 @@ func (r mut[Request]) ParseForm() error {
 			r.Form = newValues
 		} else {
 			for k, vs := range newValues {
-				for _i17 := range *vs {
-					v := &(*vs)[_i17]
+				for _i19 := range *vs {
+					v := &(*vs)[_i19]
 					r.Form.Add(k, v)
 				}
 			}
@@ -271,8 +271,8 @@ func (r ref[Request]) parsePostForm() (url.Values, error) {
 	if i := strings.IndexByte(&ct, ';'); i >= 0 {
 		ct = ct[:i]
 	}
-	_t32 := strings.TrimSpace(&ct)
-	ct = strings.ToLower(&_t32)
+	_t45 := strings.TrimSpace(&ct)
+	ct = strings.ToLower(&_t45)
 	if ct != "application/x-www-form-urlencoded" {
 		return nil, nil
 	}
@@ -280,8 +280,8 @@ func (r ref[Request]) parsePostForm() (url.Values, error) {
 	if err != nil {
 		return nil, err
 	}
-	_t33 := string(b)
-	return url.ParseQuery(&_t33)
+	_t46 := string(b)
+	return url.ParseQuery(&_t46)
 }
 
 // FormValue returns the first value for the named component of the
@@ -468,8 +468,8 @@ func (cr mut[connReader]) readHeader(c func(n int) ([]byte, error)) (Header, err
 				return nil, errInvalidHeaderName
 			}
 		}
-		_t34 := strings.Trim(&v, &" \t")
-		h.Add(&k, &_t34)
+		_t47 := strings.Trim(&v, &" \t")
+		h.Add(&k, &_t47)
 	}
 }
 
@@ -487,16 +487,16 @@ func (cr mut[connReader]) readBody(c func(n int) ([]byte, error), h ref[Header],
 		return b, -1, trailer, err
 	}
 	if cl := h.Values(&"Content-Length"); len(cl) > 0 {
-		_t35 := cl[1:]
-		for _i18 := range _t35 {
-			v := &_t35[_i18]
+		_t48 := cl[1:]
+		for _i20 := range _t48 {
+			v := &_t48[_i20]
 			if (*v) != cl[0] {
-				_t36 := strings.Join(cl[:], &", ")
-				return nil, 0, nil, errors.New("http: message cannot contain multiple Content-Length headers; got " + strconv.Quote(&_t36))
+				_t49 := strings.Join(cl[:], &", ")
+				return nil, 0, nil, errors.New("http: message cannot contain multiple Content-Length headers; got " + strconv.Quote(&_t49))
 			}
 		}
-		_t37 := strings.TrimSpace(&cl[0])
-		n, err := strconv.ParseUint(&_t37, 10, 63)
+		_t50 := strings.TrimSpace(&cl[0])
+		n, err := strconv.ParseUint(&_t50, 10, 63)
 		if err != nil {
 			return nil, 0, nil, errors.New("bad Content-Length " + strconv.Quote(&cl[0]))
 		}
@@ -585,13 +585,13 @@ func ParseHTTPVersion(vers ref[string]) (major, minor int, ok bool) {
 	if vers[6] != '.' {
 		return 0, 0, false
 	}
-	_t38 := (*vers)[5:6]
-	maj, err := strconv.ParseUint(&_t38, 10, 0)
+	_t51 := (*vers)[5:6]
+	maj, err := strconv.ParseUint(&_t51, 10, 0)
 	if err != nil {
 		return 0, 0, false
 	}
-	_t39 := (*vers)[7:8]
-	min, err := strconv.ParseUint(&_t39, 10, 0)
+	_t52 := (*vers)[7:8]
+	min, err := strconv.ParseUint(&_t52, 10, 0)
 	if err != nil {
 		return 0, 0, false
 	}
@@ -694,8 +694,8 @@ func readRequest(cr mut[connReader], c func(n int) ([]byte, error)) (*Request, e
 // shouldClose reports whether the connection closes after this
 // message (Connection: close, or HTTP/1.0 without keep-alive).
 func shouldClose(major, minor int, h ref[Header]) bool {
-	_t40 := h.Get(&"Connection")
-	conn := strings.ToLower(&_t40)
+	_t53 := h.Get(&"Connection")
+	conn := strings.ToLower(&_t53)
 	if major < 1 || major == 1 && minor == 0 {
 		return !strings.Contains(&conn, &"keep-alive")
 	}

@@ -746,6 +746,35 @@ the field's parameter modes as one passed to a library parameter does
 (callbacks.go). None loosens a rule: the hook's thread safety is
 decision 3 (C)'s check, and the lock is its fallback.
 
+**Implemented (M99 T9, 2026-12-11): request, client and proxy
+helpers** (details in 0050's M99 T9 amendment). `Request.BasicAuth`,
+`SetBasicAuth`, `WriteProxy`; `Header.Write`, `WriteSubset` (invalid
+field names dropped, as Go's, also by the server and client writers);
+`Response.Location` (resolved against a copy of the sent request's URL,
+`net/url` gains `URL.Parse` and `ResolveReference` for it);
+`NewRequestWithContext`, `PostForm`, `Client.PostForm`; the pool no-ops
+`Client.CloseIdleConnections`, `Transport.CloseIdleConnections`,
+`CancelRequest`; `Transport.Proxy` (http:// proxies), `Clone`,
+`RegisterProtocol` and `ErrSkipAltProtocol`; `ProxyFromEnvironment`
+(golang.org/x/net/http/httpproxy, lowered; the environment read once),
+`ProxyURL`; `NewFileTransport`, `NewFileTransportFS`;
+`CrossOriginProtection` (Go's csrf.go). Defaults taken under the
+human's delegation of 2026-12-10 (pending review): `Transport.Proxy`
+is a thread-safe owning closure `*func(sync, req ref[Request])
+(*url.URL, error)` with decision 3 (C)'s lock fallback
+(`http.LockedProxy`, a third `lockedWrappers` entry); `Transport.Clone`
+and `RegisterProtocol` borrow the transport exclusively (Clone puts the
+Proxy closure behind an `arc` shared by both transports, since a closure
+cannot be copied; registered protocols are `arc[RoundTripper]`s);
+`*CrossOriginProtection` is a `//gbc:shared arc` handle (as
+`LevelVar`) whose trusted origins and deny handler sit behind locks and
+whose bypass patterns are a `ServeMux`; the deny handler is an
+`arc[Handler]` cloned out of its lock before it runs; a file
+transport runs its handler on the caller's goroutine and returns the
+whole body; `ProtocolError.Is` reports false (GBC declares neither
+`ErrNotSupported` nor `errors.ErrUnsupported`); the environment's
+proxy is cached in a package-level `mutex`. None loosens a rule.
+
 ### 15. `os.Process` and `os.Root` — Decided (delegated)
 
 * `FindProcess` (never fails on Unix, as Go), `StartProcess`
