@@ -385,7 +385,7 @@ func splitTopLevel(s string) []string {
 // genLitSignatures writes the borrowed parameter types of the function
 // literals adapted by callbackRepair.
 func (t *translator) genLitSignatures(f *ast.File) {
-	if len(t.litModes) == 0 {
+	if len(t.litModes) == 0 && len(t.litLifes) == 0 {
 		return
 	}
 	ast.Inspect(f, func(n ast.Node) bool {
@@ -396,7 +396,7 @@ func (t *translator) genLitSignatures(f *ast.File) {
 		for _, fl := range lit.Type.Params.List {
 			for _, nm := range fl.Names {
 				if v, ok := t.info.Defs[nm].(*types.Var); ok {
-					if _, ok := t.litModes[v]; ok {
+					if _, ok := t.litModes[v]; ok || t.litLifes[v] {
 						t.genFields(lit.Type.Params)
 						return true
 					}

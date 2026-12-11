@@ -185,6 +185,20 @@ bufio.Reader`, `shlex.go:171`) is now `Tokenizer[a]` with
 |---|---|---|---|---|
 | `google/shlex` | blocked:translate | blocked:borrowing-struct | `shlex.go:147`: `NewTokenizer returns a Tokenizer by value in GBC (Tokenizer borrows): keep its result in one variable` (`return (*Lexer)(NewTokenizer(r))`: a conversion of a borrowing struct returned by value to `type Lexer Tokenizer`; then `(*Tokenizer)(l)` at `:154`) | no plan (0073 decision 4: 0052 T3's `type S T` rule for borrowing structs) |
 
+**T7, a struct literal storing the receiver, lent to callbacks
+(2026-12-11).** `GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test
+./internal/gosrc -run 'TestEcosystem$/modules/golang.org_x_mod$' -count=1
+-v`; two lines of `ecosystem/manifest.txt` edited by hand. storage's
+`memTx` is now `memTx[a]` (`m ref[Mem, a]`), and `ReadOnly`/`ReadWrite`
+take `f func(context.Context, Transaction[_]) error` in `Mem` and in the
+`Storage` interface.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `x/mod/sumdb/storage` | blocked:translate | blocked:translate | `mem.go:41`, `mem.go:65`: `cannot move captured variable tx out of a borrowing closure (it may be called again)`: the retry loop hands the same `tx` to `f` in every iteration, and the `Transaction[_]` value takes the box (`ReadWrite` also reads `tx.writes` after the call); then Go's "the caller holds the lock" (`tx.m.table` read under `ReadOnly`'s lock); `test.go` (`TestStorage`) has its own (`err` moved at line 32, `t` borrowed mutably twice) | no plan for the move (lending an interface value from a borrowed box is not a GBC form); the lock: M98 (0074) |
+| `x/mod/sumdb` | blocked:translate | blocked:borrowing-struct | `client.go:89`: `tileReader borrows and cannot be a field of another struct` (`c.tileReader.c = c` stores the receiver: tileReader now borrows its `Client`, a self-reference), then the earlier `&c.tileReader` and once errors (`client.go:487`, `505`) | no plan |
+| `x/mod/gosumcheck` | blocked:translate | blocked:borrowing-struct | modfile `work.go:314` (`LineBlock`, needs its field hint), sumdb (above) | as modfile, sumdb |
+
 ## M94 re-runs (translator corpus gaps, round 4)
 
 **T20, close-out (2026-12-10).** Full corpus run on lane a at main

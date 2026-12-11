@@ -675,3 +675,42 @@ arises here.
   `translate/lib_fields.go`. shlex's next blocker is the conversion
   `(*Lexer)(NewTokenizer(r))` of a borrowing struct returned by value
   (`type Lexer Tokenizer`), no plan yet.
+* **T7 (decision 7).** `storeKind` (`internal/translate/lifetimes.go`):
+  a pointer receiver stored into a `*T` field borrows it, so
+  `&memTx{m: m}` makes `memTx[a lifetime] { m ref[Mem, a] }`. Default
+  taken under the human's delegation of 2026-12-10 (pending review):
+  only the receiver; a pointer parameter stored into a field stays an
+  owning store (moved in), as before, since making it a borrow would
+  change every constructor storing a pointer parameter. A function
+  literal's own parameters of a borrowing struct (`func(tx *memTx)
+  int`) take elided lifetimes. `internal/translate/callbackborrows.go`:
+  a function-typed parameter `f` of a declared function (not of a
+  defined function type, not a function used as a value) gets an
+  inferred func spec (0048) when its type has a `*S` parameter for a
+  borrowing struct `S` (`ref[S]`; `mut[S]` when a literal passed for `f`
+  writes through it) or when the function calls `f` with a box of `S`
+  (`&S{...}` or a local `x := &S{...}`) for a named interface parameter
+  `I` (written `I[_]`). A directive's spec is kept. Where the function
+  implements an interface method of the program, the method's parameter
+  takes the spec and `implSpecs` gives it to every implementation; the
+  function literals passed for `f` (to a function, a method or an
+  interface method) take `I[_]` parameters (`litLifes`, written by
+  `genFields`) or the borrowed modes (callbackRepair). The local box
+  passed for `I[_]` stays a box (the interface value takes it), not a
+  value (boxlocals.go). Found on the way: a nil comparison of a slice
+  field that stores only owned data (sumdb's `tx.writes == nil`) no
+  longer rejects a struct that borrows through another field.
+  Fixtures: `run/callback_borrow_tx.go` (gocompat),
+  `translate/callback_tx.go` (+ goldens), `translate/fail/
+  callback_tx_keep.go` (`cannot convert tx (type Transaction[_]) to
+  Transaction in assignment: its value borrows`, a field and a variable
+  outside the callback), `translate/fail/callback_tx_return.go` (the
+  literal returned beyond the local `Mem` it borrows). A method
+  returning the literal to a caller that keeps it while the receiver
+  lives translates (`func (m ref[Mem]) Begin() memTx`, elided lifetimes,
+  0052 decision 3). x/mod/sumdb/storage's next blocker is not the
+  guarded read: `ReadOnly`/`ReadWrite` hand the same `tx` to `f` in
+  every iteration of their retry loop, and the `Transaction[_]` value
+  takes the box (`mem.go:41`, `mem.go:65`: `cannot move captured
+  variable tx out of a borrowing closure`); the guarded read under the
+  caller's lock (M98) comes after it.

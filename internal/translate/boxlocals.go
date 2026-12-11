@@ -179,6 +179,9 @@ func (t *translator) planValueVars() {
 					return true
 				}
 				if nt, ok := t.typeOf(cl).(*types.Named); ok && t.borrowStructs[nt.Obj()] != nil {
+					if t.callbackBoxVar(v, nt.Obj()) {
+						return true // an I[_] callback argument: a box (0073 decision 7)
+					}
 					t.valueBoxes[r] = true
 					t.valueVars[v] = nt.Obj()
 				}

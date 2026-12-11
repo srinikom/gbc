@@ -58,7 +58,9 @@ func (t *translator) planPins() {
 			}
 		}
 	}
+	t.inferBorrowSpecs() // 0073 decision 7 (callbackborrows.go)
 	t.planSpecFuncs()
+	t.planLitLifes()
 }
 
 // pin records mode m for parameter (or receiver) v of fn, if its type can

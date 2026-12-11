@@ -464,6 +464,11 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 		fi int
 	}
 	var owns, hoistable, deadOwns []owning
+	type nilCmp struct {
+		pos token.Pos
+		fi  int
+	}
+	var nilCmps []nilCmp
 	var problems []borrowProblem
 	bs.unset, bs.zeros, bs.hoists = nil, nil, nil
 	add := func(pos token.Pos, slice bool, format string, args ...any) {
@@ -572,6 +577,14 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 						if fd != nil && t.structSigOK(fd, at, fl, bs.obj) {
 							return true // elided lifetimes (0052 decision 3)
 						}
+						if fl == "param" && !allSlices && t.funcLitParam(at) {
+							// a function literal's parameter: elided
+							// lifetimes, as a callback's (0073 decision
+							// 7); a struct borrowing only through slice
+							// fields keeps the rejection and its
+							// //gbc:clone suggestion (decisions 1, 3)
+							return true
+						}
 						add(n.Pos(), allSlices, "%s borrows and cannot be passed to or returned from a function", name)
 					}
 					return true
@@ -582,7 +595,7 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 					return true
 				}
 				if u, boxed := t.parent[n].(*ast.UnaryExpr); boxed && u.Op == token.AND {
-					if _, ret := t.parent[u].(*ast.ReturnStmt); (!ret || t.ctorOf(t.enclosingFunc(u)) == nil) && !t.valueBoxOK(u, bs.obj) && !t.boxFieldStore(u) && !t.ifaceBoxSite(u) {
+					if _, ret := t.parent[u].(*ast.ReturnStmt); (!ret || t.ctorOf(t.enclosingFunc(u)) == nil) && !t.valueBoxOK(u, bs.obj) && !t.boxFieldStore(u) && !t.ifaceBoxSite(u) && !t.callbackBoxExpr(u, bs.obj) {
 						add(u.Pos(), allSlices, "%s borrows and cannot be stored in a box (&%s{...})", name, name)
 					}
 				}
@@ -633,7 +646,7 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 					// a pointer field's comparison folds to a constant
 					// (nilfold.go); a view has no nil
 					if fi := t.borrowFieldOf(side, bs); fi >= 0 && (isNilExpr(t, n.X) || isNilExpr(t, n.Y)) && (bs.fields[fi] == mView || bs.fields[fi] == mMutView) {
-						add(n.Pos(), bs.fields[fi] == mView, "%s.%s is compared with nil; GBC references are never nil", name, st.Field(fi).Name())
+						nilCmps = append(nilCmps, nilCmp{n.Pos(), fi}) // unless the field stays owned
 					}
 				}
 			case *ast.GoStmt:
@@ -665,7 +678,7 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 							pt = sl.Elem()
 						}
 					}
-					if pt != nil && isIfaceType(pt) && isS(t.typeOf(arg)) && !t.lentIfaceArg(n, k) {
+					if pt != nil && isIfaceType(pt) && isS(t.typeOf(arg)) && !t.lentIfaceArg(n, k) && !t.callbackBoxArg(n, k, bs.obj) {
 						add(arg.Pos(), false, "%s borrows and cannot be stored in an interface", name)
 					}
 				}
@@ -719,6 +732,14 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 	for _, o := range owns {
 		if known && !borrowed[o.fi] && !slices.Contains(a.ownOnly, o.fi) {
 			a.ownOnly = append(a.ownOnly, o.fi)
+		}
+	}
+	for _, c := range nilCmps {
+		// a field that stores only owned data stays an owned slice,
+		// which may be nil
+		if !slices.Contains(a.ownOnly, c.fi) {
+			problems = append(problems, borrowProblem{pos: c.pos, slice: bs.fields[c.fi] == mView,
+				msg: fmt.Sprintf("%s.%s is compared with nil; GBC references are never nil", name, st.Field(c.fi).Name())})
 		}
 	}
 	if _, lit := bs.spec.Type.(*ast.StructType); !lit && !t.aliasFieldsOK(bs) {
@@ -835,6 +856,28 @@ func (t *translator) fieldListOf(n ast.Node) (string, bool) {
 	return "", false
 }
 
+// funcLitParam reports whether the type expression n is (in) the type of
+// a parameter of a function literal's own signature.
+func (t *translator) funcLitParam(n ast.Node) bool {
+	for depth := 0; depth < 6; depth++ {
+		switch p := t.parent[n].(type) {
+		case *ast.StarExpr, *ast.ParenExpr:
+			n = p
+			continue
+		case *ast.Field:
+			fl, _ := t.parent[p].(*ast.FieldList)
+			ft, _ := t.parent[fl].(*ast.FuncType)
+			if ft == nil || ft.Params != fl {
+				return false
+			}
+			lit, _ := t.parent[ft].(*ast.FuncLit)
+			return lit != nil && lit.Type == ft
+		}
+		return false
+	}
+	return false
+}
+
 // indirectField reports whether the type expression n of a struct field
 // is *S or []S.
 func (t *translator) indirectField(n ast.Node) bool {
@@ -932,6 +975,16 @@ const (
 // a slice parameter, and a local used for the last time are neutral.
 func (t *translator) storeKind(e ast.Expr, m mode) storeKindT {
 	if m == mRef || m == mMut {
+		if id, isID := unparen(e).(*ast.Ident); isID {
+			// a pointer receiver stored into a *T field (&memTx{m: m}):
+			// the receiver is borrowed, so the field borrows it (0073
+			// decision 7)
+			if v, isVar := t.info.Uses[id].(*types.Var); isVar && t.isReceiver(v) {
+				if _, isPtr := v.Type().(*types.Pointer); isPtr {
+					return storeBorrows
+				}
+			}
+		}
 		u, ok := unparen(e).(*ast.UnaryExpr)
 		if !ok || u.Op != token.AND {
 			return storeOwns

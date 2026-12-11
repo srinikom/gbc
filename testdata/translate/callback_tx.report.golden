@@ -1,0 +1,13 @@
+GBC decisions:
+  callback_tx.go:15: type Storage interface { ReadOnly(ctx context.Context, f func(context.Context, Transaction[_]) error) error }
+  callback_tx.go:19: type Transaction interface { ReadValue(ctx ref[context.Context], key ref[string]) (string, error) }
+  callback_tx.go:23: type Mem struct { table map[string]string }
+  callback_tx.go:27: type memTx[a lifetime] struct { m ref[Mem, a] }
+  callback_tx.go:31: func (m ref[Mem]) ReadOnly(ctx context.Context, f func(context.Context, Transaction[_]) error) error
+  callback_tx.go:36: func (tx ref[memTx[a]]) ReadValue(ctx ref[context.Context], key ref[string]) (string, error)
+  callback_tx.go:41: func (m ref[Mem]) Count(f func(tx ref[memTx]) int) int
+  callback_tx.go:46: func (tx ref[memTx[a]]) Len() int
+  callback_tx.go:48: func lookup(ctx context.Context, s ref[Storage], key ref[string]) string
+  callback_tx.go:61: func main()
+
+ok: translates with no directives needed

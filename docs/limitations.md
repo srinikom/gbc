@@ -128,6 +128,21 @@ items: [ROADMAP.md](../ROADMAP.md).
   value, kept in one variable (0052 decision 3). Go's `*bufio.NewReader(r)`
   copies the reader, GBC moves it. Conversions to a `type S T` of such a
   struct (shlex's `(*Lexer)(NewTokenizer(r))`) are not translated.
+* Go input, a struct literal storing a pointer receiver in a `*T` field
+  (`&memTx{m: m}`, M97 T7, 0073 decision 7): the struct borrows the
+  receiver. A pointer parameter stored so stays an owning store (moved
+  in), as before. Handed to a function-typed parameter `f` (not one of a
+  defined function type), the box is lent for the call: a `*S`
+  parameter of `f`'s type becomes `ref[S]` (`mut[S]` only when a
+  function literal passed for `f` writes through it directly; a mutating
+  method call needs `//gbc:param f=func(mut)`), an interface parameter
+  `I[_]`, also in an interface method of the program and its
+  implementations; named functions passed for `f` keep Go's types and
+  are rejected. An interface value takes the box: a transaction handed
+  to `f` again in a loop or read after the call (x/mod/sumdb/storage's
+  `ReadOnly`/`ReadWrite` retry loop) is a use of a moved value. Go's
+  "the caller holds the lock" (a guarded field read through the stored
+  pointer under the caller's lock) stays rejected (M98).
 * Go input, `//gbc:shared sync` types: an access in an `if`, `for` or
   `switch` header holds the lock over the whole statement, so an access
   in its body (through the same or another pointer) panics ("mutex

@@ -34,6 +34,9 @@ type fnSpec struct {
 	// inferred: thread-safe because a wg.Go goroutine captures it, not
 	// by a directive (0048 decision 4); -pin writes it
 	inferred bool
+	// lifes: interface parameters written I[_], given a box of a
+	// borrowing struct (0073 decision 7; callbackborrows.go), or nil
+	lifes []bool
 }
 
 // specParam records the func spec s of parameter v (of fn, or of an
@@ -161,6 +164,9 @@ func (t *translator) specType(sig *types.Signature, sp *fnSpec) string {
 			s = "..." + t.gbcType(p.Type().(*types.Slice).Elem())
 		} else {
 			s = t.paramType(sp.params[i], p.Type())
+			if sp.lifes != nil && sp.lifes[i] {
+				s += "[_]" // 0073 decision 7
+			}
 		}
 		if named {
 			s = p.Name() + " " + s

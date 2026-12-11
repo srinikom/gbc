@@ -376,6 +376,7 @@ type translator struct {
 	pins           map[*types.Var]mode             // modes fixed by //gbc:param and //gbc:recv (pins.go)
 	mutLists       map[*types.Var]bool             // ...any parameters pinned mut: GBC's ...mut[any] (pins.go, 0076 decision 1 (A))
 	fnSpecs        map[*types.Var]*fnSpec          // func specs of function-typed parameters (funcspecs.go)
+	litLifes       map[*types.Var]bool             // literal parameters written I[_] (callbackborrows.go, 0073 decision 7)
 	namedSpecs     map[*types.TypeName]*fnSpec     // borrowed parameters of defined function types (namedfuncs.go)
 	namedTypeFuncs map[*types.Func]*types.TypeName // named functions used as values only as one defined function type (namedfuncs.go)
 	namedTypeLits  map[*types.TypeName]bool        // defined function types given function literals (namedfuncs.go)

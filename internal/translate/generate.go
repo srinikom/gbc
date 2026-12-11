@@ -619,6 +619,10 @@ func (t *translator) genFields(fl *ast.FieldList) {
 			}
 			t.elideLifes = !t.lifeStructParams[v]
 			pt := t.paramType(m, ty)
+			if t.litLifes[v] {
+				pt += "[_]" // a callback's borrowing interface value (0073 decision 7)
+				any = true
+			}
 			if t.nilable[v] {
 				pt = nilableType(pt) // 0058 decision 4
 			}
