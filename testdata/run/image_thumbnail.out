@@ -1,0 +1,7 @@
+picture.png: 482 bytes, crc b96967c8, png/png 64x48, bounds (0,0)-(64,48), pixels a0230821
+decoded png (0,0)-(64,48)
+thumbnail (0,0)-(16,12) pixels ed9a0eaa
+thumb q40.jpg: 674 bytes, crc cdeb019a, jpeg/jpeg 16x12, bounds (0,0)-(16,12), pixels 0d0f79e4
+thumb q90.jpg: 815 bytes, crc eb887c19, jpeg/jpeg 16x12, bounds (0,0)-(16,12), pixels 0dcc6977
+thumb.gif: 943 bytes, crc 9fe27da3, gif/gif 16x12, bounds (0,0)-(16,12), pixels 2f9b098d
+thumb.png: 187 bytes, crc a3ad1d27, png/png 16x12, bounds (0,0)-(16,12), pixels ed9a0eaa

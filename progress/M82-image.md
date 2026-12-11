@@ -1,7 +1,7 @@
 # Progress: M82-image
 
 ## Current State  (rewritten each session)
-T1-T6 done (2026-12-10, lane d). T6: image/jpeg lowered (decoder borrows its reader with a named byte buffer taking the reader and bits; Huffman tables by index; visible image built directly per 0081 d6; encoder through a 4096-byte `sink`); `jpeg.Options` a library box. Next ready task: T7 (wrap-up).
+T1-T6 done; T7 in_progress (2026-12-11, lane d): wrap-up landed (image_thumbnail gocompat run fixture, bench/image with docs/performance.md, docs/gbc_vs_go.md section 10, docs/testing.md counts, sanitized runs of every M82 run fixture and differential test). Waiting only for the coordinator's full make check on main; when it is green, set T7 done and close the plan out in a planning session.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (the human, soundness): 0081 decision 1 (A): `SubImage` returns an owned copy of the bytes Go would share, typed `Image[_]` so it keeps the parent shared-borrowed while it lives; drawing into a sub-image is a translate error; `//gbc:clone` gives an independent copy.
@@ -53,6 +53,7 @@ T1-T6 done (2026-12-10, lane d). T6: image/jpeg lowered (decoder borrows its rea
 - 2026-12-10 (lane d): T5 done: image/gif lowered; TestStdDifferentialGIF, FuzzGIF (70 s, and 240 s under GBC_SANITIZE=1); `gif.GIF`/`gif.Options` library boxes; nil-able library parameters.
 - 2026-12-10 (lane d): T6 done: image/jpeg lowered; TestStdDifferentialJPEG, FuzzJPEG (200 s, and 240 s under GBC_SANITIZE=1).
 - 2026-12-11 (lane d): T6 work (left uncommitted by an earlier session) reviewed, rebased onto main 09837221 and landed: lowering unchanged by the rebase, differential test, sanitized test and FuzzJPEG re-run. The earlier session's draft maintenance patch for library callbacks also used as values (branch lane-d-wip, wip/maint-callbacks.patch) was not landed: it widens which program functions take the library's parameter modes and is not needed by M82; it is recorded under Blockers as an open translator gap.
+- 2026-12-11 (lane d): T7 wrap-up: image_thumbnail (gocompat), bench/image re-measured (png decode ~0.53x Go, jpeg decode ~0.67x, encode and draw at or above Go's), docs updated; GBC_SANITIZE=1 over every M82 run fixture and differential test ok. T7 stays in_progress for the coordinator's full make check.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

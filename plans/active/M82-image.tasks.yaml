@@ -132,5 +132,13 @@ tasks:
       - "bench program run under GBC (gbc build -release) and Go, three runs each; times in docs/performance.md"
       - "make stdcov refreshed; docs/limitations.md, docs/gbc_vs_go.md §10, docs/testing.md counts and docs/stdlib-coverage.md updated"
       - "make sanitize over the new run fixtures and differential tests; full make check green, cited in every task's evidence"
-    status: todo
-    evidence: []
+    status: in_progress
+    owner: "agent (lane d)"
+    since: 2026-12-11
+    evidence:
+      - "testdata/run/image_thumbnail.go (gocompat): a picture drawn, PNG-encoded, decoded through image.Decode, scaled into a thumbnail through image.Image, a border drawn with draw.Draw and a Uniform, encoded as JPEG (q40, q90), GIF and PNG and each decoded back through image.Decode/DecodeConfig; go run output equal to image_thumbnail.out; go test ./internal/driver -run 'TestRunFixtures/image_thumbnail$' PASS (user and threads runtimes, leak-checked); TestGoCompat/image_thumbnail PASS"
+      - "bench/image/image.go: gbc build -release vs go build (go1.26.2), three runs each, alternating, 2026-12-11; sizes/CRCs equal in every run; Mpixel/s in docs/performance.md 'image codecs and draw (M82 T7)': encode and draw at or above Go's, png decode ~0.53x, jpeg decode ~0.67x"
+      - "go run ./scripts/stdcov: docs/stdlib-coverage.md current (refreshed in T6: 131 of 176 packages, image/jpeg 5/5); docs/gbc_vs_go.md section 10 (package count 131, Images paragraph); docs/testing.md run count 320; docs/limitations.md image entries (T1-T6) current"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/image_|TestStdDifferential(Image|Draw|PNG|GIF|JPEG)$': ok (241 s); no goroutines in the new fixtures or tests, so no TSan run"
+      - "make fmt-check, go vet ./..., genroadmap -check: ok"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run; pending: the coordinator's full make check on main after this task lands (then T7 can be set done)"

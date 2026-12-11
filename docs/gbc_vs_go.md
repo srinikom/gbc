@@ -822,7 +822,7 @@ read is lent, a result is owned).
 * Results are always owned copies; there are no zero-copy substrings.
 * `bufio.NewScanner(f)` borrows `f`, so the file must outlive the
   scanner.
-* Packages: 130 of Go's 176 public packages, each a subset; about 81% of
+* Packages: 131 of Go's 176 public packages, each a subset; about 81% of
   the functions and methods of the packages GBC lowers (not counting
   `syscall`). The per-package table, the missing functions and the
   missing packages (RSA, ECDSA and X.509 `crypto`, `crypto/tls`,
@@ -972,6 +972,19 @@ read is lent, a result is owned).
   `Response.Write`, `WithContext`/`Clone` (the body moves to the copy),
   multipart forms (`MultipartReader` borrows the request),
   `MaxBytesReader` and a no-op `Flusher`; see docs/limitations.md.
+* Images (M82, [0081](design/0081-image.md)): `image`, `image/color`,
+  `image/color/palette`, `image/draw`, `image/png`, `image/gif` and
+  `image/jpeg`, from Go's source with Go's pixels, bytes and errors.
+  Image types own their pixel buffers; `m.SubImage(r)` returns an owned
+  copy of the pixels that keeps `m` borrowed while it lives, so drawing
+  into a sub-image is rejected (`//gbc:clone` gives an independent
+  copy); `draw.Draw` with the same image as destination and source is
+  a borrow error; color values and models cannot be compared with `==`
+  (`color.SameModel` compares predefined models); `image.RegisterFormat`
+  takes only named functions or capture-free literals (static
+  functions); decoders and encoders borrow the reader, writer and
+  image; every gif frame owns a copy of the global palette; see
+  docs/limitations.md.
 * `fmt` follows Go's formatting, including sorted map keys, `%v` floats
   such as `1e+21`, flags, `*` widths and precisions, `%T` and `%#v`
   (`0024-go-compat-gaps.md`). `%#v` prints nested boxes as

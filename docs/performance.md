@@ -1061,6 +1061,34 @@ out-of-scope members of T15 are rejected when the program is checked
 and cost nothing at run time. Not benchmarked; no other M99 change
 moves a measured number.
 
+## image codecs and draw (M82 T7, 2026-12-11)
+
+Program: bench/image/image.go, a generated 1024x768 RGBA picture
+(a gradient with noise) encoded by `png.Encode` and `jpeg.Encode`
+(quality 75) and decoded back, five times each, and composited by
+`draw.Draw` 20 times each (RGBA `Src`, a translucent RGBA `Over`, and
+the decoded 4:2:0 `YCbCr` `Src` onto RGBA); `gbc build -release`
+against `go build`, go1.26.2, three runs each, alternating (load
+average 5-11 from another job). Mpixel/s, higher is better:
+
+| | GBC | Go |
+|---|---|---|
+| png encode | 5.2-5.3 | 4.8-5.1 |
+| png decode | 12.1-12.7 | 22.0-24.5 |
+| jpeg encode | 22.1-23.7 | 20.9-22.2 |
+| jpeg decode | 20.5-21.6 | 28.8-32.1 |
+| draw RGBA Src | 2088-2974 | 2070-2566 |
+| draw RGBA Over | 129-144 | 106-114 |
+| draw YCbCr Src | 134-150 | 142-147 |
+
+Encoded sizes and checksums, and the decoded and drawn pixels' CRCs,
+are equal in every run. Encoding and drawing match or beat Go's (the
+same code, from Go's source). PNG decoding runs at about 0.53x Go's
+(not profiled; inflating is the known slow path, see compress/flate
+below) and JPEG decoding at about 0.67x (not profiled; the decoder
+reads its bit buffer through a separate byte buffer and copies each
+progressive block, docs/design/0081-image.md T6).
+
 ## compress/flate and gzip (M71 T8, 2026-12-06)
 
 Program: bench/compress/compress.go, an 8 MiB generated text corpus
