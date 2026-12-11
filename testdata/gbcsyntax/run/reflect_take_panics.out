@@ -1,0 +1,13 @@
+drop type: reflect: GBC cannot create a value of type main.Res (its zero value is not all zero bytes, it has a Drop method, or it holds a reference)
+unexported: reflect: reflect.Value.Take using value obtained using unexported field
+interface: reflect: GBC cannot create a value of type interface {} (its zero value is not all zero bytes, it has a Drop method, or it holds a reference)
+pointer view of a struct: reflect: reflect.Value.Take of a pointer to a variable: GBC moves out only the value an any variable holds
+not addressable: reflect: reflect.Value.Take using unaddressable value
+reference field: reflect: GBC cannot create a value of type ref[int] (its zero value is not all zero bytes, it has a Drop method, or it holds a reference)
+through a reference: reflect: reflect.Value.Take using a value reached through a reference (GBC does not write through borrows)
+struct with a reference: reflect: GBC cannot create a value of type main.View (its zero value is not all zero bytes, it has a Drop method, or it holds a reference)
+taken: 7 a after Take: 0
+an any's value: <nil>
+nil any: reflect: call of reflect.Value.Take on zero Value
+1 kept 2 3 5 6
+drop kept

@@ -112,7 +112,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `os/user` | 10 / 10 | 100% | 6 / 6 | 0 |
 | `path` | 8 / 8 | 100% | 0 / 0 | 0 |
 | `path/filepath` | 17 / 21 | 81% | 0 / 1 | 0 |
-| `reflect` | 49 / 158 | 31% | 6 / 13 | 44 |
+| `reflect` | 49 / 158 | 31% | 6 / 13 | 45 |
 | `regexp` | 40 / 48 | 83% | 1 / 1 | 0 |
 | `regexp/syntax` | 20 / 20 | 100% | 9 / 9 | 0 |
 | `runtime` | 9 / 51 | 18% | 1 / 12 | 1 |

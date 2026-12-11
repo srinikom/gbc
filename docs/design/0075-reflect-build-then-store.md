@@ -175,6 +175,15 @@ to be named at the store. (B) also gives GBC-syntax users a way to move
 a value out through reflection, under the same rules as `take`. That is
 why the choice was the human's and not delegated.
 
+Implementation (M92 T1): `MutValue.Take` is in the reflect library
+(`stdlib/gosrc/reflect/mutvalue_gbc.go`, the runtime's `mTake` and
+`mTakeIface`). To leave an `any` variable nil, the pointer view
+`MutValueOf` makes now holds the lent variable itself; its `Elem`,
+`Type` and `Interface` look through it to the value, as before. Taking
+the pointer view of a variable that is not an `any` panics (it is not
+a box GBC could move out). Fixtures: `gbcsyntax/run/reflect_take`,
+`reflect_take_panics`, `gbcsyntax/fail/reflect_take`.
+
 #### Accepted examples (Go input, translated)
 
 ```go

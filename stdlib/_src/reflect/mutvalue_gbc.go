@@ -36,6 +36,8 @@ func mCloneIface(v mut[any], x ref[any])
 func mAppend(v mut[any], x any, iface bool)
 func mSetMap(v mut[any], k any, e any, iface bool)
 func mDelMap(v mut[any], k any)
+func mTake(v mut[any]) any
+func mTakeIface(v mut[any]) any
 func newZero(p uint64) any
 func newSlice(p uint64, n int, c int) any
 func newMap(p uint64, n int) any
@@ -52,7 +54,7 @@ const (
 const (
 	flagAddr    = 4  // addressable (Go's flagAddr)
 	flagNoWrite = 8  // reached through a reference: never written
-	flagPtrView = 16 // the pointer MutValueOf made: Elem is the value
+	flagPtrView = 16 // the pointer MutValueOf made: v is the lent variable, Elem the value
 )
 
 // A MutValue is a mutable view of a GBC value: an exclusive borrow of it
@@ -70,11 +72,12 @@ type MutValue[a lifetime] struct {
 // addressable and settable. mut(a) of an interface variable lends the
 // value a holds; for a nil interface the result is the invalid MutValue.
 func MutValueOf[a lifetime](i mut[any, a]) MutValue[a] {
-	w := mIface(i)
-	if vKind(w) == Invalid {
-		return MutValue[a]{v: w}
+	if vKind(vIface(i)) == Invalid {
+		return MutValue[a]{v: mIface(i)}
 	}
-	return MutValue[a]{v: w, flag: flagPtrView}
+	// the variable itself, so that Take can leave an any variable nil
+	// (0075 decision 1 (B)); Elem and Type look through it
+	return MutValue[a]{v: i, flag: flagPtrView}
 }
 
 // Reborrow returns a MutValue of the same place that borrows v: v
@@ -139,7 +142,7 @@ func (v ref[MutValue[a]]) Type() Type {
 		panic("reflect: call of reflect.Value.Type on zero Value")
 	}
 	if v.flag&flagPtrView != 0 {
-		return Type{p: vType(v.v), ptr: 1}
+		return Type{p: vType(vIface(v.v)), ptr: 1}
 	}
 	return Type{p: vType(v.v)}
 }
@@ -316,7 +319,7 @@ func (v ref[MutValue[a]]) OverflowFloat(x float64) bool {
 // for nil. It consumes v.
 func (v MutValue[a]) Elem() MutValue[a] {
 	if v.flag&flagPtrView != 0 {
-		return MutValue[a]{v: v.v, flag: v.flag&^flagPtrView | flagAddr}
+		return MutValue[a]{v: mIface(v.v), flag: v.flag&^flagPtrView | flagAddr}
 	}
 	switch vKind(v.v) {
 	case Interface:
@@ -538,6 +541,27 @@ func (v mut[MutValue[a]]) Set(x any) {
 		return
 	}
 	panic(notAssignable(&"reflect.Set", xt, Type{p: p}))
+}
+
+// Take moves v's value out into a new owned any and leaves the zero
+// value in its place: the built-in take(place) through reflection
+// (docs/design/0075-reflect-build-then-store.md decision 1 (B)). It
+// consumes v. The place must be settable (Set's checks and messages)
+// and its type creatable (no Drop, no reference, not an interface:
+// otherwise it panics as New does). The pointer MutValueOf made of an
+// any variable takes the variable's whole value and leaves it nil (Go's
+// pointer, which Set stores as a box); of another variable, it panics.
+// v.Reborrow().Take() leaves v usable, on the zero value.
+func (v MutValue[a]) Take() any {
+	if v.flag&flagPtrView != 0 {
+		if vKind(v.v) != Interface {
+			panic("reflect: reflect.Value.Take of a pointer to a variable: GBC moves out only the value an any variable holds")
+		}
+		return mTakeIface(v.v)
+	}
+	v.assignable(&"Take")
+	creatable(Type{p: vType(v.v)})
+	return mTake(v.v)
 }
 
 // SetFrom sets v to a clone of x's value (Go's v.Set(x) from a read-only

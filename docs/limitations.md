@@ -1009,7 +1009,13 @@ items: [ROADMAP.md](../ROADMAP.md).
   `SetMapIndex(k, nil)` deletes (so a nil interface cannot be stored
   with it), a non-empty interface is not set from an `any`, and
   `MutValueOf(mut(a))` of an `any` variable lends its value (the
-  variable itself cannot be replaced). Go input: a `reflect.Value` that
+  variable itself cannot be replaced). `Take()` (M92, 0075 decision
+  1 (B)) moves a place's value out into an owned `any` and leaves the
+  zero value (GBC's `take` through reflection): it consumes the
+  `MutValue`, so no `Value` derived from a built value is usable after
+  it is stored; only settable places of creatable types are taken
+  (otherwise it panics), and the pointer view of an `any` variable
+  takes its whole value and leaves it nil. Go input: a `reflect.Value` that
   is set is translated to a `MutValue` (0057 decision 9) when it lives
   in variables and parameters, is made by `reflect.ValueOf` of a
   pointer and is not returned; constructors and `reflect.Append` only

@@ -1,0 +1,40 @@
+anchor after Take: &{0 []}
+anchor after Take: &{0 []}
+map anchor after Take: map[]
+pointer anchor after Take is nil: true
+drop s0
+ M a 0 1
+ M b 1 1
+ P 7 p
+ S 0 1 2
+ S 1 0 0
+drops before t's end: 1
+drop m.a
+drop m.b
+drop p
+drop s1.a
+drop s1.b
+drops: 6
+anchor after Take: &{0 []}
+anchor after Take: &{0 []}
+map anchor after Take: map[]
+pointer anchor after Take is nil: true
+drop s0
+drop s1.a
+drop s1.b
+ M a 0 1
+ M b 1 1
+ P 7 p
+drops before t's end: 3
+drop m.a
+drop m.b
+drop p
+drops: 6
+anchor after Take: &{0 []}
+anchor after Take: &{0 []}
+map anchor after Take: map[]
+drop p
+recovered: before the pointer store
+drop m.a
+drop m.b
+drops: 3

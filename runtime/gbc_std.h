@@ -1781,6 +1781,23 @@ static void gbc_std_reflect_mDelMap(gbc_iface v, gbc_iface k) {
 	if (((gbc_map *)v.data)->idx) r->mdel((gbc_map *)v.data, k.data);
 	gbc_iface_drop(&k);
 }
+/* MutValue.Take (0075 decision 1 (B)): v's value moved into a new box
+ * under its type's any method table, and v left zero (its type is
+ * creatable: checked) */
+static gbc_iface gbc_std_reflect_mTake(gbc_iface v) {
+	const gbc_rtype *r = gbc_jw_rt(v);
+	void *b = gbc_alloc(r->size);
+	memcpy(b, v.data, (size_t)r->size);
+	memset(v.data, 0, (size_t)r->size);
+	return (gbc_iface){b, r->vt};
+}
+/* the any variable v's whole value moved out; v left nil */
+static gbc_iface gbc_std_reflect_mTakeIface(gbc_iface v) {
+	gbc_iface *slot = (gbc_iface *)v.data;
+	gbc_iface x = *slot;
+	*slot = (gbc_iface){NULL, NULL};
+	return x;
+}
 /* constructors: owned anys of type p (creatable, checked) */
 static gbc_iface gbc_std_reflect_newZero(uint64_t p) {
 	const gbc_rtype *r = gbc_rf_tp(p);

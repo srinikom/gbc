@@ -289,6 +289,13 @@ cloneable type when they use `SetFrom`.
 
 ## Unresolved questions
 
+* Building a value (`New`, `MakeMap`, `MakeSlice`, `Zero`), filling it
+  through reflection and storing it into another place, helpers that
+  return a settable `Value`, and "in place or new" variables: answered
+  by docs/design/0075-reflect-build-then-store.md (M92): each built
+  value has one owned anchor, and a store consumes it with
+  `MutValue.Take()` (implemented in M92 T1).
+
 * `DeepEqual`, `Convert`, type constructors (`SliceOf`, `MapOf`,
   `PointerTo`) and `Method`/`Call`: later plans, by corpus need.
 * An `any` variable lent mutably lends its value, so `MutValueOf(mut(a))`
