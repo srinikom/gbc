@@ -1036,7 +1036,13 @@ items: [ROADMAP.md](../ROADMAP.md).
   moved into its target with `Take` when stored: using it after the
   store, storing it twice or into itself is reported (Go shares the
   value), as are setters Go refuses on `MakeMap`/`MakeSlice`/`Zero`
-  results, and a constructor assigned to a variable of an outer block;
+  results, and a constructor assigned to a variable of an outer block
+  (except an "in place or new" variable: declared from the target it
+  is finally stored into with `Set` and otherwise assigned a
+  constructor, it borrows the target or an anchor and the store happens
+  only when it holds a new value, M92 T4, 0075 decision 3; passing it
+  with its target to a function, as mapstructure's `decodeMap` does, is
+  reported, and so is a use after the store);
   `reflect.New(t).Interface()` is the owned `any`, and
   `reflect.Zero(t).Interface() == v.Interface()` becomes `v.Equal`
   (GBC compares no interface values). No `Addr`, `MapKeys` (use

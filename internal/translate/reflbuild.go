@@ -28,6 +28,10 @@ type reflBuild struct {
 	// helpers returning a settable Value (decision 2 (B), reflhelper.go)
 	helpers     map[*types.Func]*reflHelper
 	helperState map[*types.Func]int // 1: being planned, 2: planned
+	// in-place-or-new variables (decision 3 (B), reflinplace.go)
+	inPlace map[*types.Var]*reflInPlace
+	ipStore map[*ast.CallExpr]*reflInPlace // target.Set(v)
+	ipCtor  map[*ast.CallExpr]*reflInPlace // v = constructor
 }
 
 func (t *translator) resetReflBuild() {
@@ -41,6 +45,9 @@ func (t *translator) resetReflBuild() {
 
 		helpers:     map[*types.Func]*reflHelper{},
 		helperState: map[*types.Func]int{},
+		inPlace:     map[*types.Var]*reflInPlace{},
+		ipStore:     map[*ast.CallExpr]*reflInPlace{},
+		ipCtor:      map[*ast.CallExpr]*reflInPlace{},
 	}
 }
 

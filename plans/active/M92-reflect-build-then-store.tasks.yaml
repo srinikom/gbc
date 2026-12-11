@@ -65,8 +65,17 @@ tasks:
       - "run fixture (gocompat, output equal to go run): mapstructure's decodeSlice (nil target and existing target, growing with reflect.Append), decodePtr with an early error return before the store (target left nil, as Go), decodeArray, a ZeroFields-style flag forcing the new value over an existing one; destructor counter shows the anchor dropped on the early return and the old target value destroyed exactly once when replaced"
       - "fail fixtures: val and valMap (possibly one place) passed to one function (translate report), the in-place-or-new variable used after the store, each with its message"
       - "make sanitize on the run fixture; go test ./internal/translate ./internal/driver green; docs/limitations.md and docs/testing.md updated"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane f)"
+    since: 2026-12-11
+    evidence:
+      - "internal/translate/reflinplace.go: a local Value declared v := target, otherwise assigned New/New().Elem()/Indirect(New)/MakeSlice/MakeMap(WithSize) (and v = reflect.Append(v, e) in place), stored once by target.Set(v) in its block: var anchor any and a flag before the declaration, v := target.Reborrow(), v = C becomes anchor = C; v = reflect.MutValueOf(mut(anchor))[.Elem()]; flag = true, the store if flag { x := v.Take(); target.Set(x) }"
+      - "testdata/run/reflect_inplace.go (gocompat; output equal to go run, checked 2026-12-11): decodeSlice (nil target, existing target grown with reflect.Append, element error, ZeroFields replacing), decodePtr (two early error returns before the store leave the pointer nil, one with a filled anchor; nil allocated; filled in place; ZeroFields replacing), decodeArray (zero array replaced, non-zero filled in place, error before the store); a variant printing the Drop counter after each step (scratch, gbc run): 8 drops when ZeroFields replaced the slice, +1 for the filled decodePtr anchor given up, +2 for the replaced pointer, +3 for the array reset and +1 for the array anchor given up; leak check clean"
+      - "testdata/translate/fail/reflect_inplace.go: 'val and valMap may be the same reflect.Value: GBC cannot pass two settable Values of one place to a function' (decodeMap), 'valSlice is used after it was stored into val by Set (line 33)', decodeBasic's read-only-or-new elem keeps 'reflect.Value.Set from a Value that is also set'"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/reflect_(inplace|helpers|build)$': ok; go test ./internal/driver -run 'TestRunFixtures/.*reflect.*|TestFailFixtures/.*reflect.*|TestGoCompat/.*reflect.*': ok"
+      - "go test -timeout 60m ./internal/translate ./stdlib/lower ./internal/gotest ./internal/gosrc: ok; go vet ./..., make fmt-check, genroadmap -check: ok"
+      - "docs: limitations.md (reflect), gbc_vs_go.md, testing.md (303 run programs, the fail fixture), 0075 'Implementation (M92 T4)' with the defaults taken"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T5
     description: "Corpus re-run and close-out docs: re-measure BurntSushi/toml (6 packages), mitchellh/mapstructure and google/go-querystring/query; rewrite their manifest statuses; record each package's next blocker (cause, owning plan or 'no plan'); 0075 implemented; docs updated"
     deps: [T1, T2, T3, T4]

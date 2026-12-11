@@ -1,0 +1,24 @@
+<nil>
+S: 1/1 2/1 P: nil Arr: 0/0 0/0
+<nil>
+S: 5/2 6/2 7/1 P: nil Arr: 0/0 0/0
+1 errors
+S: 8/3 6/2 9/2 4/1 P: nil Arr: 0/0 0/0
+<nil>
+S: 3/1 P: nil Arr: 0/0 0/0
+false negative
+S: 3/1 P: nil Arr: 0/0 0/0
+false too big
+S: 3/1 P: nil Arr: 0/0 0/0
+false <nil>
+S: 3/1 P: 4/1 Arr: 0/0 0/0
+false <nil>
+S: 3/1 P: 6/2 Arr: 0/0 0/0
+false <nil>
+S: 3/1 P: 9/1 Arr: 0/0 0/0
+<nil>
+S: 3/1 P: 9/1 Arr: 1/1 2/1
+<nil>
+S: 3/1 P: 9/1 Arr: 3/2 2/1
+negative
+S: 3/1 P: 9/1 Arr: 0/0 0/0

@@ -251,6 +251,7 @@ func (t *translator) planReflectMut() {
 			t.planReflHelper(fn, mutFn)
 		}
 	}
+	t.planReflInPlace(func(v *types.Var) bool { return mutRoots[find(v)] })
 	for _, k := range order {
 		if !mutRoots[find(k)] {
 			continue
@@ -266,6 +267,8 @@ func (t *translator) planReflectMut() {
 					continue
 				}
 				t.rmValueOf[k] = true
+			case reflMakers[name] && t.rb.ipCtor[k] != nil:
+				reported[k] = true // in place or new: reflinplace.go
 			case reflMakers[name]:
 				// an owned anchor (0075 decisions 1 and 8)
 				reported[k] = true
@@ -279,7 +282,7 @@ func (t *translator) planReflectMut() {
 	}
 	t.planVarAnchors()
 	for as := range t.rb.selfApp {
-		if t.rb.varAnchor[t.varOf(as.Lhs[0])] == nil {
+		if v := t.varOf(as.Lhs[0]); t.rb.varAnchor[v] == nil && t.rb.inPlace[v] == nil {
 			delete(t.rb.selfApp, as) // not built here: reported below
 		}
 	}
@@ -356,8 +359,8 @@ func (t *translator) planReflSetArgs(reported map[*ast.CallExpr]bool) {
 				}
 				return true
 			}
-			if !t.reflMutExpr(recv) {
-				return true
+			if !t.reflMutExpr(recv) || t.rb.ipStore[call] != nil {
+				return true // in place or new: emitted by genReflInPlace
 			}
 			if reflSetters[name] && t.reflNotAddressable(call, recv, name) {
 				return true
@@ -539,6 +542,7 @@ func (t *translator) reflPureNav(e ast.Expr) bool {
 func (t *translator) genReflectMut(f *ast.File) {
 	t.genReflBuild(f)
 	t.genReflHelpers(f)
+	t.genReflInPlace(f)
 	if len(t.rmVars) == 0 && len(t.rmValueOf) == 0 {
 		return
 	}

@@ -408,6 +408,32 @@ same reflect.Value: GBC cannot pass two settable Values of one place to
 a function". `decodeBasic` (`elem := val.Elem()`, read-only, or a new
 copy) also stays reported. Its read-only side would need B7's clone.
 
+Implementation (M92 T4, translator: `internal/translate/reflinplace.go`).
+Defaults taken under the human's delegation of 2026-12-10 (pending
+review):
+
+* A candidate is a local `Value` variable declared with `v := target`
+  (a variable), whose other assignments are all `v = C` with `C`
+  `reflect.New(t)`, `reflect.New(t).Elem()`, `reflect.Indirect(reflect.New(t))`,
+  `MakeSlice`, `MakeMap` or `MakeMapWithSize` (not `Zero`: Go cannot
+  fill it), plus `v = reflect.Append(v, e)` (decision 6, in place); the
+  target is not assigned after; exactly one `target.Set(v)` is a
+  statement of the declaration's block, after every constructor.
+  Anything else keeps the reports of T2 and 0057.
+* Emitted: `var _a any` and `_f := false` before the declaration, `v :=
+  target.Reborrow()`; each `v = C` becomes `_a = C; v =
+  reflect.MutValueOf(mut(_a))[.Elem()]; _f = true`; the store becomes
+  `if _f { _x := v.Take(); target.Set(_x) }`. The anchor is nil until a
+  constructor runs; replacing the target's old value drops it once.
+* On the in-place path `reflect.Append` appends to the target directly
+  (Go stores the grown slice at the end): the same result unless the
+  function is left by a panic between the append and the store.
+* Reported: the variable and its target passed to one call (`val and
+  valMap may be the same reflect.Value: GBC cannot pass two settable
+  Values of one place to a function`), a use of the variable after the
+  store (`valSlice is used after it was stored into val by Set`).
+  `decodeBasic`'s read-only-or-new `elem` keeps today's report.
+
 ### 4. Read-only uses of a constructor (B5)
 
 **Decided (delegated, 2026-12-09).** The constructor gets an anchor that lives as

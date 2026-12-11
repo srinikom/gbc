@@ -1,7 +1,7 @@
 # Progress: M92-reflect-build-then-store
 
 ## Current State  (rewritten each session)
-T1 done (2026-12-11, lane f): `reflect.MutValue.Take` in the library and runtime, GBC-syntax run/fail/panic fixtures. T2 done (2026-12-11): translator anchors, Take on stores, `Value.Equal`. T3 done (2026-12-11): helpers returning `MutValue[a]` (internal/translate/reflhelper.go). Next ready task: T4 (in place or new), then T5.
+T1 done (2026-12-11, lane f): `reflect.MutValue.Take` in the library and runtime, GBC-syntax run/fail/panic fixtures. T2 done (2026-12-11): translator anchors, Take on stores, `Value.Equal`. T3 done (2026-12-11): helpers returning `MutValue[a]` (internal/translate/reflhelper.go). T4 done (2026-12-11): in-place-or-new variables (internal/translate/reflinplace.go). Next ready task: T5 (corpus re-run, close-out docs, make check).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (the human, soundness): 0075 decision 1 (B): each reflect constructor result has an owned anchor; a store consumes a built Value with `MutValue.Take()` (moves the value out, leaves a zero value; creatable places only); a built Value used after its store is rejected.
@@ -17,6 +17,7 @@ T1 done (2026-12-11, lane f): `reflect.MutValue.Take` in the library and runtime
 
 - 2026-12-11 (T2, default taken under the human's delegation of 2026-12-10 (pending review)): anchors are hoisted temporaries in the constructor's statement's block; a constructor assigned with `=` to a variable of an outer block is reported (no function-scope anchor; go-querystring's read-only `sv` stays reported); Take emitted in place, not hoisted; stores from parameters keep 0057's reports; `Zero(t).Interface() == v.Interface()` becomes `v.Equal(...)` with a new `reflect.Value.Equal` (GBC compares no interface values); mixed `var` specs split into one `var` per name.
 - 2026-12-11 (T3, default taken under the human's delegation of 2026-12-10 (pending review)): helper results traced through locals, navigation, Indirect, ValueOf of a pointer/interface parameter and other helpers to exactly one parameter, which alone names the lifetime (other parameters untied); methods keep the elided lifetime (no method lifetime parameters in GBC); named results and two Value results reported; `return x` of a local navigation of the source with constant arguments in a function that sets nothing becomes the navigation (the reborrow cannot be returned); a helper's result is taken to be its argument when deciding unaddressable-setter reports (conservative); toml's `indirect` stays reported because of its `v.Addr()` return (M106).
+- 2026-12-11 (T4, default taken under the human's delegation of 2026-12-10 (pending review)): candidates are `v := target` (a := declaration) plus constructor assignments (not Zero) and in-place appends, one `target.Set(v)` statement in the declaration's block after them, target never reassigned; the anchor is a nil `any` declared before the variable; on the in-place path `reflect.Append` appends to the target directly (differs from Go only if a panic leaves the function between the append and the store); the variable passed with its target to a call, and a use after the store, are reported.
 
 ## Blockers
 - (none)
@@ -27,6 +28,7 @@ T1 done (2026-12-11, lane f): `reflect.MutValue.Take` in the library and runtime
 
 - 2026-12-11 (lane f): T2 done: internal/translate/reflbuild.go, reflect.Value.Equal (runtime vEqual, codegen reflectEq), run fixture reflect_build (gocompat), translate fixture and fail fixture reflect_build; driver reflect fixtures, TestGBCSyntax, narrowed sanitize, translate/lower/gotest green; full make check batched.
 - 2026-12-11 (lane f): T3 done: internal/translate/reflhelper.go; run fixture reflect_helpers (gocompat), translate/fail reflect_helpers and reflect_helper_borrow; reflect driver fixtures, narrowed sanitize, translate/lower/gotest/gosrc green; full make check batched.
+- 2026-12-11 (lane f): T4 done: internal/translate/reflinplace.go; run fixture reflect_inplace (gocompat), translate/fail reflect_inplace; reflect driver fixtures, narrowed sanitize, translate/lower/gotest/gosrc green; full make check batched.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
