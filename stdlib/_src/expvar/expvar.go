@@ -41,8 +41,9 @@
 //   - Map.Set stores with one Swap (Go: Load, then LoadOrStore or Store).
 //   - cmdline and memstats are concrete Vars, not Func values;
 //     runtime.ReadMemStats fills only GBC's allocator counters.
-//   - Func's methods are //gbc:unsupported until static function values
-//     reach expvar (M81 T6).
+//   - Func (func_gbc.go) is a static function value (M81 T6, 0081
+//     decision 4 (a)): a named function or a function literal that
+//     captures nothing.
 package expvar
 
 import (
@@ -316,19 +317,8 @@ func (v ref[String]) Set(value ref[string]) {
 	_g7.s = clone(*value)
 }
 
-// Func implements [Var] by calling the function
-// and formatting the returned value using JSON.
-type Func *func() any
-
-//gbc:unsupported "expvar.Func is not provided in GBC yet (M81 T6: static function values)"
-func (f ref[Func] /*gbc:value*/) Value() any {
-	panic("Func.Value is //gbc:unsupported: expvar.Func is not provided in GBC yet (M81 T6: static function values)")
-}
-
-//gbc:unsupported "expvar.Func is not provided in GBC yet (M81 T6: static function values)"
-func (f ref[Func] /*gbc:value*/) String() string {
-	panic("Func.String is //gbc:unsupported: expvar.Func is not provided in GBC yet (M81 T6: static function values)")
-}
+// Func is declared in func_gbc.go (GBC: a static function value) and
+// func.go (Go).
 
 // All published variables.
 var vars Map

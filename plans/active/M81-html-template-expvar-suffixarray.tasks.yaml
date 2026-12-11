@@ -106,8 +106,17 @@ tasks:
       - "run fixture (gocompat): expvar.Func of a named function and of a capture-free literal published and read through /debug/vars from another goroutine; output equal to go run"
       - "fail fixture: expvar.Func of a literal that captures a local, with 0081's message"
       - "make sanitize and make tsan for the new fixture"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane c)"
+    since: 2026-12-11
+    evidence:
+      - "M82 T4 (static function parameters) is done on main (393ebac0)"
+      - "stdlib/gosrc/expvar/func_gbc.go: type Func func(static) any with Go's Value and String (value receivers); Go twin func.go; the //gbc:unsupported marks of T5 removed; lowered by go run ./stdlib/lower expvar"
+      - "run fixture expvar_func (gocompat): expvar.Func of a named function (reading another published variable) and of a capture-free literal published from init, read through /debug/vars served from another goroutine, a Func asserted from Get: TestRunFixtures/expvar_func (user and threads) and TestGoCompat/expvar_func PASS (output equal to go run's)"
+      - "fail fixture expvar_func_capture: Func of a literal capturing a local (0081's message: cannot use a closure that captures start as type expvar.Func in conversion: only named functions and function literals that capture nothing are static function values), of a function variable, and a capturing literal assigned to a Func variable: TestFailFixtures/expvar_func_capture PASS"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/expvar_func$|TestStdDifferentialExpvar$': ok; GBC_SANITIZE=thread ... 'TestRunFixtures/expvar_func$': ok"
+      - "per-task checks (lane c): make fmt-check ok, go vet ./... ok, genroadmap -check ok, go test ./stdlib/lower ./internal/gotest ok, the T5 expvar tests (TestStdDifferentialExpvar, expvar_shared, expvar_var_mutating) ok; stdcov unchanged (Func already counted); docs: limitations, 0014 row, 0080 T6 note, testing.md (run 319, fail 197, 635 ERROR lines)"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T7
     description: "Milestone wrap-up: gocompat fixtures for each package, stdcov, docs/limitations.md, docs/gbc_vs_go.md §10, docs/testing.md counts, docs/stdlib-coverage.md, full make check"
     deps: [T1, T4, T5, T6]

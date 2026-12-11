@@ -211,8 +211,21 @@ guarded key list). Defaults taken under the human's delegation of
   above: the counting allocator does not record the size of a freed
   block. `runtime` joins the translator's summarized packages, so
   `ReadMemStats(&m)` lends `m` mutably.
-* `expvar.Func`'s methods are `//gbc:unsupported` until T6; a
-  conversion of a `Func` to an interface is an error naming T6.
+* `expvar.Func`'s methods were `//gbc:unsupported` until T6.
+
+**Implementation (M81 T6, 2026-12-11).** `Func` is declared in
+`func_gbc.go` as `type Func func(static) any` (0081's static function
+type, M82 T4), with Go's `Value` and `String` (value receivers: a static
+value is Copy); its Go twin `func.go` calls a copy of the receiver so
+that the twin lowers to the same shared modes. A conversion
+`expvar.Func(f)` is checked by 0081's `staticConv`: a named function or
+a capture-free literal is accepted; a literal with captures, a function
+variable or an owning closure is rejected ("cannot use a closure that
+captures start as type expvar.Func in conversion: only named functions
+and function literals that capture nothing are static function
+values"). A `Func` is Copy, Send and Sync, so it is a cloneable `Var`
+and the goroutine serving `/debug/vars` calls it. `cmdline` and
+`memstats` stay concrete Vars (decision 4).
 * `slices.Insert`/`slices.Delete` (0072 decision 12) and
   `http.HandlerFunc`/`HandleFunc` of a named function (M50) were
   already provided; no library change was needed for them.

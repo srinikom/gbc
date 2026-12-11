@@ -1497,7 +1497,10 @@ items: [ROADMAP.md](../ROADMAP.md).
   returns a borrow of the map: `m := new(expvar.Map).Init()` works in a
   function, as a package-level initializer it is rejected (use
   `new(expvar.Map)`, which is already empty, or `NewMap`). `expvar.Func`
-  is rejected (until M81 T6). `runtime.ReadMemStats` (and so the
+  (M81 T6) is a static function value (0081 decision 4 (a)): a named
+  function or a function literal that captures nothing; a literal that
+  captures a variable, a function variable or a closure is rejected
+  where it is converted to `Func`. `runtime.ReadMemStats` (and so the
   `memstats` variable) fills only `Mallocs`, `Frees`, `HeapObjects` and
   `TotalAlloc` from GBC's counting allocator, as the calling goroutine
   sees them (its own allocations and those of goroutines that have
