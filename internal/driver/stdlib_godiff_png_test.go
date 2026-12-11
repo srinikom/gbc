@@ -29,7 +29,8 @@ import (
 // CompressionLevel (and an unknown one), byte for byte (length and CRC),
 // decoded back; an incompressible 300x200 image (several IDAT chunks,
 // stored blocks at NoCompression); invalid sizes; a writer failing after
-// n bytes; an EncoderBufferPool; an unknown and an empty input: output
+// n bytes; an EncoderBufferPool; a reader failing in the IDAT data with
+// an error of its own whose text is png's (its type kept); an unknown and an empty input: output
 // equal to go run's.
 func TestStdDifferentialPNG(t *testing.T) {
 	g := filepath.Join(runtime.GOROOT(), "src", "image")
@@ -179,6 +180,25 @@ func decodeAll(name string, data []byte, full bool) {
 	} else {
 		fmt.Printf("%s: image.DecodeConfig %q: %dx%d %s\n", name, format2, c2.Width, c2.Height, model(c2.ColorModel))
 	}
+}
+
+// lyingReader reads data and then fails with an error of its own type
+// whose text is a png FormatError's.
+type lyingReader struct {
+	mu   sync.Mutex
+	data []byte
+	n    int
+}
+
+func (r *lyingReader) Read(p []byte) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.n >= len(r.data) {
+		return 0, errors.New("png: invalid format: not enough pixel data")
+	}
+	k := copy(p, r.data[r.n:])
+	r.n += k
+	return k, nil
 }
 
 // failWriter fails after n bytes.
@@ -381,6 +401,16 @@ func main() {
 		buf.Reset()
 		err := enc.Encode(&buf, m)
 		fmt.Printf("pool #%d: %s crc=%08x\n", i, errText(err), crc32.ChecksumIEEE(buf.Bytes()))
+	}
+	// a reader failing with png's error text keeps its own error type
+	// (the inflater returns the reader's error)
+	buf.Reset()
+	png.Encode(&buf, images(9, 4, 3)[0])
+	whole := buf.Bytes()
+	for _, cut := range []int{len(whole) / 2, len(whole) - 20, len(whole) - 14} {
+		lr := lyingReader{data: append([]byte(nil), whole[:cut]...)}
+		_, err := png.Decode(&lr)
+		fmt.Printf("lying reader at %d: %s\n", cut, errText(err))
 	}
 	// an unknown format
 	_, f, err := image.Decode(strings.NewReader("GIF89a not really"))

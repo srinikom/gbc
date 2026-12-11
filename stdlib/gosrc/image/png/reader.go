@@ -15,8 +15,10 @@
 //     Read takes a shared receiver), and inflated by a zreader: Go's
 //     zlib.Reader over flatecore with the stream passed to each call
 //     (zlib.NewReader owns its stream in GBC); zlib's and flate's error
-//     values and texts are kept; an idatReader error the inflater
-//     returns again gets its png type back (retype).
+//     values and texts are kept; the idatReader records a FormatError
+//     or UnsupportedError it returns (pngErr), and an error the IDAT
+//     decoding returns with that text is that error again (retype), as
+//     Go's inflater returns the reader's error itself.
 //   - The palette keeps all 256 entries Go's PLTE parsing makes (palette)
 //     with Go's length beside it (npal): Go reslices a pixel's palette up
 //     to its capacity, which GBC cannot do for interface elements; each
@@ -39,7 +41,6 @@ import (
 	"image"
 	"image/color"
 	"io"
-	"strings"
 	"sync"
 )
 
@@ -372,6 +373,10 @@ type idatState struct {
 	crc        uint32
 	idatLength uint32
 	tmp        [8]byte
+	// failed is a copy of the FormatError or UnsupportedError Read
+	// returned (GBC: flatecore returns a stored error again as a copy
+	// with its text only; retype gives it back its type)
+	failed error
 }
 
 // newIdatReader returns an idatReader reading r, in an IDAT chunk with
@@ -383,13 +388,50 @@ func newIdatReader(r io.Reader, crc, length uint32) *idatReader {
 func (d *idatReader) Read(p []byte) (int, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return d.s.read(d.r, p)
+	n, err := d.s.read(d.r, p)
+	if c := pngErr(err); c != nil {
+		d.s.failed = c
+	}
+	return n, err
 }
 
 // decode is d.decodeIDAT(d) (GBC: a borrowing struct's constructor
 // result is used through its methods).
 func (src *idatReader) decode(d *decoder) (image.Image, int, error) {
-	return d.decodeIDAT(src)
+	img, n, err := d.decodeIDAT(src)
+	if err != nil {
+		err = src.retype(err)
+	}
+	return img, n, err
+}
+
+// retype returns the png error Read returned when err is the inflater's
+// copy of it (the same text), else err (GBC: Go's inflater returns the
+// reader's error itself; only an error Read returned is retyped, never
+// one of the caller's reader with the same text).
+func (d *idatReader) retype(err error) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.s.failed != nil && err.Error() == d.s.failed.Error() {
+		return pngErr(d.s.failed)
+	}
+	return err
+}
+
+// pngErr returns a copy of err when it is a FormatError or an
+// UnsupportedError, else nil.
+//
+//gbc:param err=ref
+func pngErr(err error) error {
+	if e, ok := err.(FormatError); ok {
+		v := string(e)
+		return FormatError(v)
+	}
+	if e, ok := err.(UnsupportedError); ok {
+		v := string(e)
+		return UnsupportedError(v)
+	}
+	return nil
 }
 
 // state returns the CRC and the remaining length of the current chunk.
@@ -530,35 +572,12 @@ func (z *zreader) readFull(src io.Reader, buf []byte) (n int, err error) {
 	return n, err
 }
 
-// stickyErr returns z.err again (dupErr), with png's error types
-// (retype).
+// stickyErr returns z.err again (dupErr); an error of the idatReader
+// gets its png type back in idatReader.decode (retype).
 func (z *zreader) stickyErr() error {
 	//gbc:take
 	err, keep := dupErr(z.err)
 	z.err = keep
-	return retype(err)
-}
-
-// retype gives an error the idatReader returned (a FormatError or an
-// UnsupportedError) its type back (GBC: flatecore keeps a stored error
-// it returns again as a copy with its text, an error having one owner;
-// Go's inflater returns the reader's error itself). An error of the
-// caller's reader with the same text would be retyped too.
-func retype(err error) error {
-	if err == nil {
-		return nil
-	}
-	switch err.(type) {
-	case FormatError, UnsupportedError:
-		return err
-	}
-	msg := err.Error()
-	if p := "png: invalid format: "; strings.HasPrefix(msg, p) {
-		return FormatError(msg[len(p):])
-	}
-	if p := "png: unsupported feature: "; strings.HasPrefix(msg, p) {
-		return UnsupportedError(msg[len(p):])
-	}
 	return err
 }
 

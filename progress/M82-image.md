@@ -1,7 +1,7 @@
 # Progress: M82-image
 
 ## Current State  (rewritten each session)
-T1-T4 done (2026-12-10, lane d). T4: static function values `func(static, ...)` (types.StaticFn; checker staticConv, IR copies/makes code pointers, func specs `static`/`+static`); image.RegisterFormat registers a staticCodec, color.ModelFunc returns a modelFunc. Next ready tasks: T5 (gif), T6 (jpeg), then T7. Pending from the coordinator: replace T3's png error retype by message prefix (see Decisions, T4 entries).
+T1-T4 done (2026-12-10, lane d). T4: static function values `func(static, ...)` (types.StaticFn; checker staticConv, IR copies/makes code pointers, func specs `static`/`+static`); image.RegisterFormat registers a staticCodec, color.ModelFunc returns a modelFunc. Next ready tasks: T5 (gif), T6 (jpeg), then T7. T3's png retype by message prefix replaced (maintenance fix 2026-12-10: the idatReader records the png error it returned).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (the human, soundness): 0081 decision 1 (A): `SubImage` returns an owned copy of the bytes Go would share, typed `Image[_]` so it keeps the parent shared-borrowed while it lives; drawing into a sub-image is a translate error; `//gbc:clone` gives an independent copy.
@@ -33,6 +33,7 @@ T1-T4 done (2026-12-10, lane d). T4: static function values `func(static, ...)` 
 - 2026-12-10 (T4, default under the delegation, pending review): static values may be nil (Go's zero value); calling nil panics as a nil `*func` does. A static type cannot return a borrow.
 - 2026-12-10 (T4, default under the delegation, pending review): a package-level interface variable may be initialized by `color.ModelFunc(f)` (0081's accepted example; the result is a model of a static value, Sync); the translator copies such a variable where Go reads it as a value (as for color's predefined models).
 - 2026-12-10 (T4): for a closure value given to a static parameter whose parameter modes also differ, the static error is reported (no mode repair could make it static).
+- 2026-12-10 (maintenance, replaces T3 default 6's mechanism): png retypes only the error its idatReader recorded returning (a copy of the FormatError/UnsupportedError), compared by text with what the inflater returns; a caller's reader error with png's text keeps its type, as in Go.
 
 ## Blockers
 - (none)

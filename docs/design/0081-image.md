@@ -537,7 +537,11 @@ no gate.
   `internal/flatecore` with the stream passed per call (an error of
   the idatReader the inflater keeps comes back as a copy with its
   text, so png gives it its `FormatError` or `UnsupportedError` type
-  back; found by `FuzzPNG`); the palette
+  back; found by `FuzzPNG`. Since 2026-12-10 (maintenance, lane d)
+  the idatReader records a copy of the png error it returned and only
+  an error with that text is retyped; T3's first version retyped any
+  error whose text began with png's prefix, so a caller's reader
+  failing with such a text lost its own type); the palette
   keeps Go's 256-entry backing array and its length (each image gets
   a copy, decision 5); the encoder keeps only owned scratch and the
   compressor (decision 6), replays the compressor's writes in Go's
