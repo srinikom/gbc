@@ -41,6 +41,8 @@ type fileStat struct {
 	size    int64
 	mode    FileMode
 	modTime time.Time
+	dev     int64 // for SameFile
+	ino     int64
 }
 
 func (fs *fileStat) Name() string       { return fs.name }
@@ -136,6 +138,8 @@ func statInfo(b []byte, name string) FileInfo {
 		size:    le64(b, 16),
 		mode:    modeFromUnix(le64(b, 8)),
 		modTime: time.Unix(le64(b, 24), le64(b, 32)),
+		dev:     le64(b, 40),
+		ino:     le64(b, 48),
 	}
 }
 

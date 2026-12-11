@@ -1435,7 +1435,18 @@ items: [ROADMAP.md](../ROADMAP.md).
   repeat or miss entries); `Getwd` does not consult `$PWD`; `RemoveAll`
   is the portable recursive version (Go uses `*at` calls on Linux);
   `io.Copy` does not use `WriterTo`/`ReaderFrom`; temporary names come
-  from a time/pid hash, not Go's random source. context (M39, 0035 decision 6): `Value` returns a borrow
+  from a time/pid hash, not Go's random source. Since M99 T4:
+  `File.ReadFrom`/`WriteTo` are an `io.Copy` loop (no `copy_file_range`/
+  `splice`/`sendfile`: the same bytes; when both ends are files and the
+  source is closed the error names the source's `read`, where Go's
+  splice path reports the destination's `write`); `Readdir`/
+  `Readdirnames` share `ReadDir`'s re-reading; `os` errors wrap
+  `os.Errno`, not `syscall.Errno`, and `errors.Is` compares interface
+  values by identity, so `errors.Is(err, syscall.EPIPE)` (or any
+  `syscall.Errno` target) is false where Go's is true; a write to a pipe
+  whose reader is gone returns `EPIPE` (SIGPIPE is blocked on the
+  writing thread for the call, as Go ignores it outside descriptors 1
+  and 2). context (M39, 0035 decision 6): `Value` returns a borrow
   (`ref[any]`); keys must be basic types or empty structs; `Cause`
   returns a program's cause wrapped (`errors.Is` works, `==` does not);
   a `CancelFunc` cannot be passed where a `*func()` is expected (named

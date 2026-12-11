@@ -74,8 +74,16 @@ tasks:
       - "differential test against Go: Readdir/Readdirnames with n <= 0 and n > 0 across calls (sorted output where Go's order is unspecified), ReadFrom/WriteTo between files and a pipe, Pipe round trips and EOF after Close, Expand/ExpandEnv (${}, $1, unknown, special names), Clearenv, UserCacheDir/UserConfigDir with XDG variables set and unset, SameFile on links and copies, IsTimeout/NewSyscallError values, Chmod/Chown errors"
       - "fail fixture: a Pipe end used after it moved into a goroutine (use of moved value)"
       - "make sanitize for the new tests"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent (lane b)
+    since: 2026-12-10
+    evidence:
+      - "externs (stdlib/gosrc/os/extern_gbc.go, runtime/gbc_std.h): sysPipe (pipe2 O_CLOEXEC; two descriptors in one int), sysFchdir, sysFchmod, sysFchown (integers in, 0 or -errno out), sysClearenv (under the environment lock); the stat buffer gains st_dev/st_ino (SameFile); each documented; TestNoGCDependencies ok with run/os_pipe_dirnames.go added (allows fchdir, fchmod, fchown, clearenv, sigaddset, sigismember, sigprocmask, sigtimedwait: SIGPIPE blocked around non-regular writes so a pipe without a reader returns EPIPE as in Go)"
+      - "differential tests internal/driver/stdlib_godiff_os_test.go: TestStdDifferentialOsFiles (Readdir/Readdirnames n <= 0 and n > 0 across calls and after ReadDir, sorted; on a file; ReadFrom/WriteTo between files, a reader, stdout and pipes; Pipe round trips through goroutines, EOF and reads after Close, write after the read end closed (EPIPE); File.Chdir/Chmod (setuid/setgid/sticky)/Chown and errors (closed, ENOTDIR, EPERM); SameFile on paths, File.Stat, a copy, DirEntry.Info, /proc/self/cwd vs . (link followed) and Lstat; IsPathSeparator, IsTimeout, NewSyscallError, SyscallError.Timeout) and TestStdDifferentialOsEnv (Expand/ExpandEnv with ${}, $1, $*, unknown, bad syntax; Clearenv; UserCacheDir/UserConfigDir with XDG absolute, relative, empty, HOME unset): ok"
+      - "fail fixture testdata/fail/os_pipe_moved.go: a Pipe end used after it moved into a goroutine (as an argument and as a capture): 'w is used after it was moved' / 'r2 is used after it was moved'; TestFailFixtures/os_pipe_moved ok"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialOs(Files|Env)$' ok; GBC_SANITIZE=thread setarch -R ... -run 'TestStdDifferentialOsFiles$' ok; run fixture os_pipe_dirnames (gocompat) TestRunFixtures/TestGoCompat ok, with GBC_SANITIZE=1 and =thread ok (narrowed per human 2026-12-10)"
+      - "checks: make fmt-check, go vet ./..., genroadmap -check ok; go test ./stdlib/lower ok; go test ./internal/driver -run TestGBCSyntax ok (runtime changed); TestRunFixtures/(os_files|std_os|exec_commands|os_runtime_extras|signal_notify) ok; go run ./scripts/stdcov (os 66 -> 84 / 131); go test ./internal/gotest re-run after rebasing on 717012c3 (the testing.M failure was main's, fixed there)"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T5
     description: "0078 decision 4 (second half): os Chmod, Chown, Lchown, Chtimes, Link, Symlink, Readlink; DirFS (Open, ReadFile, ReadDir, Stat, Lstat, ReadLink) and CopyFS; io/fs ReadLinkFS, Lstat and ReadLink, which DirFS implements"
     deps: [T4]

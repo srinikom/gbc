@@ -234,12 +234,29 @@ static int64_t gbc_std_os_sysRead(int64_t fd, gbc_sbview p, bool direct) {
 	GBC_SYSCALL_EXIT(direct);
 	return n < 0 ? -e : (int64_t)n;
 }
-/* writes all of p[0:n]: the count, or -errno */
+#ifdef GBC_THREADS
+#define GBC_SIGMASK pthread_sigmask
+#else
+#define GBC_SIGMASK sigprocmask
+#endif
+/* writes all of p[0:n]: the count, or -errno. A pipe or FIFO other than
+ * descriptors 1 and 2 whose reader is gone returns EPIPE instead of
+ * killing the process with SIGPIPE, as Go's (os.Pipe, M99 T4): SIGPIPE is
+ * blocked on this thread around the write and a SIGPIPE the write raised
+ * is taken back. */
 static int64_t gbc_std_os_writeAll(int64_t fd, const uint8_t *p, int64_t n, bool direct) {
 	if (fd == 1 || fd == 2) fflush(stdout); /* keep order with fmt.Print */
 	int64_t done = 0;
 	int e = 0;
 	GBC_SYSCALL_ENTER(direct);
+	sigset_t pipeset, old;
+	bool masked = !direct && fd > 2;
+	if (masked) {
+		sigemptyset(&pipeset);
+		sigaddset(&pipeset, SIGPIPE);
+		GBC_SIGMASK(SIG_BLOCK, &pipeset, &old);
+		masked = !sigismember(&old, SIGPIPE); /* already blocked: leave it */
+	}
 	while (done < n) {
 		ssize_t w = write((int)fd, p + done, (size_t)(n - done));
 		if (w < 0) {
@@ -248,6 +265,13 @@ static int64_t gbc_std_os_writeAll(int64_t fd, const uint8_t *p, int64_t n, bool
 			break;
 		}
 		done += w;
+	}
+	if (masked) {
+		if (e == EPIPE) {
+			struct timespec zero = {0, 0};
+			while (sigtimedwait(&pipeset, NULL, &zero) < 0 && errno == EINTR) {}
+		}
+		GBC_SIGMASK(SIG_SETMASK, &old, NULL);
 	}
 	GBC_SYSCALL_EXIT(direct);
 	return e ? -e : done;
@@ -344,7 +368,7 @@ static void gbc_std_put64(gbc_buf *b, int64_t v) {
 	for (int i = 0; i < 8; i++) x[i] = (uint8_t)((uint64_t)v >> (8 * i));
 	gbc_buf_write(b, x, 8);
 }
-/* stat/lstat/fstat: [errno, st_mode, size, mtime s, mtime ns] as
+/* stat/lstat/fstat: [errno, st_mode, size, mtime s, mtime ns, dev, ino] as
  * little-endian int64s (errno 0 on success) */
 static gbc_sbytes gbc_std_os_statbuf(int r, int e, const struct stat *st) {
 	gbc_buf b = {0};
@@ -353,6 +377,8 @@ static gbc_sbytes gbc_std_os_statbuf(int r, int e, const struct stat *st) {
 	gbc_std_put64(&b, r < 0 ? 0 : (int64_t)st->st_size);
 	gbc_std_put64(&b, r < 0 ? 0 : (int64_t)st->st_mtim.tv_sec);
 	gbc_std_put64(&b, r < 0 ? 0 : (int64_t)st->st_mtim.tv_nsec);
+	gbc_std_put64(&b, r < 0 ? 0 : (int64_t)st->st_dev); /* os.SameFile */
+	gbc_std_put64(&b, r < 0 ? 0 : (int64_t)st->st_ino);
 	return gbc_std_bytes_from_buf(&b);
 }
 static gbc_sbytes gbc_std_os_sysStat(const gbc_string *path, bool follow) {
@@ -498,6 +524,32 @@ static int64_t gbc_std_os_sysPwrite(int64_t fd, gbc_sbview p, int64_t off, bool 
 	return e ? -e : done;
 }
 static inline int64_t gbc_std_os_sysGetpid(void) { return (int64_t)getpid(); }
+/* M99 T4 (docs/design/0078-os-net-http-slog-coverage.md decision 4) */
+static void gbc_std_os_sysClearenv(void) {
+	GBC_ENV_LOCK();
+	clearenv();
+	GBC_ENV_UNLOCK();
+}
+static int64_t gbc_std_os_sysFchdir(int64_t fd) { return fchdir((int)fd) < 0 ? -errno : 0; }
+static int64_t gbc_std_os_sysFchmod(int64_t fd, uint32_t mode) {
+	int r;
+	do r = fchmod((int)fd, (mode_t)mode);
+	while (r < 0 && errno == EINTR);
+	return r < 0 ? -errno : 0;
+}
+static int64_t gbc_std_os_sysFchown(int64_t fd, int64_t uid, int64_t gid) {
+	int r;
+	do r = fchown((int)fd, (uid_t)uid, (gid_t)gid);
+	while (r < 0 && errno == EINTR);
+	return r < 0 ? -errno : 0;
+}
+/* os.Pipe: read end | write end << 32, both close-on-exec; or -errno */
+static int64_t gbc_std_os_sysPipe(void) {
+	int fds[2];
+	if (pipe2(fds, O_CLOEXEC) < 0) return -errno;
+	__atomic_add_fetch(&gbc_fds_open, 2, __ATOMIC_RELAXED);
+	return (int64_t)fds[0] | ((int64_t)fds[1] << 32);
+}
 /* ---- os/exec and syscall (docs/design/0036-files-processes.md
  * decisions 5 and 6) ---- */
 

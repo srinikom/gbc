@@ -159,3 +159,23 @@ func sysExecutable() string {
 func sysRandom() int64 {
 	panic("os: sysRandom is implemented by the GBC runtime")
 }
+
+func sysClearenv() {
+	panic("os: sysClearenv is implemented by the GBC runtime")
+}
+
+func sysFchdir(fd int) int {
+	panic("os: sysFchdir is implemented by the GBC runtime")
+}
+
+func sysFchmod(fd int, mode uint32) int {
+	panic("os: sysFchmod is implemented by the GBC runtime")
+}
+
+func sysFchown(fd int, uid int, gid int) int {
+	panic("os: sysFchown is implemented by the GBC runtime")
+}
+
+func sysPipe() int {
+	panic("os: sysPipe is implemented by the GBC runtime")
+}

@@ -17,7 +17,7 @@ func sysArgc() int
 func sysArg(i int) string
 func sysExit(code int)
 
-func sysStat(path ref[string], follow bool) []byte // [errno, st_mode, size, mtime s, ns]
+func sysStat(path ref[string], follow bool) []byte // [errno, st_mode, size, mtime s, ns, dev, ino]
 func sysFstat(fd int) []byte
 func sysReadDir(path ref[string]) []byte // [errno] then (type byte, name, NUL)...
 func sysFReadDir(fd int) []byte
@@ -39,3 +39,10 @@ func sysGetpid() int
 func sysHostname() string
 func sysExecutable() string
 func sysRandom() int64
+
+// M99 T4 (0078 decision 4)
+func sysClearenv()
+func sysFchdir(fd int) int
+func sysFchmod(fd int, mode uint32) int
+func sysFchown(fd int, uid int, gid int) int
+func sysPipe() int // read end | write end << 32, both close-on-exec; or -errno

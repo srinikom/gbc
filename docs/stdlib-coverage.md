@@ -5,7 +5,7 @@
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
 * Packages: GBC provides 125 of Go's 176 public packages (120 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 2510 of 3348 (75%), not counting `syscall`.
+* Functions and methods of the lowered packages: 2528 of 3348 (76%), not counting `syscall`.
 * Out of scope by design: 11 packages; not provided yet: 41.
 
 ## Lowered packages
@@ -102,7 +102,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `net/smtp` | 18 / 20 | 90% | 3 / 3 | 0 |
 | `net/textproto` | 32 / 33 | 97% | 7 / 7 | 11 |
 | `net/url` | 33 / 40 | 82% | 6 / 6 | 0 |
-| `os` | 66 / 131 | 50% | 10 / 12 | 4 |
+| `os` | 84 / 131 | 64% | 10 / 12 | 5 |
 | `os/exec` | 14 / 16 | 88% | 3 / 3 | 2 |
 | `os/signal` | 6 / 6 | 100% | 0 / 0 | 0 |
 | `os/user` | 10 / 10 | 100% | 6 / 6 | 0 |
@@ -311,7 +311,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### os
 
-`Chmod`, `Chown`, `Chtimes`, `Clearenv`, `CopyFS`, `DirFS`, `Expand`, `ExpandEnv`, `File.Chdir`, `File.Chmod`, `File.Chown`, `File.ReadFrom`, `File.Readdir`, `File.Readdirnames`, `File.SetDeadline`, `File.SetReadDeadline`, `File.SetWriteDeadline`, `File.SyscallConn`, `File.WriteTo`, `FindProcess`, `IsPathSeparator`, `IsTimeout`, `Lchown`, `Link`, `NewSyscallError`, `OpenInRoot`, `OpenRoot`, `Pipe`, `Process.Release`, `Process.Wait`, `Process.WithHandle`, `ProcessState.Sys`, `ProcessState.SysUsage`, `ProcessState.SystemTime`, `ProcessState.UserTime`, `Readlink`, `Root.Chmod`, `Root.Chown`, `Root.Chtimes`, `Root.Close`, `Root.Create`, `Root.FS`, `Root.Lchown`, `Root.Link`, `Root.Lstat`, `Root.Mkdir`, `Root.MkdirAll`, `Root.Name`, `Root.Open`, `Root.OpenFile`, `Root.OpenRoot`, `Root.ReadFile`, `Root.Readlink`, `Root.Remove`, `Root.RemoveAll`, `Root.Rename`, `Root.Stat`, `Root.Symlink`, `Root.WriteFile`, `SameFile`, `StartProcess`, `Symlink`, `SyscallError.Timeout`, `UserCacheDir`, `UserConfigDir`
+`Chmod`, `Chown`, `Chtimes`, `CopyFS`, `DirFS`, `File.SetDeadline`, `File.SetReadDeadline`, `File.SetWriteDeadline`, `File.SyscallConn`, `FindProcess`, `Lchown`, `Link`, `OpenInRoot`, `OpenRoot`, `Process.Release`, `Process.Wait`, `Process.WithHandle`, `ProcessState.Sys`, `ProcessState.SysUsage`, `ProcessState.SystemTime`, `ProcessState.UserTime`, `Readlink`, `Root.Chmod`, `Root.Chown`, `Root.Chtimes`, `Root.Close`, `Root.Create`, `Root.FS`, `Root.Lchown`, `Root.Link`, `Root.Lstat`, `Root.Mkdir`, `Root.MkdirAll`, `Root.Name`, `Root.Open`, `Root.OpenFile`, `Root.OpenRoot`, `Root.ReadFile`, `Root.Readlink`, `Root.Remove`, `Root.RemoveAll`, `Root.Rename`, `Root.Stat`, `Root.Symlink`, `Root.WriteFile`, `StartProcess`, `Symlink`
 
 ### os/exec
 

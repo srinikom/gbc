@@ -379,6 +379,25 @@ borrow the other stream for the call (an `io.Copy` loop; Go's
 `DirFS(dir)` returns an owned `fs.FS` holding a copy of `dir`; its
 `Open` returns an owned `fs.File` (an `*os.File`).
 
+**Implemented (M99 T4, 2026-12-10): the first half.**
+`stdlib/gosrc/os/filemore.go` and `env.go`; externs `sysPipe`
+(`pipe2(O_CLOEXEC)`), `sysFchdir`, `sysFchmod`, `sysFchown`,
+`sysClearenv` (under the environment lock); the stat buffer gains
+`st_dev`/`st_ino` for `SameFile`. `Pipe`'s ends are named `|0`/`|1`
+(Go's) and are not regular files, so their I/O takes the system-call
+handoff. A write to a pipe, FIFO or socket other than descriptors 1
+and 2 blocks SIGPIPE on the writing thread for the call and takes back
+a SIGPIPE the write raised, so a pipe whose reader is gone returns
+`EPIPE` as in Go (where SIGPIPE is ignored outside 1 and 2).
+`ReadFrom`/`WriteTo` borrow the other stream for an `io.Copy` loop;
+`Readdir`/`Readdirnames` share `ReadDir`'s position (`Readdir`
+`Lstat`s each entry, skipping vanished ones; both never return nil).
+`os.Errno` gains `Timeout` (`EAGAIN`, `ETIMEDOUT`, as `syscall.Errno`'s)
+for `IsTimeout`. `ExpandEnv` passes a literal calling `Getenv` (a
+function value would make `Getenv` take an owned string).
+`TestNoGCDependencies` allows `fchdir`, `fchmod`, `fchown`, `clearenv`,
+`sigaddset`, `sigismember`, `sigprocmask`, `sigtimedwait`.
+
 ```go
 r, w, _ := os.Pipe()          // accepted: two owners
 w.Write([]byte("x")); w.Close()
