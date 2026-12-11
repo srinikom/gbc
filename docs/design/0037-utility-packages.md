@@ -321,7 +321,11 @@ decisions above change as follows; the rest stands.
   (`testdata/run/slog_attr_args.go`), and `Handler` is Go's interface:
   owning text and JSON handlers implement it, custom handlers and
   `MultiHandler` work, and the borrowing handler above is
-  `BorrowingHandler[a]` over a `bytes.Buffer`.
+  `BorrowingHandler[a]` over a `bytes.Buffer`. *Amended (M99 T12, 0078
+  decision 8):* `Default`, `SetDefault` (of an owning logger; the
+  standard logger's entries then go through its handler, by the GBC-only
+  `log.Sink`), `ReplaceAttr`, `AddSource` and `Record.PC`/`Source`
+  (from the call sites gbc translate passes) are provided.
 * **Decision 5 unchanged** (`%E` like `%e`, `%G` like `%g`; `%p` on
   reference-like values only). *As implemented (T11):* `%p` takes a
   box, reference, `rc`/`arc`, slice or view (its elements), map or

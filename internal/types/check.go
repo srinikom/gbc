@@ -1219,6 +1219,15 @@ func (c *checker) funcDecl(fd *ast.FuncDecl) *Func {
 				f.Site = &Var{Name: "callsite", Type: NewRef(TString), Pos: cm.Pos(), ID: c.id(), Param: true, Owner: f}
 			case "//gbc:helper":
 				f.Helper = true
+			default:
+				if rest, ok := strings.CutPrefix(cm.Text, "//gbc:static "); ok {
+					if name, why, ok := strings.Cut(rest, ": "); ok {
+						if f.Static == nil {
+							f.Static = map[string]string{}
+						}
+						f.Static[name] = why
+					}
+				}
 			}
 		}
 	}

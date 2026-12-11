@@ -673,6 +673,7 @@ func (c *funcChecker) checkBlock(b ir.BlockID, ls loanState, liveOutB bitset) {
 			}
 			c.checkAccess(a, ls, holders)
 		}
+		c.checkStatic(ls, s)
 		var ev []storeEvent
 		c.loanTransfer(ls, s, &ev)
 		c.checkStores(ev)
@@ -870,4 +871,54 @@ func (c *funcChecker) throughRef(p ir.Place) bool {
 		t = ir.ProjType(t, pr)
 	}
 	return false
+}
+
+// checkStatic checks the arguments of a call to a function that keeps
+// one in a package-level variable (types.Func.Static, //gbc:static): the
+// argument (for a reference parameter, the value it points to) may hold
+// no loan of a local. Data a parameter borrows from the caller (origin
+// pseudo-loans) is not known here and is accepted: the callee checks
+// such values when it runs (slog.SetDefault panics on a borrowing
+// logger), so this check only reports what is certain.
+func (c *funcChecker) checkStatic(ls loanState, s ir.Stmt) {
+	var call *ir.Call
+	var pos token.Pos
+	switch s := s.(type) {
+	case *ir.Eval:
+		call, _ = s.Src.(*ir.Call)
+		pos = s.P
+	case *ir.Assign:
+		call, _ = s.Src.(*ir.Call)
+		pos = s.P
+	}
+	if call == nil || call.Func == nil || len(call.Func.Static) == 0 {
+		return
+	}
+	f := call.Func
+	for i, p := range f.Params {
+		why, ok := f.Static[p.Name]
+		if !ok || i >= len(call.Args) {
+			continue
+		}
+		held := newBitset(len(c.loans))
+		if types.IsRef(p.Type) {
+			c.operandInner(ls, call.Args[i], held)
+		} else {
+			c.operandLoans(ls, call.Args[i], held)
+		}
+		reported := false
+		held.each(func(li int) {
+			l := c.loans[li]
+			if reported || l.origin >= 0 || l.place.Local < 0 {
+				return
+			}
+			reported = true
+			name := f.Name
+			if f.Pkg != nil {
+				name = f.Pkg.Name + "." + name
+			}
+			d := c.errorf(pos, diag.Lifetime, "cannot pass a value that borrows %s to %s: %s", c.placeName(l.place), name, why)
+			c.note(d, l.pos, "%s is borrowed here", c.placeName(l.place))
+		})
+	}
 }

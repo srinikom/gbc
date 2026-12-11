@@ -128,6 +128,14 @@ type Func struct {
 	Site     *Var
 	Helper   bool
 
+	// Static (M99 T12, docs/design/0078-os-net-http-slog-coverage.md
+	// decision 8): //gbc:static name: why, on a standard-library
+	// function, names a parameter whose argument the function keeps in a
+	// package-level variable; the borrow checker rejects an argument that
+	// holds a borrow of a local ("why" explains it). Keyed by parameter
+	// name.
+	Static map[string]string
+
 	// Generics (docs/design/0023-generics.md). Generic is set on a generic
 	// function (never lowered: only its instances are); an instance has
 	// Origin, TArgs and TScope (the scope binding the type parameters).

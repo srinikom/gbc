@@ -1305,6 +1305,15 @@ form is computed when the attribute is made, before the handler is
 known, so a value of another type is also marshalled (once) when only a
 text handler logs it.
 
+M99 T12: every enabled record made by a logging call gbc translate saw
+(its `...At` form) registers its call site in runtime's call-site table
+(`runtime.CallerSite`, 0072 decision 11): a global lock and a linear
+scan of the sites registered so far (an integer compare per site before
+any string compare), for Go's `runtime.Callers`. Disabled levels skip
+it. `HandlerOptions.ReplaceAttr` is called through an `arc` (one
+indirection); a ReplaceAttr that changes what it captures holds its own
+lock per call, serializing the handlers' calls. Not benchmarked.
+
 M42 T8: a program linking `text/template` also gets per-type method
 tables and thunks for template methods. `testdata/run/text_template.go`
 built with `gbc build` (default flags): 655 KB text / 22.6 KB data (`go build`

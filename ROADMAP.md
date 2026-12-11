@@ -6,7 +6,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Active
 
-- [M99-os-net-http-slog-coverage](plans/active/M99-os-net-http-slog-coverage.md): Fill out os, net, net/http and log/slog. Provide the missing members of os, the net address values, net/http handlers, file serving, the 1.22 mux, server lifecycle and log/slog (about 210 by stdcov, 2026-12-09); network I/O split to M101 _(13/15 tasks done; approved 2026-12-09)_
+- [M99-os-net-http-slog-coverage](plans/active/M99-os-net-http-slog-coverage.md): Fill out os, net, net/http and log/slog. Provide the missing members of os, the net address values, net/http handlers, file serving, the 1.22 mux, server lifecycle and log/slog (about 210 by stdcov, 2026-12-09); network I/O split to M101 _(14/15 tasks done; approved 2026-12-09)_
 - [M79-reflection-driven-packages](plans/active/M79-reflection-driven-packages.md): DeepEqual, reflective calls and reflection-driven testing. reflect.DeepEqual, a GBC-only reflect.Func for library calls of run-time functions, testing/quick and testing/slogtest; gob and net/rpc split to M107 _(0/5 tasks done; approved 2026-12-09)_
 - [M82-image](plans/active/M82-image.md): image, color, draw and the gif, jpeg and png codecs. The image packages: Image interfaces over owned pixel buffers, draw, and the three codecs _(5/7 tasks done; approved 2026-12-09)_
 - [M81-html-template-expvar-suffixarray](plans/active/M81-html-template-expvar-suffixarray.md): html/template, expvar and index/suffixarray. html/template over M42's text/template, expvar, index/suffixarray _(3/7 tasks done; approved 2026-12-09)_

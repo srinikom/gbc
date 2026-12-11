@@ -134,21 +134,59 @@ func (l ref[Logger[a]]) Panicln(v ...any) {
 	panic(s)
 }
 
-// The standard logger writes to os.Stderr; its prefix and flags are
-// behind a mutex (a package global, 0013).
+// The standard logger writes to os.Stderr, or to the Sink slog.SetDefault
+// gives it; its prefix, flags and sink are behind a mutex (a package
+// global, 0013).
 type stdState struct {
 	prefix string
 	flag   int
+	sink   arc[Sink] // nil: os.Stderr
 }
 
 var std = mutex(stdState{flag: LstdFlags})
 
-func stdOutput(site ref[string], s ref[string]) error {
+// A Sink receives the standard logger's entries in place of os.Stderr
+// (GBC only: log/slog's SetDefault routes the standard logger through
+// the default slog handler with it, as Go's SetDefault does with
+// log.SetOutput; docs/design/0078-os-net-http-slog-coverage.md decision
+// 8). WriteLog is given one entry, newline-terminated, and is called
+// without the standard logger's lock held.
+type Sink interface {
+	WriteLog(entry view[byte]) error
+}
+
+// SetSink makes s the destination of the standard logger's entries
+// (GBC only, for log/slog; nil: os.Stderr again).
+func SetSink(s arc[Sink]) {
+	g := std.Lock()
+	g.sink = s
+}
+
+// stdEntry formats one entry of the standard logger and returns it with
+// the sink to write it to (nil: os.Stderr), under the lock.
+func stdEntry(site ref[string], s ref[string]) ([]byte, arc[Sink]) {
 	g := std.Lock()
 	b := format(time.Now(), &g.prefix, g.flag, site, s)
+	var k arc[Sink]
+	if g.sink != nil {
+		k = clone(g.sink)
+	}
+	return b, k
+}
+
+func stdOutput(site ref[string], s ref[string]) error {
+	b, k := stdEntry(site, s)
+	if k != nil {
+		return k.WriteLog(b[:])
+	}
 	_, err := os.Stderr.Write(b[:])
 	return err
 }
+
+// OutputSite writes s through the standard logger as Output does, with
+// site ("file.go:line") as the call site Lshortfile and Llongfile print
+// (GBC only: log/slog's default handler gives its record's site).
+func OutputSite(site ref[string], s ref[string]) error { return stdOutput(site, s) }
 
 // Flags returns the output flags for the standard logger.
 func Flags() int {

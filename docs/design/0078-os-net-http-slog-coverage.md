@@ -496,7 +496,7 @@ Level)`, `Handle(ref[context.Context], Record) error`,
 `WithAttrs([]Attr) Handler`, `WithGroup(ref[string]) Handler`);
 `Record` owns its attributes (`NewRecord`, `Add`, `AddAttrs` leaving
 out empty groups, `Attrs` lending each `Attr` to a borrowing callback,
-`NumAttrs`, `Clone`; `PC` is a `uintptr`, 0 until T12). `*TextHandler`,
+`NumAttrs`, `Clone`; `PC` is a `uintptr`, set by T12). `*TextHandler`,
 `*JSONHandler` and `*MultiHandler` are `//gbc:shared arc` handles; the
 text and JSON handlers keep their writer in an `arc[mutex[io.Writer]]`
 shared with the handlers `WithAttrs`/`WithGroup` derive, one `Write`
@@ -628,6 +628,50 @@ enabled levels.
   decision 3): GBC's `log.Logger` borrows its writer, so a function
   cannot return one over a writer it makes. Both wait for an owning
   `log.Logger` (an unresolved question below).
+
+**Implemented (M99 T12, 2026-12-11).** `handler_gbc.go`: the text and
+JSON handlers follow Go's `commonHandler`/`handleState` (built-in
+attributes, preformatted `WithAttrs` attributes, groups opened per
+record, the open groups given to `ReplaceAttr`); the default logger is a
+package-level `mutex[arc[Handler]]` that starts as GBC's
+`defaultHandler` (a `//gbc:shared arc` handle writing through `log`);
+`Default()` returns a `Logger` sharing that arc; `SetLogLoggerLevel`
+is an atomic. Defaults taken under the human's delegation of
+2026-12-10 (pending review): (1) `HandlerOptions.ReplaceAttr` has type
+`arc[*func(sync, groups view[string], a Attr) Attr]`, because the
+constructors borrow the options (decision 6's default (4)) and keep a
+handle of the closure, shared with the handlers `WithAttrs`/`WithGroup`
+derive; gbc translate wraps the value a Go program gives the field in
+`slog.ShareReplaceAttr(...)`, and a literal that is not thread-safe in
+`slog.LockedReplaceAttr(...)` (a fourth `lockedWrappers` entry, listed
+by -explain). (2) Sources: gbc translate rewrites each direct call of a
+logging function or `*Logger` method to its GBC-only `...At` form
+(`InfoAt`, `InfoContextAt`, `LogAt`, `LogAttrsAt`, ... for the package
+and `Logger`) with a `slog.Source{Function, File, Line}` argument (the
+enclosing function's Go name, the file's absolute path and the line, as
+`runtime.Caller(0)`'s sites, 0072 decision 11); the site is registered
+in runtime's call-site table when an enabled record is made, which sets
+`Record.PC`; `Record.Source` reads it back (`FuncForPC`). Method
+values, interface calls, GBC-syntax code and the standard library give
+`PC` 0 (no source, as Go's zero PC). (3) `SetDefault[a](l
+ref[Logger[a]])` stores a clone of the logger's `arc[Handler]`, which
+holds no borrow; since one `Logger` type has both forms (decision 6's
+default (1)), the rejection of a borrowing logger is a checker rule
+rather than a type: `//gbc:static l: ...` on `SetDefault` makes the
+borrow checker reject an argument holding a loan of a local ("cannot
+pass a value that borrows buf to slog.SetDefault: a package-level logger
+cannot hold a borrow: give the handler os.Stdout, os.Stderr or a
+file"), and `SetDefault` panics on a borrowing logger it receives
+through a parameter (whose loans the caller holds). Nothing that could
+dangle is ever stored. (4) The bridge from `log`: the GBC-only
+`log.Sink` interface (`WriteLog(view[byte]) error`, shared receiver),
+`log.SetSink` and `log.OutputSite`; after `SetDefault` (unless the new
+handler is a default handler, as Go) the standard logger's entries go to
+a `handlerWriter` sink, called without `log`'s lock held, as records at
+`SetLogLoggerLevel`'s level, and `log`'s flags become 0. Their `PC` is 0
+(`log`'s call sites carry no function name), where Go captures one when
+`log`'s flags had `Lshortfile` or `Llongfile`. The default handler gives
+`log` its record's site (`file.go:line` from the `PC`).
 
 ### 9. Deadlines without a network poller — Decided (delegated, 2026-12-09): (a) (M101)
 

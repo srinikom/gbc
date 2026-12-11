@@ -5,7 +5,7 @@
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
 * Packages: GBC provides 129 of Go's 176 public packages (124 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 2709 of 3397 (80%), not counting `syscall`.
+* Functions and methods of the lowered packages: 2721 of 3397 (80%), not counting `syscall`.
 * Out of scope by design: 11 packages; not provided yet: 37.
 
 ## Lowered packages
@@ -80,8 +80,8 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `io` | 16 / 44 | 36% | 15 / 27 | 1 |
 | `io/fs` | 38 / 42 | 90% | 12 / 14 | 0 |
 | `io/ioutil` | 7 / 7 | 100% | 0 / 0 | 0 |
-| `log` | 31 / 34 | 91% | 1 / 1 | 0 |
-| `log/slog` | 95 / 108 | 88% | 14 / 15 | 7 |
+| `log` | 31 / 34 | 91% | 1 / 1 | 3 |
+| `log/slog` | 107 / 108 | 99% | 15 / 15 | 29 |
 | `log/syslog` | 12 / 13 | 92% | 2 / 2 | 0 |
 | `maps` | 10 / 10 | 100% | 0 / 0 | 0 |
 | `math` | 46 / 67 | 69% | 0 / 0 | 0 |
@@ -262,7 +262,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### log/slog
 
-`DebugContext`, `Default`, `ErrorContext`, `InfoContext`, `Logger.DebugContext`, `Logger.ErrorContext`, `Logger.InfoContext`, `Logger.WarnContext`, `NewLogLogger`, `Record.Source`, `SetDefault`, `WarnContext`, `With`
+`NewLogLogger`
 
 ### log/syslog
 

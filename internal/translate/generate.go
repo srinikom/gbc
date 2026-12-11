@@ -51,6 +51,7 @@ func (t *translator) generate() []*rendered {
 		t.genRingValues(f)
 		t.genErrWrap(f)
 		t.genCallers(f)
+		t.genSlogSites(f)
 		t.genCmdStreams(f)
 		t.genCopyStrings(f)
 		t.genLentParams(f)

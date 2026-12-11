@@ -946,8 +946,31 @@ items: [ROADMAP.md](../ROADMAP.md).
   `...any` parameter of a function other than fmt's (`l.Printf("%v",
   []int{1})`) is not translated ("interface values own a heap
   value"): format it with `fmt.Sprint` first.
-  `log/slog`: no `ReplaceAttr`, `AddSource`, `Default`/`SetDefault`
-  (M99 T12). `Handler` is Go's interface with shared receivers (M99
+  `log/slog`: `HandlerOptions.ReplaceAttr` is a thread-safe owning
+  closure shared by the handlers (M99 T12, 0078 decision 8; gbc
+  translate writes `slog.ShareReplaceAttr(...)` around the value): one
+  that changes what it captures is called under its own lock
+  (`slog.LockedReplaceAttr`, listed by -explain), so the handlers'
+  calls are serialized; a named function given as `ReplaceAttr` does
+  not translate (write a literal calling it), and neither does a
+  literal that captures a borrow or, written inside the call that
+  makes the handler, a counter it changes and the program reads later
+  (write the options in a statement of their own). `AddSource`,
+  `Record.PC` and `Record.Source` know the logging calls gbc translate
+  sees (it writes the GBC-only `InfoAt(slog.Source{...}, ...)` forms
+  with Go's function name, absolute file and line, registered in
+  runtime's call-site table when the record is made); method values,
+  calls through an interface, GBC-syntax code and the standard
+  library's own calls give records without a source, and so do the
+  `log` package's entries after `SetDefault` (Go gives them one when
+  `log`'s flags had `Lshortfile` or `Llongfile`). `SetDefault` of a
+  logger whose handler borrows a local buffer is rejected where the
+  checker sees the borrow ("a package-level logger cannot hold a
+  borrow") and panics otherwise (a logger received as a parameter);
+  `Default()` returns a logger sharing the default handler, which a
+  later `SetDefault` does not change. After `SetDefault`, `log`'s
+  standard logger writes through the handler as in Go (the GBC-only
+  `log.Sink`); `log.SetOutput` stays unavailable. `Handler` is Go's interface with shared receivers (M99
   T11, 0078 decision 6 (a)): a custom handler whose `Handle` (or other
   method) changes its receiver does not implement it (keep the state
   behind a mutex); a handler cannot return itself where Go returns `h`
@@ -965,7 +988,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   `os.CopyStdFile` handles and `io.Discard` as `io.NewDiscard()` (equal
   but not identical to the globals). `MultiHandler.Handle`'s joined
   error has Go's text, but `errors.Is` does not look inside it.
-  `Record.PC` is 0 (M99 T12). A `Value` owns
+  A `Value` owns
   what it holds (M99 T10, 0078 decision 7 (a)): `slog.Any(k, x)` and
   `AnyValue(x)` take `x` (a later use of `x` needs `//gbc:clone` or a
   cloneable type, as for the `...any` arguments of `Info`), copies of a

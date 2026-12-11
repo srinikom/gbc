@@ -94,6 +94,13 @@ const hex = "0123456789abcdef"
 // escaping; invalid UTF-8 as �).
 func appendJSONString(buf []byte, s string) []byte {
 	buf = append(buf, '"')
+	buf = appendEscapedJSONString(buf, s)
+	return append(buf, '"')
+}
+
+// appendEscapedJSONString appends s escaped as Go's JSON handler does,
+// without the quotes.
+func appendEscapedJSONString(buf []byte, s string) []byte {
 	for i := 0; i < len(s); {
 		b := s[i]
 		if b < utf8.RuneSelf {
@@ -131,7 +138,7 @@ func appendJSONString(buf []byte, s string) []byte {
 		}
 		i += size
 	}
-	return append(buf, '"')
+	return buf
 }
 
 // appendJSONFloat formats f as encoding/json does.

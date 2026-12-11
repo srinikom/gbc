@@ -10,7 +10,11 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"path/filepath"
+	"runtime"
+	"slices"
 	"strconv"
+	"sync/atomic"
 	"time"
 )
 
@@ -23,24 +27,114 @@ type Leveler interface {
 	Level() Level
 }
 
-// HandlerOptions are options for a TextHandler or JSONHandler; a nil
-// *HandlerOptions means the defaults (level Info). Level is read for
-// every record, so a *LevelVar changed later takes effect. AddSource and
-// ReplaceAttr are not provided.
-type HandlerOptions struct {
-	Level Leveler
+// Keys for the built-in attributes the text and JSON handlers write
+// (and pass to HandlerOptions.ReplaceAttr).
+const (
+	// TimeKey is the key used by the built-in handlers for the time
+	// when the log method is called. The associated Value is a
+	// [time.Time].
+	TimeKey = "time"
+	// LevelKey is the key used by the built-in handlers for the level
+	// of the log call. The associated value is a [Level].
+	LevelKey = "level"
+	// MessageKey is the key used by the built-in handlers for the
+	// message of the log call. The associated value is a string.
+	MessageKey = "msg"
+	// SourceKey is the key used by the built-in handlers for the source
+	// file and line of the log call. The associated value is a
+	// *[Source].
+	SourceKey = "source"
+)
+
+// ShareReplaceAttr makes a HandlerOptions.ReplaceAttr value of a
+// thread-safe owning closure (GBC only: gbc translate writes it around
+// the function a Go program gives ReplaceAttr). GBC (0078 decision 8):
+// ReplaceAttr is a thread-safe owning closure (decision 3 (C)), because
+// one handler serves every goroutine that logs, shared behind an arc by
+// the handlers made with the options (which they borrow) and those
+// WithAttrs and WithGroup derive. groups is borrowed for the call.
+func ShareReplaceAttr(f *func(sync, groups view[string], a Attr) Attr) arc[*func(sync, groups view[string], a Attr) Attr] {
+	return arc(f)
 }
 
-// handlerState is what a text or JSON handler knows besides its writer:
-// the attributes With added, already formatted, and the groups
-// WithGroup opened (Go's commonHandler).
+// LockedReplaceAttr makes a thread-safe owning closure of one that is
+// not: each call holds the closure's own lock, so the handlers' calls
+// are serialized (GBC only, 0078 decision 3 (C)'s fallback, which gbc
+// translate writes for a Go ReplaceAttr function that changes what it
+// captures, and lists in -explain). A ReplaceAttr that logs through a
+// handler using it deadlocks.
+func LockedReplaceAttr(f *func(groups view[string], a Attr) Attr) *func(sync, groups view[string], a Attr) Attr {
+	m := mutex(f)
+	return &func(groups view[string], a Attr) Attr {
+		g := m.Lock()
+		return (*g)(groups, a)
+	}
+}
+
+// HandlerOptions are options for a TextHandler or JSONHandler; a nil
+// *HandlerOptions means the defaults (level Info). Level is read for
+// every record, so a *LevelVar changed later takes effect.
+type HandlerOptions struct {
+	// AddSource causes the handler to compute the source code position
+	// of the log statement and add a SourceKey attribute to the output.
+	// (GBC: the position of a logging call gbc translate sees, written
+	// as a Source argument of the ...At form; other records have no
+	// source, as Go's with a zero PC.)
+	AddSource bool
+
+	// Level reports the minimum record level that will be logged.
+	Level Leveler
+
+	// ReplaceAttr is called to rewrite each non-group attribute before
+	// it is logged, as in Go (nil: none). GBC: a arc[*func(sync, groups view[string], a Attr) Attr].
+	ReplaceAttr arc[*func(sync, groups view[string], a Attr) Attr]
+}
+
+// Source describes the location of a line of source code.
+type Source struct {
+	// Function is the package path-qualified function name containing
+	// the source line.
+	Function string `json:"function"`
+	// File and Line are the file name and line number (1-based) of the
+	// source line.
+	File string `json:"file"`
+	Line int    `json:"line"`
+}
+
+// group returns the non-zero fields of s as a group Value.
+func (s ref[Source]) group() Value {
+	var as []Attr
+	if s.Function != "" {
+		as = append(as, String(&"function", &s.Function))
+	}
+	if s.File != "" {
+		as = append(as, String(&"file", &s.File))
+	}
+	if s.Line != 0 {
+		as = append(as, Int(&"line", s.Line))
+	}
+	return groupValue(as)
+}
+
+// isEmpty reports whether s only contains zero fields.
+func (s ref[Source]) isEmpty() bool {
+	return s.Function == "" && s.File == "" && s.Line == 0
+}
+
+// handlerState is what a text or JSON handler knows besides its writer
+// (Go's commonHandler without w and mu).
 type handlerState struct {
-	json   bool
-	level  Level   // minimum level when lv is nil
-	lv     Leveler // HandlerOptions.Level
-	pre    []byte  // attributes from With, formatted (each starts with its separator)
-	groups []string
-	opened int // groups already opened in pre
+	json        bool
+	level       Level   // minimum level when lv is nil
+	lv          Leveler // HandlerOptions.Level
+	addSource   bool
+	pre         []byte   // preformattedAttrs
+	groupPrefix string   // text: the prefix of the groups in pre
+	groups      []string // all groups started from WithGroup
+	opened      int      // the number of groups opened in pre
+
+	// ReplaceAttr (nil: none)
+	rep arc[*func(sync, groups view[string], a Attr) Attr]
 }
 
 // minLevel is the handler's minimum level now.
@@ -58,96 +152,179 @@ func (h ref[handlerState]) clone() handlerState {
 	if h.lv != nil {
 		lv = clone(h.lv)
 	}
-	return handlerState{json: h.json, level: h.level, lv: lv, pre: clone(h.pre), groups: clone(h.groups), opened: h.opened}
+	var rep arc[*func(sync, groups view[string], a Attr) Attr]
+	if h.rep != nil {
+		rep = clone(h.rep)
+	}
+	return handlerState{json: h.json, level: h.level, lv: lv, addSource: h.addSource, rep: rep, pre: clone(h.pre), groupPrefix: clone(h.groupPrefix), groups: clone(h.groups), opened: h.opened}
 }
 
-// keyPrefix is the text handler's prefix for keys in the open groups.
-func (h ref[handlerState]) keyPrefix() string {
-	p := ""
-	for i := range h.groups {
-		p += h.groups[i] + "."
+func (h ref[handlerState]) attrSep() string {
+	if h.json {
+		return ","
 	}
-	return p
+	return " "
 }
 
-// openGroups opens the groups not yet opened (JSON: "g":{).
-func openGroups(buf []byte, json bool, groups view[string], from int) []byte {
-	if !json {
-		return buf
-	}
-	for i := from; i < len(groups); i++ {
-		buf = append(buf, ',')
-		buf = appendJSONString(buf, &groups[i])
-		buf = append(buf, ':', '{')
-	}
-	return buf
+// handleState is Go's handleState: one record (or WithAttrs's
+// attributes) being formatted.
+type handleState struct {
+	buf    []byte
+	sep    string   // separator to write before the next key
+	prefix string   // text: the key prefix of the open groups
+	groups []string // the open groups, given to ReplaceAttr (rep only)
 }
 
-// appendAttr appends a (with its separator) and reports whether it
-// wrote anything, as Go's handleState.appendAttr: the value is resolved
-// first (LogValuers run here, when a record is handled), empty
-// attributes and groups that write nothing are left out. A JSON
-// object's first member has no comma: first.
-func (h ref[handlerState]) appendAttr(buf []byte, a0 ref[Attr], prefix ref[string], first bool) ([]byte, bool) {
-	a := Attr{Key: clone(a0.Key), Value: a0.Value.Resolve()}
+// openGroups opens the groups WithGroup started that pre has not.
+func (h ref[handlerState]) openGroups(s mut[handleState]) {
+	for i := h.opened; i < len(h.groups); i++ {
+		h.openGroup(s, &h.groups[i])
+	}
+}
+
+// openGroup starts a group of attributes with the given name.
+func (h ref[handlerState]) openGroup(s mut[handleState], name ref[string]) {
+	if h.json {
+		h.appendKey(s, name)
+		s.buf = append(s.buf, '{')
+		s.sep = ""
+	} else {
+		s.prefix += *name + "."
+	}
+	if h.rep != nil {
+		s.groups = append(s.groups, clone(*name))
+	}
+}
+
+// closeGroup ends the group with the given name.
+func (h ref[handlerState]) closeGroup(s mut[handleState], name ref[string]) {
+	if h.json {
+		s.buf = append(s.buf, '}')
+	} else {
+		s.prefix = s.prefix[:len(s.prefix)-len(*name)-1]
+	}
+	s.sep = h.attrSep()
+	if h.rep != nil {
+		s.groups = slices.Delete(s.groups, len(s.groups)-1, len(s.groups))
+	}
+}
+
+// appendAttrs appends the attributes and reports whether something was
+// appended.
+func (h ref[handlerState]) appendAttrs(s mut[handleState], as view[Attr]) bool {
+	nonEmpty := false
+	for i := 0; i < len(as); i++ {
+		if h.appendAttr(s, clone(as[i])) {
+			nonEmpty = true
+		}
+	}
+	return nonEmpty
+}
+
+// appendAttr appends a's key and value, as Go's handleState.appendAttr:
+// the value is resolved first (LogValuers run here, when a record is
+// handled), ReplaceAttr rewrites it, empty attributes are left out, a
+// *Source is written as file:line (text) or a group (JSON). It reports
+// whether something was appended.
+func (h ref[handlerState]) appendAttr(s mut[handleState], a Attr) bool {
+	a.Value = a.Value.Resolve()
+	if h.rep != nil && a.Value.kind != KindGroup {
+		a = (*h.rep)(s.groups[:], a)
+		a.Value = a.Value.Resolve()
+	}
 	if a.isEmpty() {
-		return buf, false
+		return false
+	}
+	if a.Value.kind == KindAny {
+		var nv Value
+		src := false
+		if p, ok := a.Value.Any().(*Source); ok {
+			if (*p).isEmpty() {
+				return false
+			}
+			src = true
+			if h.json {
+				nv = (*p).group()
+			} else {
+				fl := fmt.Sprintf("%s:%d", (*p).File, (*p).Line)
+				nv = StringValue(&fl)
+			}
+		}
+		if src {
+			a.Value = nv
+		}
 	}
 	if a.Value.kind == KindGroup {
-		g := a.Value.group()
-		if len(g) == 0 {
-			return buf, false
-		}
-		if a.Key == "" {
-			// an unnamed group's attributes are inlined
-			wrote := false
-			for i := 0; i < len(g); i++ {
-				var w bool
-				buf, w = h.appendAttr(buf, &g[i], prefix, first && !wrote)
-				wrote = wrote || w
+		attrs := a.Value.group()
+		if len(attrs) > 0 {
+			pos := len(s.buf)
+			if a.Key != "" {
+				h.openGroup(s, &a.Key)
 			}
-			return buf, wrote
-		}
-		var b []byte
-		wrote := false
-		if h.json {
-			for i := 0; i < len(g); i++ {
-				var w bool
-				b, w = h.appendAttr(b, &g[i], prefix, !wrote)
-				wrote = wrote || w
+			if !h.appendAttrs(s, attrs) {
+				s.buf = slices.Delete(s.buf, pos, len(s.buf))
+				return false
 			}
-			if !wrote {
-				return buf, false
+			if a.Key != "" {
+				h.closeGroup(s, &a.Key)
 			}
-			if !first {
-				buf = append(buf, ',')
-			}
-			buf = appendJSONString(buf, &a.Key)
-			buf = append(buf, ':', '{')
-			buf = append(buf, b...)
-			return append(buf, '}'), true
 		}
-		p := *prefix + a.Key + "."
-		for i := 0; i < len(g); i++ {
-			var w bool
-			b, w = h.appendAttr(b, &g[i], &p, false)
-			wrote = wrote || w
-		}
-		return append(buf, b...), wrote
+		return true
+	}
+	h.appendKey(s, &a.Key)
+	if h.json {
+		s.buf = appendJSONValue(take(s.buf), &a.Value)
+	} else {
+		s.buf = appendTextValue(take(s.buf), &a.Value)
+	}
+	return true
+}
+
+// appendKey appends the separator, the key (after the open groups'
+// prefix) and = or :.
+func (h ref[handlerState]) appendKey(s mut[handleState], key ref[string]) {
+	s.buf = appendStr(take(s.buf), &s.sep)
+	if len(s.prefix) > 0 {
+		s.buf = appendTwoStrings(take(s.buf), h.json, &s.prefix, key)
+	} else if h.json {
+		s.buf = appendJSONString(take(s.buf), key)
+	} else {
+		s.buf = appendTextString(take(s.buf), key)
 	}
 	if h.json {
-		if !first {
-			buf = append(buf, ',')
-		}
-		buf = appendJSONString(buf, &a.Key)
-		buf = append(buf, ':')
-		return appendJSONValue(buf, &a.Value), true
+		s.buf = append(s.buf, ':')
+	} else {
+		s.buf = append(s.buf, '=')
 	}
-	buf = append(buf, ' ')
-	k := *prefix + a.Key
-	buf = appendTextString(buf, &k)
-	buf = append(buf, '=')
-	return appendTextValue(buf, &a.Value), true
+	s.sep = h.attrSep()
+}
+
+// appendTwoStrings appends x+y as one string, as Go's
+// handleState.appendTwoStrings.
+func appendTwoStrings(buf []byte, json bool, x ref[string], y ref[string]) []byte {
+	if json {
+		buf = append(buf, '"')
+		buf = appendEscapedJSONString(buf, x)
+		buf = appendEscapedJSONString(buf, y)
+		return append(buf, '"')
+	}
+	if !needsQuoting(x) && !needsQuoting(y) {
+		buf = appendStr(buf, x)
+		return appendStr(buf, y)
+	}
+	xy := *x + *y
+	q := strconv.Quote(&xy)
+	return appendStr(buf, &q)
+}
+
+// appendString appends str as a value: quoted when the text handler
+// needs it, always for JSON.
+func (h ref[handlerState]) appendString(s mut[handleState], str ref[string]) {
+	if h.json {
+		s.buf = appendJSONString(take(s.buf), str)
+	} else {
+		s.buf = appendTextString(take(s.buf), str)
+	}
 }
 
 // appendError appends err as Go's handlers do ("!ERROR:..." as a string).
@@ -259,87 +436,159 @@ func unescapeHTML(b view[byte]) []byte {
 	return out
 }
 
-// withAttrs returns the state of h.WithAttrs(as).
+// withAttrs returns the state of h.WithAttrs(as), Go's
+// commonHandler.withAttrs: the attributes are formatted once, here.
 func (h ref[handlerState]) withAttrs(as view[Attr]) handlerState {
 	c := h.clone()
-	var b []byte
-	wrote := false
-	fresh := len(c.groups) > c.opened // the attributes start a JSON object
-	kp := c.keyPrefix()
+	empty := 0
 	for i := 0; i < len(as); i++ {
-		var w bool
-		b, w = c.appendAttr(b, &as[i], &kp, fresh && !wrote)
-		wrote = wrote || w
+		if as[i].Value.isEmptyGroup() {
+			empty++
+		}
 	}
-	if !wrote {
+	if empty == len(as) {
 		return c
 	}
-	c.pre = openGroups(c.pre, c.json, c.groups[:], c.opened)
-	c.opened = len(c.groups)
-	c.pre = append(c.pre, b...)
+	s := c.newHandleState(take(c.pre), &"")
+	s.prefix = clone(c.groupPrefix)
+	if n := len(s.buf); n > 0 {
+		s.sep = c.attrSep()
+		if c.json && s.buf[n-1] == '{' {
+			s.sep = ""
+		}
+	}
+	pos := len(s.buf)
+	c.openGroups(mut(s))
+	if !c.appendAttrs(mut(s), as) {
+		s.buf = slices.Delete(s.buf, pos, len(s.buf))
+	} else {
+		c.groupPrefix = clone(s.prefix)
+		c.opened = len(c.groups)
+	}
+	c.pre = take(s.buf)
 	return c
 }
 
 // withGroup returns the state of h.WithGroup(name).
 func (h ref[handlerState]) withGroup(name ref[string]) handlerState {
 	c := h.clone()
-	if *name != "" {
-		c.groups = append(c.groups, clone(*name))
-	}
+	c.groups = append(c.groups, clone(*name))
 	return c
 }
 
-// format returns one record, newline-terminated: Go's text or JSON
-// handler output, or with def the default handler's ("INFO msg k=v",
-// before log's header).
-func (h ref[handlerState]) format(t ref[time.Time], level Level, msg ref[string], as view[Attr], def bool) []byte {
-	var buf []byte
-	if def {
-		s := level.String()
-		buf = appendStr(buf, &s)
-		buf = append(buf, ' ')
-		buf = appendStr(buf, msg)
-	} else if h.json {
-		buf = appendStr(buf, &`{"time":"`)
-		ts := t.Format(&time.RFC3339Nano)
-		buf = appendStr(buf, &ts)
-		buf = appendStr(buf, &`","level":`)
-		ls := level.String()
-		buf = appendJSONString(buf, &ls)
-		buf = appendStr(buf, &`,"msg":`)
-		buf = appendJSONString(buf, msg)
-	} else {
-		buf = appendStr(buf, &"time=")
-		buf = appendRFC3339Millis(buf, t)
-		buf = appendStr(buf, &" level=")
-		ls := level.String()
-		buf = appendStr(buf, &ls)
-		buf = appendStr(buf, &" msg=")
-		buf = appendTextString(buf, msg)
+// newHandleState starts formatting into buf; with ReplaceAttr the
+// groups already opened in pre are open.
+func (h ref[handlerState]) newHandleState(buf []byte, sep ref[string]) handleState {
+	s := handleState{buf: buf, sep: clone(*sep)}
+	if h.rep != nil {
+		for i := 0; i < h.opened; i++ {
+			s.groups = append(s.groups, clone(h.groups[i]))
+		}
 	}
-	buf = append(buf, h.pre...)
-	var b []byte
-	wrote := false
-	fresh := len(h.groups) > h.opened // the attributes start a JSON object
-	kp := h.keyPrefix()
-	for i := 0; i < len(as); i++ {
-		var w bool
-		b, w = h.appendAttr(b, &as[i], &kp, fresh && !wrote)
-		wrote = wrote || w
+	return s
+}
+
+// appendNonBuiltIns appends the attributes WithAttrs formatted and the
+// record's, in the groups WithGroup started, as Go's.
+func (h ref[handlerState]) appendNonBuiltIns(s mut[handleState], r ref[Record]) {
+	if len(h.pre) > 0 {
+		s.buf = appendStr(take(s.buf), &s.sep)
+		s.buf = append(s.buf, h.pre...)
+		s.sep = h.attrSep()
+		if h.json && h.pre[len(h.pre)-1] == '{' {
+			s.sep = ""
+		}
 	}
 	opened := h.opened
-	if wrote {
-		buf = openGroups(buf, h.json, h.groups[:], h.opened)
+	if len(r.attrs) > 0 {
+		s.prefix += h.groupPrefix
+		pos := len(s.buf)
+		h.openGroups(s)
 		opened = len(h.groups)
-		buf = append(buf, b...)
+		empty := true
+		for i := 0; i < len(r.attrs); i++ {
+			if h.appendAttr(s, clone(r.attrs[i])) {
+				empty = false
+			}
+		}
+		if empty {
+			s.buf = slices.Delete(s.buf, pos, len(s.buf))
+			opened = h.opened
+		}
 	}
 	if h.json {
 		for i := 0; i < opened; i++ {
-			buf = append(buf, '}')
+			s.buf = append(s.buf, '}')
 		}
-		buf = append(buf, '}')
+		s.buf = append(s.buf, '}')
 	}
-	return append(buf, '\n')
+}
+
+// format returns one record of a text or JSON handler, newline-
+// terminated, as Go's commonHandler.handle.
+func (h ref[handlerState]) format(r ref[Record]) []byte {
+	var s handleState
+	if h.json {
+		s.buf = append(s.buf, '{')
+	}
+	// the built-in attributes are in no group
+	if !r.Time.IsZero() {
+		t := r.Time.Round(0)
+		if h.rep == nil {
+			h.appendKey(mut(s), &TimeKey)
+			if h.json {
+				s.buf = append(s.buf, '"')
+				ts := t.Format(&time.RFC3339Nano)
+				s.buf = appendStr(take(s.buf), &ts)
+				s.buf = append(s.buf, '"')
+			} else {
+				s.buf = appendRFC3339Millis(s.buf, &t)
+			}
+		} else {
+			h.appendAttr(mut(s), Time(&TimeKey, t))
+		}
+	}
+	if h.rep == nil {
+		h.appendKey(mut(s), &LevelKey)
+		ls := r.Level.String()
+		h.appendString(mut(s), &ls)
+	} else {
+		h.appendAttr(mut(s), Any(&LevelKey, r.Level))
+	}
+	if h.addSource {
+		src := r.Source()
+		if src == nil {
+			src = new(Source{})
+		}
+		h.appendAttr(mut(s), Any(&SourceKey, src))
+	}
+	if h.rep == nil {
+		h.appendKey(mut(s), &MessageKey)
+		h.appendString(mut(s), &r.Message)
+	} else {
+		h.appendAttr(mut(s), String(&MessageKey, &r.Message))
+	}
+	if h.rep != nil {
+		for i := 0; i < h.opened; i++ {
+			s.groups = append(s.groups, clone(h.groups[i]))
+		}
+	}
+	h.appendNonBuiltIns(mut(s), r)
+	return append(s.buf, '\n')
+}
+
+// formatDefault returns one record of the default handler: Go's
+// defaultHandler.Handle ("INFO msg k=v", before log's header), without
+// the newline log adds.
+func (h ref[handlerState]) formatDefault(r ref[Record]) []byte {
+	var s handleState
+	ls := r.Level.String()
+	s.buf = appendStr(take(s.buf), &ls)
+	s.buf = append(s.buf, ' ')
+	s.buf = appendStr(take(s.buf), &r.Message)
+	s.sep = " "
+	h.appendNonBuiltIns(mut(s), r)
+	return take(s.buf)
 }
 
 // A Handler handles log records produced by a Logger.
@@ -375,7 +624,9 @@ type Record struct {
 	// The level of the event.
 	Level Level
 	// The program counter at the time the record was constructed (0:
-	// unknown).
+	// unknown). GBC: an index into the call-site table of runtime.Caller
+	// (0072 decision 11): the logging call's site when gbc translate saw
+	// the call (the ...At forms), else 0.
 	PC uintptr
 
 	attrs []Attr
@@ -385,6 +636,20 @@ type Record struct {
 // Record.AddAttrs to add attributes to the Record.
 func NewRecord(t time.Time, level Level, msg ref[string], pc uintptr) Record {
 	return Record{Time: t, Message: clone(*msg), Level: level, PC: pc}
+}
+
+// Source returns a new Source for the log event using r's PC, or nil
+// if the PC is zero.
+func (r ref[Record] /*gbc:value*/) Source() *Source {
+	if r.PC == 0 {
+		return nil
+	}
+	f := runtime.FuncForPC(r.PC)
+	if f == nil {
+		return new(Source{})
+	}
+	file, line := f.FileLine(r.PC)
+	return new(Source{Function: f.Name(), File: file, Line: line})
 }
 
 // Clone returns a copy of the record with no shared state.
@@ -430,8 +695,14 @@ func (r mut[Record]) Add(args []any) {
 // newHandlerState is the state of a new text or JSON handler.
 func newHandlerState(opts ref[HandlerOptions, nil], json bool) handlerState {
 	st := handlerState{json: json, level: LevelInfo}
-	if opts != nil && opts.Level != nil {
-		st.lv = clone(opts.Level)
+	if opts != nil {
+		if opts.Level != nil {
+			st.lv = clone(opts.Level)
+		}
+		st.addSource = opts.AddSource
+		if opts.ReplaceAttr != nil {
+			st.rep = clone(opts.ReplaceAttr)
+		}
 	}
 	return st
 }
@@ -450,7 +721,7 @@ func newCommonHandler(w io.Writer, opts ref[HandlerOptions, nil], json bool) com
 
 // handle formats r and writes it, one Write call per record.
 func (h ref[commonHandler]) handle(r ref[Record]) error {
-	b := h.st.format(&r.Time, r.Level, &r.Message, r.attrs[:], false)
+	b := h.st.format(r)
 	g := h.w.Lock()
 	_, err := g.Write(b[:])
 	return err
@@ -574,7 +845,7 @@ func (h ref[BorrowingHandler[a]]) Enabled(ctx ref[context.Context], level Level)
 
 // Handle writes r, one Write call per record.
 func (h ref[BorrowingHandler[a]]) Handle(ctx ref[context.Context], r Record) error {
-	b := h.st.format(&r.Time, r.Level, &r.Message, r.attrs[:], false)
+	b := h.st.format(&r)
 	_, err := h.w.Write(b[:])
 	return err
 }
@@ -765,117 +1036,416 @@ func (l ref[Logger[a]]) Enabled(ctx ref[context.Context], level Level) bool {
 	return l.b.Enabled(ctx, level)
 }
 
+// sitePC is the pc of a logging call's site (0: none): the site is
+// registered in runtime's call-site table, which FuncForPC and
+// Record.Source read.
+func sitePC(src Source) uintptr {
+	if src.Line == 0 {
+		return 0
+	}
+	pc, _, _, _ := runtime.CallerSite(take(src.Function), take(src.File), src.Line)
+	return pc
+}
+
 // log handles a record if its level is enabled: the arguments become
 // attributes (and LogValuers run) only then, as in Go. The handler's
 // error is dropped, as Go's.
-func (l ref[Logger[a]]) log(ctx ref[context.Context], level Level, msg ref[string], args []any) {
+func (l ref[Logger[a]]) log(ctx ref[context.Context], level Level, msg ref[string], args []any, src Source) {
 	if !l.Enabled(ctx, level) {
 		return
 	}
-	r := NewRecord(time.Now(), level, msg, 0)
+	r := NewRecord(time.Now(), level, msg, sitePC(src))
 	r.Add(args)
+	l.handle(ctx, r)
+}
+
+// logAttrs is log for attributes.
+func (l ref[Logger[a]]) logAttrs(ctx ref[context.Context], level Level, msg ref[string], attrs view[Attr], src Source) {
+	if !l.Enabled(ctx, level) {
+		return
+	}
+	r := NewRecord(time.Now(), level, msg, sitePC(src))
+	r.AddAttrs(attrs...)
 	l.handle(ctx, r)
 }
 
 // Log emits a log record with the current time and the given level and
 // message.
 func (l ref[Logger[a]]) Log(ctx ref[context.Context], level Level, msg ref[string], args []any) {
-	l.log(ctx, level, msg, args)
+	l.log(ctx, level, msg, args, Source{})
 }
 
 // LogAttrs is a more efficient version of Logger.Log that accepts only
 // Attrs.
 func (l ref[Logger[a]]) LogAttrs(ctx ref[context.Context], level Level, msg ref[string], attrs ...Attr) {
-	if !l.Enabled(ctx, level) {
-		return
-	}
-	r := NewRecord(time.Now(), level, msg, 0)
-	r.AddAttrs(attrs...)
-	l.handle(ctx, r)
+	l.logAttrs(ctx, level, msg, attrs, Source{})
+}
+
+// LogAt and the other ...At forms are GBC only (0078 decision 8): the
+// logging call with its source position, which gbc translate passes
+// for each logging call it sees (Record.PC, Record.Source, AddSource).
+
+// LogAt is Log at src.
+func (l ref[Logger[a]]) LogAt(src Source, ctx ref[context.Context], level Level, msg ref[string], args []any) {
+	l.log(ctx, level, msg, args, src)
+}
+
+// LogAttrsAt is LogAttrs at src.
+func (l ref[Logger[a]]) LogAttrsAt(src Source, ctx ref[context.Context], level Level, msg ref[string], attrs ...Attr) {
+	l.logAttrs(ctx, level, msg, attrs, src)
 }
 
 // Debug logs at LevelDebug.
 func (l ref[Logger[a]]) Debug(msg ref[string], args []any) {
 	ctx := context.Background()
-	l.log(&ctx, LevelDebug, msg, args)
+	l.log(&ctx, LevelDebug, msg, args, Source{})
+}
+
+// DebugContext logs at LevelDebug with the given context.
+func (l ref[Logger[a]]) DebugContext(ctx ref[context.Context], msg ref[string], args []any) {
+	l.log(ctx, LevelDebug, msg, args, Source{})
+}
+
+// DebugAt is Debug at src.
+func (l ref[Logger[a]]) DebugAt(src Source, msg ref[string], args []any) {
+	ctx := context.Background()
+	l.log(&ctx, LevelDebug, msg, args, src)
+}
+
+// DebugContextAt is DebugContext at src.
+func (l ref[Logger[a]]) DebugContextAt(src Source, ctx ref[context.Context], msg ref[string], args []any) {
+	l.log(ctx, LevelDebug, msg, args, src)
 }
 
 // Info logs at LevelInfo.
 func (l ref[Logger[a]]) Info(msg ref[string], args []any) {
 	ctx := context.Background()
-	l.log(&ctx, LevelInfo, msg, args)
+	l.log(&ctx, LevelInfo, msg, args, Source{})
+}
+
+// InfoContext logs at LevelInfo with the given context.
+func (l ref[Logger[a]]) InfoContext(ctx ref[context.Context], msg ref[string], args []any) {
+	l.log(ctx, LevelInfo, msg, args, Source{})
+}
+
+// InfoAt is Info at src.
+func (l ref[Logger[a]]) InfoAt(src Source, msg ref[string], args []any) {
+	ctx := context.Background()
+	l.log(&ctx, LevelInfo, msg, args, src)
+}
+
+// InfoContextAt is InfoContext at src.
+func (l ref[Logger[a]]) InfoContextAt(src Source, ctx ref[context.Context], msg ref[string], args []any) {
+	l.log(ctx, LevelInfo, msg, args, src)
 }
 
 // Warn logs at LevelWarn.
 func (l ref[Logger[a]]) Warn(msg ref[string], args []any) {
 	ctx := context.Background()
-	l.log(&ctx, LevelWarn, msg, args)
+	l.log(&ctx, LevelWarn, msg, args, Source{})
+}
+
+// WarnContext logs at LevelWarn with the given context.
+func (l ref[Logger[a]]) WarnContext(ctx ref[context.Context], msg ref[string], args []any) {
+	l.log(ctx, LevelWarn, msg, args, Source{})
+}
+
+// WarnAt is Warn at src.
+func (l ref[Logger[a]]) WarnAt(src Source, msg ref[string], args []any) {
+	ctx := context.Background()
+	l.log(&ctx, LevelWarn, msg, args, src)
+}
+
+// WarnContextAt is WarnContext at src.
+func (l ref[Logger[a]]) WarnContextAt(src Source, ctx ref[context.Context], msg ref[string], args []any) {
+	l.log(ctx, LevelWarn, msg, args, src)
 }
 
 // Error logs at LevelError.
 func (l ref[Logger[a]]) Error(msg ref[string], args []any) {
 	ctx := context.Background()
-	l.log(&ctx, LevelError, msg, args)
+	l.log(&ctx, LevelError, msg, args, Source{})
 }
 
-// The default logger writes through the log package's standard logger
-// ("2009/11/10 23:00:00 INFO msg k=v"), at level Info and above.
-var defaultState = mutex(handlerState{level: LevelInfo})
-
-// defaultSnapshot copies the default handler's state, so that no lock
-// is held while values resolve (a LogValue may log) and log writes.
-func defaultSnapshot() handlerState {
-	g := defaultState.Lock()
-	return g.clone()
+// ErrorContext logs at LevelError with the given context.
+func (l ref[Logger[a]]) ErrorContext(ctx ref[context.Context], msg ref[string], args []any) {
+	l.log(ctx, LevelError, msg, args, Source{})
 }
 
-func defaultHandle(level Level, msg ref[string], args []any) {
-	st := defaultSnapshot()
-	if level < st.level {
-		return
+// ErrorAt is Error at src.
+func (l ref[Logger[a]]) ErrorAt(src Source, msg ref[string], args []any) {
+	ctx := context.Background()
+	l.log(&ctx, LevelError, msg, args, src)
+}
+
+// ErrorContextAt is ErrorContext at src.
+func (l ref[Logger[a]]) ErrorContextAt(src Source, ctx ref[context.Context], msg ref[string], args []any) {
+	l.log(ctx, LevelError, msg, args, src)
+}
+
+// The default logger (0078 decision 8): its handler, behind a lock (a
+// package-level variable holding no borrow, 0013; it is never
+// reassigned, SetDefault replaces what it holds). At first it is the
+// default handler, which writes through the log package's standard
+// logger ("2009/11/10 23:00:00 INFO msg k=v").
+var defaultLogger = mutex(newDefaultLogger())
+
+func newDefaultLogger() arc[Handler] {
+	var h Handler = arc(defaultHandler{st: handlerState{level: LevelInfo}})
+	return arc(h)
+}
+
+// logLoggerLevel is SetLogLoggerLevel's level: the default handler's
+// minimum level, and after SetDefault the level of the log package's
+// entries.
+var logLoggerLevel atomic.Int64
+
+// defaultHandler is Go's defaultHandler: text attributes after the level
+// and message, written by the log package's standard logger with its
+// header (and its file:line from the record's PC).
+//
+//gbc:shared arc
+type defaultHandler struct {
+	st handlerState
+}
+
+// Enabled reports whether l is at least SetLogLoggerLevel's level.
+func (h ref[defaultHandler]) Enabled(ctx ref[context.Context], l Level) bool {
+	return int64(l) >= logLoggerLevel.Load()
+}
+
+// Handle writes r through the standard logger.
+func (h ref[defaultHandler]) Handle(ctx ref[context.Context], r Record) error {
+	b := h.st.formatDefault(&r)
+	s := string(b[:])
+	site := "???:0"
+	if r.PC != 0 {
+		if f := runtime.FuncForPC(r.PC); f != nil {
+			file, line := f.FileLine(r.PC)
+			site = filepath.Base(&file) + ":" + strconv.Itoa(line)
+		}
 	}
-	as := argsToAttrs(args)
-	defaultHandleAttrs(&st, level, msg, as[:])
+	return log.OutputSite(&site, &s)
 }
 
-func defaultHandleAttrs(st ref[handlerState], level Level, msg ref[string], as view[Attr]) {
-	now := time.Now()
-	b := st.format(&now, level, msg, as, true)
-	s := string(b[:len(b)-1])
-	log.Output(0, &s)
+// WithAttrs returns a default handler with the attributes added.
+func (h ref[defaultHandler]) WithAttrs(attrs []Attr) Handler {
+	return arc(defaultHandler{st: h.st.withAttrs(attrs[:])})
 }
 
-// SetLogLoggerLevel sets the minimum level of the default logger and
-// returns the previous one.
+// WithGroup returns a default handler that puts the attributes that
+// follow in the group name.
+func (h ref[defaultHandler]) WithGroup(name ref[string]) Handler {
+	return arc(defaultHandler{st: h.st.withGroup(name)})
+}
+
+// isDefault reports whether h is a default handler.
+func isDefault(h ref[Handler]) bool {
+	_, ok := h.(arc[defaultHandler])
+	return ok
+}
+
+// handlerWriter is the log package's Sink after SetDefault (Go's
+// handlerWriter): each entry of the standard logger becomes a record at
+// SetLogLoggerLevel's level, handled by the default handler then. GBC:
+// the record's PC is 0 (log's call sites carry no function name), so
+// AddSource writes no source for it.
+//
+//gbc:shared arc
+type handlerWriter struct {
+	h arc[Handler]
+}
+
+// WriteLog handles one entry without its final newline.
+func (w ref[handlerWriter]) WriteLog(entry view[byte]) error {
+	level := Level(int(logLoggerLevel.Load()))
+	ctx := context.Background()
+	if !w.h.Enabled(&ctx, level) {
+		return nil
+	}
+	n := len(entry)
+	if n > 0 && entry[n-1] == '\n' {
+		n--
+	}
+	msg := string(entry[:n])
+	return w.h.Handle(&ctx, NewRecord(time.Now(), level, &msg, 0))
+}
+
+// SetLogLoggerLevel controls the level for the bridge to the log
+// package: before SetDefault, the minimum level of the default handler;
+// after it, the level at which the log package's entries are logged. It
+// returns the previous value.
 func SetLogLoggerLevel(level Level) Level {
-	g := defaultState.Lock()
-	old := g.level
-	g.level = level
+	old := Level(int(logLoggerLevel.Load()))
+	logLoggerLevel.Store(int64(level))
 	return old
 }
 
-// Debug calls Debug on the default logger.
-func Debug(msg ref[string], args []any) { defaultHandle(LevelDebug, msg, args) }
-
-// Info calls Info on the default logger.
-func Info(msg ref[string], args []any) { defaultHandle(LevelInfo, msg, args) }
-
-// Warn calls Warn on the default logger.
-func Warn(msg ref[string], args []any) { defaultHandle(LevelWarn, msg, args) }
-
-// Error calls Error on the default logger.
-func Error(msg ref[string], args []any) { defaultHandle(LevelError, msg, args) }
-
-// Log calls Log on the default logger.
-func Log(ctx ref[context.Context], level Level, msg ref[string], args []any) {
-	defaultHandle(level, msg, args)
+// Default returns the default Logger. (GBC: a Logger sharing the
+// default handler's arc; SetDefault later does not change it.)
+func Default[a lifetime]() Logger[a] {
+	g := defaultLogger.Lock()
+	return Logger[a]{h: clone(*g), b: noHandler()}
 }
 
-// LogAttrs calls LogAttrs on the default logger.
-func LogAttrs(ctx ref[context.Context], level Level, msg ref[string], attrs ...Attr) {
-	st := defaultSnapshot()
-	if level < st.level {
-		return
+// SetDefault makes l the default Logger, which is used by the top-level
+// functions Info, Debug and so on. After this call, output from the log
+// package's default Logger (as with log.Print, etc.) will be logged
+// using l's Handler, at a level controlled by SetLogLoggerLevel.
+//
+// GBC: the default logger is a package-level variable, so l cannot
+// borrow its writer (a BorrowingHandler over a local buffer): the
+// checker rejects such an l where it knows it, and SetDefault panics
+// on the others.
+//
+//gbc:static l: a package-level logger cannot hold a borrow: give the handler os.Stdout, os.Stderr or a file
+func SetDefault[a lifetime](l ref[Logger[a]]) {
+	if l.h == nil {
+		panic("slog: SetDefault of a logger whose handler borrows its writer: a package-level logger cannot hold a borrow")
 	}
-	defaultHandleAttrs(&st, level, msg, attrs[:])
+	h := clone(l.h)
+	def := isDefault(&*h)
+	{
+		g := defaultLogger.Lock()
+		*g = clone(h)
+	}
+	if !def {
+		var k log.Sink = arc(handlerWriter{h: h})
+		log.SetSink(arc(k))
+		log.SetFlags(0) // just the message, no time or location
+	}
+}
+
+// With calls Logger.With on the default logger.
+func With[a lifetime](args []any) Logger[a] {
+	l := Default()
+	return l.With(args)
+}
+
+// Debug calls Logger.Debug on the default logger.
+func Debug(msg ref[string], args []any) {
+	l := Default()
+	ctx := context.Background()
+	l.log(&ctx, LevelDebug, msg, args, Source{})
+}
+
+// DebugContext calls Logger.DebugContext on the default logger.
+func DebugContext(ctx ref[context.Context], msg ref[string], args []any) {
+	l := Default()
+	l.log(ctx, LevelDebug, msg, args, Source{})
+}
+
+// DebugAt is Debug at src (GBC only).
+func DebugAt(src Source, msg ref[string], args []any) {
+	l := Default()
+	ctx := context.Background()
+	l.log(&ctx, LevelDebug, msg, args, src)
+}
+
+// DebugContextAt is DebugContext at src (GBC only).
+func DebugContextAt(src Source, ctx ref[context.Context], msg ref[string], args []any) {
+	l := Default()
+	l.log(ctx, LevelDebug, msg, args, src)
+}
+
+// Info calls Logger.Info on the default logger.
+func Info(msg ref[string], args []any) {
+	l := Default()
+	ctx := context.Background()
+	l.log(&ctx, LevelInfo, msg, args, Source{})
+}
+
+// InfoContext calls Logger.InfoContext on the default logger.
+func InfoContext(ctx ref[context.Context], msg ref[string], args []any) {
+	l := Default()
+	l.log(ctx, LevelInfo, msg, args, Source{})
+}
+
+// InfoAt is Info at src (GBC only).
+func InfoAt(src Source, msg ref[string], args []any) {
+	l := Default()
+	ctx := context.Background()
+	l.log(&ctx, LevelInfo, msg, args, src)
+}
+
+// InfoContextAt is InfoContext at src (GBC only).
+func InfoContextAt(src Source, ctx ref[context.Context], msg ref[string], args []any) {
+	l := Default()
+	l.log(ctx, LevelInfo, msg, args, src)
+}
+
+// Warn calls Logger.Warn on the default logger.
+func Warn(msg ref[string], args []any) {
+	l := Default()
+	ctx := context.Background()
+	l.log(&ctx, LevelWarn, msg, args, Source{})
+}
+
+// WarnContext calls Logger.WarnContext on the default logger.
+func WarnContext(ctx ref[context.Context], msg ref[string], args []any) {
+	l := Default()
+	l.log(ctx, LevelWarn, msg, args, Source{})
+}
+
+// WarnAt is Warn at src (GBC only).
+func WarnAt(src Source, msg ref[string], args []any) {
+	l := Default()
+	ctx := context.Background()
+	l.log(&ctx, LevelWarn, msg, args, src)
+}
+
+// WarnContextAt is WarnContext at src (GBC only).
+func WarnContextAt(src Source, ctx ref[context.Context], msg ref[string], args []any) {
+	l := Default()
+	l.log(ctx, LevelWarn, msg, args, src)
+}
+
+// Error calls Logger.Error on the default logger.
+func Error(msg ref[string], args []any) {
+	l := Default()
+	ctx := context.Background()
+	l.log(&ctx, LevelError, msg, args, Source{})
+}
+
+// ErrorContext calls Logger.ErrorContext on the default logger.
+func ErrorContext(ctx ref[context.Context], msg ref[string], args []any) {
+	l := Default()
+	l.log(ctx, LevelError, msg, args, Source{})
+}
+
+// ErrorAt is Error at src (GBC only).
+func ErrorAt(src Source, msg ref[string], args []any) {
+	l := Default()
+	ctx := context.Background()
+	l.log(&ctx, LevelError, msg, args, src)
+}
+
+// ErrorContextAt is ErrorContext at src (GBC only).
+func ErrorContextAt(src Source, ctx ref[context.Context], msg ref[string], args []any) {
+	l := Default()
+	l.log(ctx, LevelError, msg, args, src)
+}
+
+// Log calls Logger.Log on the default logger.
+func Log(ctx ref[context.Context], level Level, msg ref[string], args []any) {
+	l := Default()
+	l.log(ctx, level, msg, args, Source{})
+}
+
+// LogAttrs calls Logger.LogAttrs on the default logger.
+func LogAttrs(ctx ref[context.Context], level Level, msg ref[string], attrs ...Attr) {
+	l := Default()
+	l.logAttrs(ctx, level, msg, attrs, Source{})
+}
+
+// LogAt is Log at src (GBC only).
+func LogAt(src Source, ctx ref[context.Context], level Level, msg ref[string], args []any) {
+	l := Default()
+	l.log(ctx, level, msg, args, src)
+}
+
+// LogAttrsAt is LogAttrs at src (GBC only).
+func LogAttrsAt(src Source, ctx ref[context.Context], level Level, msg ref[string], attrs ...Attr) {
+	l := Default()
+	l.logAttrs(ctx, level, msg, attrs, src)
 }

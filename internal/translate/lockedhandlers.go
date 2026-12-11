@@ -30,18 +30,21 @@ import (
 type lockedWrapper struct {
 	sig  string // the thread-safe closure type, as the checker spells it
 	conv string // the defined type converted to ("http.HandlerFunc"), or ""
-	name string // the wrapper, in net/http
+	name string // the wrapper, in pkg
+	pkg  string // the wrapper's package
 	what string // -explain: what the closure is
 	runs string // -explain: what is serialized
 }
 
 // lockedWrappers are the library's thread-safe owning closure types with
 // a lock-guarded fallback (0078 decision 3 (C)): http.HandlerFunc
-// (M99 T3), Server.ConnState (M99 T8) and Transport.Proxy (M99 T9).
+// (M99 T3), Server.ConnState (M99 T8), Transport.Proxy (M99 T9) and
+// slog's HandlerOptions.ReplaceAttr (M99 T12).
 var lockedWrappers = []lockedWrapper{
-	{"*func(sync, mut[http.ResponseWriter], mut[http.Request])", "http.HandlerFunc", "LockedHandlerFunc", "handler", "its requests are serialized"},
-	{"*func(sync, ref[net.Conn], http.ConnState)", "", "LockedConnState", "ConnState hook", "the connections' calls are serialized"},
-	{"*func(sync, ref[http.Request]) (*url.URL, error)", "", "LockedProxy", "Proxy function", "the requests' calls are serialized"},
+	{"*func(sync, mut[http.ResponseWriter], mut[http.Request])", "http.HandlerFunc", "LockedHandlerFunc", "net/http", "handler", "its requests are serialized"},
+	{"*func(sync, ref[net.Conn], http.ConnState)", "", "LockedConnState", "net/http", "ConnState hook", "the connections' calls are serialized"},
+	{"*func(sync, ref[http.Request]) (*url.URL, error)", "", "LockedProxy", "net/http", "Proxy function", "the requests' calls are serialized"},
+	{"*func(sync, view[string], slog.Attr) slog.Attr", "", "LockedReplaceAttr", "log/slog", "ReplaceAttr function", "the handlers' calls are serialized"},
 }
 
 // lockedHandlerRepair handles the checker's rejection of a value given
@@ -120,7 +123,7 @@ func (t *translator) genLockedHandler(e ast.Expr) {
 	if lw == nil {
 		return
 	}
-	q := t.importName(t.files[t.fileIndex(e.Pos())], "net/http")
+	q := t.importName(t.files[t.fileIndex(e.Pos())], lw.pkg)
 	if c, ok := e.(*ast.CallExpr); ok && t.stdOwnFnConv(c) {
 		t.replaceNode(c.Fun, q+"."+lw.name)
 		return
@@ -130,5 +133,8 @@ func (t *translator) genLockedHandler(e ast.Expr) {
 
 // lockedNote is -explain's note for a value wrapped in lw.
 func lockedNote(lw *lockedWrapper) string {
-	return "http." + lw.name + ": this " + lw.what + " changes what it captures, or its captures are not known, so it is not thread-safe: each call holds its own lock and " + lw.runs + ", where Go runs them at once"
+	return pkgBase(lw.pkg) + "." + lw.name + ": this " + lw.what + " changes what it captures, or its captures are not known, so it is not thread-safe: each call holds its own lock and " + lw.runs + ", where Go runs them at once"
 }
+
+// pkgBase is the last element of an import path.
+func pkgBase(path string) string { return path[strings.LastIndex(path, "/")+1:] }

@@ -234,8 +234,16 @@ tasks:
       - "differential test against Go: SetDefault then slog.Info and log.Print (both through the handler), Default().With, the Context variants, ReplaceAttr removing time and rewriting levels and groups, AddSource with Go's source attribute (function, file, line) for the package functions and Logger methods, SetLogLoggerLevel after SetDefault"
       - "fail fixture: SetDefault of a logger over a borrowed local writer ('a package-level logger cannot hold a borrow ...'); a ReplaceAttr literal that captures a borrowed local"
       - "make sanitize and make tsan (several goroutines logging through the default logger while one calls SetDefault)"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent (lane b)
+    since: 2026-12-11
+    evidence:
+      - "prerequisites: M94 T6 (uintptr) and T17 (runtime.Caller call-site table) are done; AddSource not split out. Record.PC comes from runtime.CallerSite via the GBC-only ...At forms gbc translate writes (internal/translate/slogsites.go)"
+      - "differential: TestStdDifferentialSlogDefault (internal/driver/stdlib_godiff_slogdefault_test.go): default handler through log with Lshortfile, SetLogLoggerLevel before/after SetDefault, Default().With, package With, Context variants (package and Logger), ReplaceAttr removing time, renaming levels (WARNING, TRACE) and rewriting keys in groups (WithGroup, WithAttrs, Group values), a locked ReplaceAttr changing a capture, AddSource text and JSON (main.main, main.main.func3, main.(*worker).step; absolute file, line), Record.PC/Source in a custom handler, NewRecord pc 0, SetDefault then slog.Info/log.Print/log.Printf through the handler, SetLogLoggerLevel after SetDefault: PASS (stdout and stderr equal to go build). TestStdDifferentialSlogDefaultConcurrent: four goroutines log through the default logger and log while one calls SetDefault: PASS"
+      - "fail fixtures: testdata/fail/slog_set_default_borrowed.go ('cannot pass a value that borrows buf to slog.SetDefault: a package-level logger cannot hold a borrow', //gbc:static borrow-checker rule), testdata/fail/slog_replace_attr_borrow.go (ReplaceAttr literal capturing a borrowed parameter: 'owning closure cannot capture prefix (type ref[string]): the closure may outlive the borrowed data'), testdata/gbcsyntax/fail/slog_set_default.go (direct and derived borrowing loggers rejected; owning and parameter loggers accepted): TestFailFixtures/slog_ and TestGBCSyntaxFailFixtures/slog_set_default PASS"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialSlog|TestRunFixtures/slog_': ok; GBC_SANITIZE=thread setarch -R go test ./internal/driver -run 'TestStdDifferentialSlogDefaultConcurrent|TestRunFixtures/slog_owning_logger$': ok"
+      - "go test ./internal/translate ./stdlib/lower ./internal/gotest ./internal/types ./internal/borrow ./internal/stdscope (-timeout 60m): ok; go test ./internal/driver -run 'TestGBCSyntax|TestFailFixtures/(slog_|log|http_|sync_owning)|TestRunFixtures/(slog_|log|http_)|TestStdDifferentialSlog|TestStdDifferentialHTTP(Proxy|Shutdown)|TestStdDifferentialLog|TestGoCompat/(slog|log)': ok; make fmt-check, go vet ./..., genroadmap -check: ok; go run ./scripts/stdcov (log/slog 95 -> 107 of 108, only NewLogLogger missing); gobyexample logging example runs"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T13
     description: "0078 decision 15 (process): FindProcess, StartProcess (ProcAttr with Files; Sys must be nil), Process.Wait, Release, ProcessState.Sys/SysUsage/SystemTime/UserTime; syscall.WaitStatus and syscall.Rusage; Process.WithHandle registered out of scope by design"
     deps: []
