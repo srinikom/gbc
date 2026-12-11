@@ -1294,6 +1294,13 @@ static int64_t gbc_std_runtime_gomaxprocs(void) {
 }
 #endif
 
+/* runtime.ReadMemStats (M81 T5, docs/design/0080-html-template-expvar-suffixarray.md
+ * decision 4): the counting allocator's totals as the calling goroutine
+ * sees them (its own counts plus those of goroutines that have exited) */
+static inline int64_t gbc_std_runtime_memAllocs(void) { return gbc_allocs + __atomic_load_n(&gbc_allocs_done, __ATOMIC_ACQUIRE); }
+static inline int64_t gbc_std_runtime_memFrees(void) { return gbc_frees + __atomic_load_n(&gbc_frees_done, __ATOMIC_ACQUIRE); }
+static inline int64_t gbc_std_runtime_memBytes(void) { return gbc_bytes + __atomic_load_n(&gbc_bytes_done, __ATOMIC_ACQUIRE); }
+
 /* ---- runtime/debug (M84 T2, docs/design/0068-os-runtime-extras.md
  * decision 5) ---- */
 /* the build information main recorded (owned copy; "" if none) */

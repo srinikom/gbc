@@ -15,3 +15,9 @@ func gomaxprocs() int64 { panic("runtime: gomaxprocs is implemented by the GBC r
 func goos() string { panic("runtime: goos is implemented by the GBC runtime") }
 
 func goarch() string { panic("runtime: goarch is implemented by the GBC runtime") }
+
+func memAllocs() int64 { panic("runtime: memAllocs is implemented by the GBC runtime") }
+
+func memFrees() int64 { panic("runtime: memFrees is implemented by the GBC runtime") }
+
+func memBytes() int64 { panic("runtime: memBytes is implemented by the GBC runtime") }

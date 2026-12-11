@@ -1,7 +1,7 @@
 # Progress: M81-html-template-expvar-suffixarray
 
 ## Current State  (rewritten each session)
-T1-T4 done (T4: html/template importable, 2026-12-11, lane c). Next: T5 (expvar; M94 T7 and M80's //gbc:shared arc are done), then T6 (M82 T4 done), then T7 (wrap-up; the coordinator runs the full make check).
+T1-T5 done (T5: expvar importable, 2026-12-11, lane c). Next: T6 (expvar.Func over static function values; M82 T4 done), then T7 (wrap-up; the coordinator runs the full make check).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (the human, soundness): 0080 decision 3 (a): expvar's `*Int`, `*Float`, `*String`, `*Map` are `arc` handles of Sync values through 0076's library-only `//gbc:shared arc` directive (the cross-plan decision); `Map.Get` returns another handle.
@@ -26,6 +26,11 @@ T1-T4 done (T4: html/template importable, 2026-12-11, lane c). Next: T5 (expvar;
 - 2026-12-11 (T4): the New method, Lookup, Templates, Funcs and AddParseTree are //gbc:unsupported library methods with the alternative in their message; the Tree field of html/ and text/template is a translator error (stdFieldUnsupported). Default taken under the human's delegation of 2026-12-10 (pending review).
 - 2026-12-11 (T4): the executor passes the data Go gave as a pointer to an escaper as its value (asValue) unless the type has String, Error or MarshalJSON (Go's escapers dereference pointers); IsTrue of a complex value reports no truth value (GBC's reflect has no Complex). Default taken under the human's delegation of 2026-12-10 (pending review).
 
+- 2026-12-11 (T5): expvar's Var is cloneable (0039): Get, Map.Get and Do hand out clone(v), another arc handle for Int/Float/String/Map, a copy for other user types; a user type holding a mutex is not a Var. Default taken under the human's delegation of 2026-12-10 (pending review).
+- 2026-12-11 (T5): Map.Init returns a borrow of its receiver (an arc type's shared receiver cannot make a handle); the translator binds a temporary arc receiver of a receiver-returning method like a temporary box (m := new(expvar.Map).Init() works in functions; a package-level initializer stays rejected); NewMap does not call Init. Default taken under the human's delegation of 2026-12-10 (pending review).
+- 2026-12-11 (T5): Map.Set is one sync.Map Swap; String's value is an RWMutex-guarded string; cmdline/memstats concrete Vars; Func's methods //gbc:unsupported until T6. Default taken under the human's delegation of 2026-12-10 (pending review).
+- 2026-12-11 (T5): runtime.MemStats is Go's struct; ReadMemStats fills Mallocs, Frees, HeapObjects, TotalAlloc (the caller's counts plus exited goroutines'); HeapAlloc and Sys stay zero (0080 d4 listed them; the allocator does not record freed sizes); runtime joins the translator's summarized packages (stdPkgs) so ReadMemStats(&m) lends m mutably. Default taken under the human's delegation of 2026-12-10 (pending review).
+
 ## Blockers
 - (none)
 
@@ -37,6 +42,8 @@ T1-T4 done (T4: html/template importable, 2026-12-11, lane c). Next: T5 (expvar;
 - 2026-12-10 (lane c) T3: html/template contexts and escapers lowered (stdlib/gosrc/html/template, edits in doc.go); TestStdDifferentialHTMLEscapers (all escapers, TestJSValEscaper values, TestEscapeText contexts) equal to Go, also under GBC_SANITIZE=1; docs (limitations, 0080 note, testing.md, stdcov). Surprises: a Go pointer in an any reflects as its pointee (0005), so `any(&T{})` prints &{...} and jsValEscaper cannot see past pointer methods there; GBC's encoding/json names the pointee type in a pointer MarshalJSON's MarshalerError (Go: *T); the translator borrows reflect.Value.Interface()'s result again when passed to a ref[any] parameter ("references to references"), worked around with a gbc-tagged marshalValue; a copied file named html_js.go is GOOS js to go build.
 - 2026-12-11 (lane c): maintenance fix 9186ab65 (a nil pointer passed to a parameter the callee never uses panicked at the call; the T2 surprise above), landed before T4.
 - 2026-12-11 (lane c) T4: html/template's escaper pass and Template (escape.go, template_gbc.go, textfuncs.go); importable (stdPkgs, stdBoxed); TestStdDifferentialHTMLTemplate (all of Go's TestEscape and TestErrors inputs equal on the first run), run fixture html_template_shared, translate fail fixture html_template_unsupported, FuzzHTMLTemplate. Surprises: a strings.Builder cannot be the writer (known text/template limitation; the test uses bytes.Buffer); the fuzzer found `{{$}}` of pointer data printed as &{...} (fixed in the executor); the translator needs //gbc:clone on escapeText's `return c` although c is not used after it.
+
+- 2026-12-11 (lane c) T5: expvar lowered (stdlib/gosrc/expvar: expvar.go with edits, var_gbc.go, map_gbc.go); runtime.MemStats/ReadMemStats (mstats.go, three allocator-counter externs in gbc_std.h); translator: runtime in stdPkgs, temporary arc receivers bound as temporary boxes; TestStdDifferentialExpvar, run fixture expvar_shared (gocompat, both runtimes), fail fixture expvar_var_mutating; docs (limitations, 0014, 0080 implementation note, testing.md, stdcov). Surprises: runtime was not in the translator's stdPkgs, so a runtime function's pointer parameter was lent as ref (ReadMemStats(&m) rejected); `//gbc:recv ref` cannot pin a //gbc:shared arc type's receiver ("passed by value"), so Init is written in a gbc file; `g.keys = g.keys[:0]` through a guard is a view (rejected), Init assigns nil.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

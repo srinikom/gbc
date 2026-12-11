@@ -4,9 +4,9 @@
 
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
-* Packages: GBC provides 129 of Go's 176 public packages (124 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 2750 of 3397 (81%), not counting `syscall`.
-* Out of scope by design: 11 packages; not provided yet: 37.
+* Packages: GBC provides 130 of Go's 176 public packages (125 lowered library packages, 5 built into the compiler).
+* Functions and methods of the lowered packages: 2781 of 3427 (81%), not counting `syscall`.
+* Out of scope by design: 11 packages; not provided yet: 36.
 
 ## Lowered packages
 
@@ -61,6 +61,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `encoding/json/v2` | 4 / 31 | 13% | 0 / 8 | 0 |
 | `encoding/pem` | 3 / 3 | 100% | 1 / 1 | 0 |
 | `encoding/xml` | 10 / 37 | 27% | 12 / 20 | 0 |
+| `expvar` | 30 / 30 | 100% | 7 / 7 | 0 |
 | `flag` | 52 / 72 | 72% | 2 / 5 | 4 |
 | `hash` | 9 / 9 | 100% | 5 / 5 | 0 |
 | `hash/adler32` | 2 / 2 | 100% | 0 / 0 | 0 |
@@ -115,7 +116,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `reflect` | 50 / 158 | 32% | 6 / 13 | 45 |
 | `regexp` | 40 / 48 | 83% | 1 / 1 | 0 |
 | `regexp/syntax` | 20 / 20 | 100% | 9 / 9 | 0 |
-| `runtime` | 9 / 51 | 18% | 1 / 12 | 1 |
+| `runtime` | 10 / 51 | 20% | 2 / 12 | 1 |
 | `runtime/debug` | 12 / 15 | 80% | 4 / 5 | 0 |
 | `runtime/metrics` | 6 / 6 | 100% | 5 / 5 | 0 |
 | `slices` | 11 / 40 | 28% | 0 / 0 | 0 |
@@ -182,12 +183,11 @@ Members of provided packages:
 
 ## Not provided
 
-37 packages:
+36 packages:
 
 * `crypto/dsa`, `crypto/ecdsa`, `crypto/elliptic`, `crypto/rsa`, `crypto/tls`, `crypto/x509`, `crypto/x509/pkix`
 * `debug/buildinfo`, `debug/dwarf`, `debug/elf`, `debug/gosym`, `debug/macho`, `debug/pe`, `debug/plan9obj`
 * `encoding/asn1`, `encoding/gob`
-* `expvar`
 * `go/ast`, `go/build`, `go/build/constraint`, `go/constant`, `go/doc`, `go/doc/comment`, `go/format`, `go/importer`, `go/parser`, `go/printer`, `go/scanner`, `go/token`, `go/types`, `go/version`
 * `image/jpeg`
 * `net/rpc`, `net/rpc/jsonrpc`
@@ -340,7 +340,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### runtime
 
-`AddCleanup`, `BlockProfile`, `Breakpoint`, `CPUProfile`, `Callers`, `CallersFrames`, `Cleanup.Stop`, `Error.RuntimeError`, `Frames.Next`, `GOROOT`, `Goexit`, `GoroutineProfile`, `KeepAlive`, `LockOSThread`, `MemProfile`, `MemProfileRecord.InUseBytes`, `MemProfileRecord.InUseObjects`, `MemProfileRecord.Stack`, `MutexProfile`, `NumCPU`, `NumCgoCall`, `PanicNilError.Error`, `PanicNilError.RuntimeError`, `Pinner.Pin`, `Pinner.Unpin`, `ReadMemStats`, `ReadTrace`, `SetBlockProfileRate`, `SetCPUProfileRate`, `SetCgoTraceback`, `SetDefaultGOMAXPROCS`, `SetFinalizer`, `SetMutexProfileFraction`, `Stack`, `StackRecord.Stack`, `StartTrace`, `StopTrace`, `ThreadCreateProfile`, `TypeAssertionError.Error`, `TypeAssertionError.RuntimeError`, `UnlockOSThread`, `Version`
+`AddCleanup`, `BlockProfile`, `Breakpoint`, `CPUProfile`, `Callers`, `CallersFrames`, `Cleanup.Stop`, `Error.RuntimeError`, `Frames.Next`, `GOROOT`, `Goexit`, `GoroutineProfile`, `KeepAlive`, `LockOSThread`, `MemProfile`, `MemProfileRecord.InUseBytes`, `MemProfileRecord.InUseObjects`, `MemProfileRecord.Stack`, `MutexProfile`, `NumCPU`, `NumCgoCall`, `PanicNilError.Error`, `PanicNilError.RuntimeError`, `Pinner.Pin`, `Pinner.Unpin`, `ReadTrace`, `SetBlockProfileRate`, `SetCPUProfileRate`, `SetCgoTraceback`, `SetDefaultGOMAXPROCS`, `SetFinalizer`, `SetMutexProfileFraction`, `Stack`, `StackRecord.Stack`, `StartTrace`, `StopTrace`, `ThreadCreateProfile`, `TypeAssertionError.Error`, `TypeAssertionError.RuntimeError`, `UnlockOSThread`, `Version`
 
 ### runtime/debug
 

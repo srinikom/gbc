@@ -86,8 +86,18 @@ tasks:
       - "run fixture (gocompat, both goroutine runtimes): a counter published from init and incremented by several goroutines while a handler reads it; a Map.Get handle updated by two goroutines"
       - "fail fixtures, each with its message: a Var whose String mutates"
       - "make sanitize and make tsan for the new tests"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane c)"
+    since: 2026-12-11
+    evidence:
+      - "M94 T7 (sync.Map) and M80 T3 (//gbc:shared arc) are done on main"
+      - "stdlib/gosrc/expvar: Go 1.26.2's expvar.go with every edit listed in the package comment and marked GBC (Int/Float/String/Map //gbc:shared arc; String behind an RWMutex; Set as one Swap; cmdline/memstats concrete Vars; Func's methods //gbc:unsupported until T6), var_gbc.go (Var cloneable), map_gbc.go (Init returning a borrow); lowered by go run ./stdlib/lower; listed in stdlib/lower Packages and the translator's stdPkgs; go test ./stdlib/lower ok (TestLoweredCurrent). slices.Insert/Delete (0072 d12) and http.HandlerFunc/HandleFunc were already provided; runtime.MemStats/ReadMemStats added (stdlib/gosrc/runtime/mstats.go, three externs in runtime/gbc_std.h) and listed in docs/limitations.md with GBC's fields (Mallocs, Frees, HeapObjects, TotalAlloc); runtime joins the translator's stdPkgs"
+      - "TestStdDifferentialExpvar (internal/driver/stdlib_godiff_expvar_test.go): NewInt/NewFloat/NewString/NewMap, Add/Set/Value/String, Map.Add/AddFloat/Set (nil too)/Get (handle updated)/Delete/Do/Init, new(Map).Init(), duplicate Publish (log.Panicln text, stderr compared), Get of a missing name, Do order, /debug/vars through Handler and DefaultServeMux with cmdline (program name replaced) and memstats' keys: PASS (equal to go run's)"
+      - "run fixture expvar_shared (gocompat): a NewInt counter incremented by four goroutines while another serves /debug/vars, a Map entry updated by two goroutines through Map.Get handles: TestRunFixtures/expvar_shared (user and threads) and TestGoCompat/expvar_shared PASS"
+      - "fail fixture expvar_var_mutating: a Var whose String mutates (Publish and Map.Set) and a Var holding a mutex (not cloneable): TestFailFixtures/expvar_var_mutating PASS"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialExpvar$|TestRunFixtures/expvar_shared$': ok (182 s); GBC_SANITIZE=thread ... 'TestRunFixtures/expvar_shared$': ok"
+      - "per-task checks (lane c): make fmt-check ok, go vet ./... ok, genroadmap -check ok, go test ./internal/translate ok (703 s), go test ./stdlib/lower ./internal/gotest ok, go test ./runtime ok, TestGBCSyntax ok, TestRunFixtures/sync_map, os_root_shared, TestStdDifferentialTemplate ok; go run ./scripts/stdcov (expvar 30/30, runtime 10/51); docs: limitations, 0014 rows, 0080 implementation note, testing.md"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T6
     description: "expvar.Func over 0081's static function parameters (0081 decision 4 (a), the human, 2026-12-09; after M82's task T4 has implemented them): Func of a named function or a capture-free literal published and served"
     deps: [T5]

@@ -199,10 +199,11 @@ func (t *translator) borrowsReceiver(fn *types.Func) bool {
 }
 
 // tempBox: e is a temporary owned box (new(T), &T{...}, or a call
-// returning an owned *T).
+// returning an owned *T), or a temporary arc handle of a //gbc:shared
+// arc type (new(expvar.Map).Init(), M81 T5).
 func (t *translator) tempBox(e ast.Expr) bool {
 	e = unparen(e)
-	if !t.isBox(t.typeOf(e)) {
+	if ty := t.typeOf(e); !t.isBox(ty) && !t.arcElem(ty) {
 		return false
 	}
 	switch x := e.(type) {

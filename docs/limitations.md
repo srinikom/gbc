@@ -1484,6 +1484,26 @@ items: [ROADMAP.md](../ROADMAP.md).
   such data as the pointee; GBC's `encoding/json` names the
   pointee's type (`main.T`, Go: `*main.T`) in the error of a
   pointer-receiver `MarshalJSON`, which jsValEscaper puts in its comment.
+* `expvar` (M81 T5, lowered from Go 1.26.2; edits in the package
+  comment; 0080 decisions 3 (a) and 4): `*Int`, `*Float`, `*String` and
+  `*Map` are `arc` handles (`//gbc:shared arc`) that the registry and the
+  program share. `Var` is cloneable (0039): `Get`, `Map.Get` and `Do`
+  hand out a clone of the stored `Var`, another handle for expvar's own
+  types and a copy for other user types (Go returns the stored
+  pointer, so writing through a user `*T` that `Get` returned changes
+  Go's published value and not GBC's). A user type is a `Var` only if
+  its `String` does not change its receiver and it is cloneable (a type
+  holding a `sync.Mutex` is not: use expvar's types). `Map.Init`
+  returns a borrow of the map: `m := new(expvar.Map).Init()` works in a
+  function, as a package-level initializer it is rejected (use
+  `new(expvar.Map)`, which is already empty, or `NewMap`). `expvar.Func`
+  is rejected (until M81 T6). `runtime.ReadMemStats` (and so the
+  `memstats` variable) fills only `Mallocs`, `Frees`, `HeapObjects` and
+  `TotalAlloc` from GBC's counting allocator, as the calling goroutine
+  sees them (its own allocations and those of goroutines that have
+  exited); every other `MemStats` field, the garbage collector's
+  included, is zero (GBC has no collector and does not record the
+  size of a freed block).
 * `//gbc:shared arc` (M80 T3, 0076 decision 8): handles compare with
   `==` by identity only with other handles of the type (0073 decision
   5, M97 T4); the type's methods may change only

@@ -175,6 +175,48 @@ shared handle; the options considered:
   docs/limitations.md). `expvar`'s `/debug/vars` JSON is then Go's
   with those values.
 
+**Implementation (M81 T5, 2026-12-11).** `expvar` is Go 1.26.2's
+`expvar.go` (stdlib/gosrc/expvar, edits in its package comment). `Int`,
+`Float`, `String` and `Map` carry `//gbc:shared arc`; `String`'s value
+is a string behind an `RWMutex` (`//gbc:guards`). The registry `vars`
+is a package-level `Map` value (a `sync.Map` of 0072 5 (B) plus the
+guarded key list). Defaults taken under the human's delegation of
+2026-12-10 (pending review):
+
+* **`Var` is cloneable** (0039; `var_gbc.go`). A value loaded from the
+  `sync.Map` is a borrow of its hidden handle (0072 5), and Go's `Get`
+  returns an owned `Var`: `Get`, `Map.Get` and `Do`'s `KeyValue` hold
+  `clone(v)`. For the four handle types the clone is another `arc`
+  handle of the same variable (decision 3 (a)'s "Map.Get returns
+  another handle"); for other user types it is a copy, and a type that
+  is not cloneable (it holds a mutex) is not a `Var`. Rejected
+  alternative: a translator rule making `Get`'s result a borrow of a
+  hidden handle, as for `sync.Map.Load` (more translator machinery for
+  one package; the copy only differs for user pointer `Var`s written
+  through after `Get`, docs/limitations.md).
+* **`Map.Init` returns a borrow of its receiver** (`map_gbc.go`: the
+  methods of an arc type share their receiver and cannot make a new
+  handle). The translator binds a temporary arc receiver of a
+  receiver-returning method as it does a temporary box (0070 decision
+  2), so `m := new(expvar.Map).Init()` in a function becomes
+  `m := new(expvar.Map); m.Init()`; as a package-level initializer it
+  stays rejected (a global cannot hold a borrow). A new `Map` is empty,
+  so `NewMap` does not call `Init`.
+* `Map.Set` stores with one `Swap` (Go's `Load` then `LoadOrStore` or
+  `Store` would need the moved value twice); its race with a concurrent
+  `Set` of the same new key adds the key once, as Go's.
+* `runtime.ReadMemStats` fills `Mallocs`, `Frees`, `HeapObjects` and
+  `TotalAlloc` (the calling goroutine's counts plus those of exited
+  goroutines); `HeapAlloc` and `Sys` are zero, not filled as written
+  above: the counting allocator does not record the size of a freed
+  block. `runtime` joins the translator's summarized packages, so
+  `ReadMemStats(&m)` lends `m` mutably.
+* `expvar.Func`'s methods are `//gbc:unsupported` until T6; a
+  conversion of a `Func` to an interface is an error naming T6.
+* `slices.Insert`/`slices.Delete` (0072 decision 12) and
+  `http.HandlerFunc`/`HandleFunc` of a named function (M50) were
+  already provided; no library change was needed for them.
+
 ## Decisions: `html/template`
 
 ### 5. Associated templates
