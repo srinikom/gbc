@@ -196,8 +196,7 @@ take `f func(context.Context, Transaction[_]) error` in `Mem` and in the
 | Package | Before | After | Next blocker (first error) | Owner |
 |---|---|---|---|---|
 | `x/mod/sumdb/storage` | blocked:translate | blocked:translate | `mem.go:41`, `mem.go:65`: `cannot move captured variable tx out of a borrowing closure (it may be called again)`: the retry loop hands the same `tx` to `f` in every iteration, and the `Transaction[_]` value takes the box (`ReadWrite` also reads `tx.writes` after the call); then Go's "the caller holds the lock" (`tx.m.table` read under `ReadOnly`'s lock); `test.go` (`TestStorage`) has its own (`err` moved at line 32, `t` borrowed mutably twice) | no plan for the move (lending an interface value from a borrowed box is not a GBC form); the lock: M98 (0074) |
-| `x/mod/sumdb` | blocked:translate | blocked:borrowing-struct | `client.go:89`: `tileReader borrows and cannot be a field of another struct` (`c.tileReader.c = c` stores the receiver: tileReader now borrows its `Client`, a self-reference), then the earlier `&c.tileReader` and once errors (`client.go:487`, `505`) | no plan |
-| `x/mod/gosumcheck` | blocked:translate | blocked:borrowing-struct | modfile `work.go:314` (`LineBlock`, needs its field hint), sumdb (above) | as modfile, sumdb |
+| `x/mod/sumdb`, `x/mod/gosumcheck` | blocked:translate | blocked:translate | unchanged after the T8 fix below (T7 first made `tileReader` borrow through `c.tileReader.c = c`, an assignment, and both read blocked:borrowing-struct; the rule now applies to struct literals only) | as before |
 
 **T5, the address of a local of a shared type (2026-12-11).** google/btree
 v1.1.3 on a scratch copy of the module cache (test files removed), `gbc

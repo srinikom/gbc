@@ -144,6 +144,7 @@ tasks:
       - "fail fixtures: translate/fail/callback_tx_keep.go (a callback storing its Transaction[_] parameter in a field and in a variable outside it: 'cannot convert tx (type Transaction[_]) to Transaction in assignment: its value borrows' at the Go lines); translate/fail/callback_tx_return.go (the literal returned from Begin and on beyond the local Mem it borrows: 'memTx borrows and cannot be passed to or returned from a function'); TestTranslateFail ok"
       - "translate fixture testdata/translate/callback_tx.go with .gbc.golden (memTx[a lifetime], f func(context.Context, Transaction[_]) error in Mem.ReadOnly and in Storage.ReadOnly, the caller's func(ctx context.Context, tx Transaction[_]) error, Count(f func(tx ref[memTx]) int)) and .report.golden; TestTranslateRun (also GBC_SANITIZE=1), TestTranslateReport ok"
       - "x/mod re-run: GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/golang.org_x_mod$' -count=1 -v: sumdb/storage stays blocked:translate, next blocker mem.go:41/65 'cannot move captured variable tx out of a borrowing closure' (the retry loop hands one tx to f each iteration; the I[_] value takes the box), then the guarded read under the caller's lock (M98); sumdb blocked:translate -> blocked:borrowing-struct (client.go:89, tileReader now borrows its Client), gosumcheck likewise; manifest lines edited, docs/ecosystem.md 'M97 re-runs' T7, progress/M97"
+      - "correction (T8 corpus re-run, fix commit): the receiver rule applied to assignments too and turned blackfriday/go-md2man needs-hints -> blocked:borrowing-struct; now struct literals only (translate/fail/recv_store_assign.go), and sumdb/gosumcheck stay blocked:translate"
       - "docs: 0073 implementation notes (T7), docs/limitations.md bullet, docs/testing.md counts (298 run, 93 translate, 111 reject / 427 CANNOT)"
       - "checks: make fmt-check ok, go vet ./... ok, genroadmap -check ok, go test ./internal/translate ./stdlib/lower ./internal/gotest ./internal/gosrc -count=1 ok (the first translate run showed clone_b2/clone_use_site regressions from the literal-parameter rule; fixed by keeping slice-only structs rejected, rerun ok)"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
@@ -155,5 +156,7 @@ tasks:
       - "docs/ecosystem.md: each of btree, yaml.v3, blackfriday, go-md2man (2), modfile, zip, sumdb/storage and shlex with its status before and after and its next blocker (cause, owning plan); a package counts as unblocked only at ok or needs-hints"
       - "docs/limitations.md: the field/type //gbc:clone difference, handle identity, what stays rejected (lifetimes for B1-B4, shared handles as interface values, the held-lock callback)"
       - "full make check green, cited in the evidence of every task whose per-task check was batched"
-    status: todo
+    status: in_progress
+    owner: "agent (lane a)"
+    since: 2026-12-11
     evidence: []

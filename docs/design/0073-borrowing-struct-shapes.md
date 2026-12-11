@@ -676,7 +676,11 @@ arises here.
   `(*Lexer)(NewTokenizer(r))` of a borrowing struct returned by value
   (`type Lexer Tokenizer`), no plan yet.
 * **T7 (decision 7).** `storeKind` (`internal/translate/lifetimes.go`):
-  a pointer receiver stored into a `*T` field borrows it, so
+  a pointer receiver stored into a `*T` field by a struct literal
+  borrows it (an assignment such as blackfriday's `child.Parent = n`
+  keeps its owning store: applying it to assignments, as T7 first did,
+  turned blackfriday and go-md2man from needs-hints into
+  blocked:borrowing-struct, found by T8's corpus re-run), so
   `&memTx{m: m}` makes `memTx[a lifetime] { m ref[Mem, a] }`. Default
   taken under the human's delegation of 2026-12-10 (pending review):
   only the receiver; a pointer parameter stored into a field stays an

@@ -975,10 +975,11 @@ const (
 // a slice parameter, and a local used for the last time are neutral.
 func (t *translator) storeKind(e ast.Expr, m mode) storeKindT {
 	if m == mRef || m == mMut {
-		if id, isID := unparen(e).(*ast.Ident); isID {
-			// a pointer receiver stored into a *T field (&memTx{m: m}):
-			// the receiver is borrowed, so the field borrows it (0073
-			// decision 7)
+		if id, isID := unparen(e).(*ast.Ident); isID && t.inStructLit(e) {
+			// a pointer receiver stored into a *T field by a struct
+			// literal (&memTx{m: m}): the receiver is borrowed, so the
+			// field borrows it (0073 decision 7); an assignment
+			// (child.Parent = n) keeps its owning store
 			if v, isVar := t.info.Uses[id].(*types.Var); isVar && t.isReceiver(v) {
 				if _, isPtr := v.Type().(*types.Pointer); isPtr {
 					return storeBorrows
@@ -1022,6 +1023,17 @@ func (t *translator) storeKind(e ast.Expr, m mode) storeKindT {
 		return storeBorrows
 	}
 	return storeOwns
+}
+
+// inStructLit reports whether e is an element of a composite literal
+// (S{f: e} or S{e}).
+func (t *translator) inStructLit(e ast.Expr) bool {
+	p := t.parent[e]
+	if kv, ok := p.(*ast.KeyValueExpr); ok && kv.Value == e {
+		p = t.parent[kv]
+	}
+	_, ok := p.(*ast.CompositeLit)
+	return ok
 }
 
 // isParam reports whether v is a parameter of a declared function.
