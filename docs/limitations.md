@@ -1017,8 +1017,13 @@ items: [ROADMAP.md](../ROADMAP.md).
   (otherwise it panics), and the pointer view of an `any` variable
   takes its whole value and leaves it nil. Go input: a `reflect.Value` that
   is set is translated to a `MutValue` (0057 decision 9) when it lives
-  in variables and parameters, is made by `reflect.ValueOf` of a
-  pointer and is not returned; `reflect.Append` only as `Set`'s
+  in variables and parameters and is made by `reflect.ValueOf` of a
+  pointer; a function returns one (as `reflect.MutValue[a]`, M92 T3,
+  0075 decision 2) only when its result is reached from one parameter
+  by navigation (toml's `indirect`/`rvalue`), and the caller's `Value`
+  stays borrowed while the result is used (results from two parameters,
+  a local, a value built in the function or `Addr` are reported);
+  `reflect.Append` only as `Set`'s
   argument (or `x = reflect.Append(x, e)` on a built `x`, appended in
   place); `Set` from another `Value` copies, so it needs `//gbc:clone`
   or `-clone`; other shapes are reported. A constructor's result that is

@@ -650,6 +650,8 @@ func (t *translator) genFields(fl *ast.FieldList) {
 			}
 			if l := t.paramLifetime(v); l != "" && strings.HasSuffix(pt, "]") {
 				pt = strings.TrimSuffix(pt, "]") + ", " + l + "]" // a named lifetime (0025)
+			} else if l != "" && strings.HasSuffix(pt, "reflect.MutValue") {
+				pt += "[" + l + "]" // a reflect helper's source (0075 decision 2)
 			} else if m == mRef && t.syncIfaces[v] && strings.HasSuffix(pt, "]") {
 				pt = strings.TrimSuffix(pt, "]") + ", sync]" // ref[I, sync] (0048 decision 5)
 			}

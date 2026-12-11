@@ -1,9 +1,11 @@
 // Go reflect setters GBC's reflect.MutValue cannot express
 // (docs/design/0057-reflect-mutvalue.md decision 9; M64 T2): a settable
 // Value is a borrow, so it lives in variables and parameters only and
-// is not returned; it is made only by reflect.ValueOf of a pointer or
-// built by a constructor (translate/reflect_build.go, 0075); Set from
-// another Value copies (Go shares) unless //gbc:clone allows it.
+// is returned only by helpers whose result comes from one parameter
+// (translate/fail/reflect_helpers.go, 0075 decision 2); it is made only
+// by reflect.ValueOf of a pointer or built by a constructor
+// (translate/reflect_build.go, 0075); Set from another Value copies (Go
+// shares) unless //gbc:clone allows it.
 package main
 
 import (
@@ -21,14 +23,6 @@ type holder struct{ v reflect.Value }
 func inField(t *T) {
 	h := holder{v: reflect.ValueOf(t).Elem()}
 	h.v.Field(0).SetInt(1) // CANNOT "reflect.Value.SetInt on a Value stored in a field, element or map"
-}
-
-func target(t *T) reflect.Value { // CANNOT "target returns a reflect.Value that is set"
-	return reflect.ValueOf(t).Elem()
-}
-
-func returned(t *T) {
-	target(t).Field(0).SetInt(2)
 }
 
 func notPointer(t T) {
@@ -60,7 +54,6 @@ func main() {
 	t, u := T{}, T{}
 	m := map[string]int{}
 	inField(&t)
-	returned(&t)
 	notPointer(t)
 	appendOther(&t, &u)
 	setFromSettable(&t, &u)

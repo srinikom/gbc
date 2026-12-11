@@ -326,6 +326,39 @@ tied to their one settable parameter.** This accepts Go functions that
   (translate: "returns a settable reflect.Value derived from more than
   one parameter").
 
+Implementation (M92 T3, translator: `internal/translate/reflhelper.go`).
+Defaults taken under the human's delegation of 2026-12-10 (pending
+review):
+
+* Each return of the `Value` result is traced, through local variables,
+  `Elem`/`Field`/`FieldByName`/`Index`, `reflect.Indirect`,
+  `reflect.ValueOf` of a pointer or interface parameter and calls of
+  other such helpers, to the parameters. One source parameter: the
+  function returns `reflect.MutValue[a]` and that parameter's type names
+  `a` (`MutValue[a]`, `mut[any, a]`, `mut[T, a]`); its other parameters
+  are not tied to the result. Recursive calls (`indirect`) are decided
+  by the other returns.
+* A method cannot declare lifetimes (0008), so a method's result keeps
+  the elided lifetime: it borrows every reference argument, the
+  receiver included (accepted, checked by the borrow checker; no corpus
+  helper is a method).
+* Reported: a result reaching a local (`returns a reference to local
+  x`), a value the function builds, two parameters (`derived from more
+  than one parameter`), anything else (`v.Addr()`, a `Value` from a
+  field or another call: the report names the line), named results, and
+  two `Value` results.
+* `return x`, where `x` is a local whose one assignment is navigation of
+  the source parameter with constant arguments (mapstructure's `deref
+  := v.Elem()`, read before a conditional return), becomes `return
+  v.Elem()` when the function sets nothing and passes no `Value` to
+  another function: `x` is a reborrow, which cannot outlive the call
+  (Rust's NLL rejects the same conditional return), and the navigation
+  reaches the same place.
+* A helper's result is taken to be its argument itself when deciding
+  whether a setter Go refuses on a `MakeMap`/`MakeSlice`/`Zero` result
+  is reported (`indirect(reflect.Zero(t)).SetInt(1)` is reported; a
+  helper that navigates into the value is reported too, conservatively).
+
 Chosen: (B). toml cannot be translated without it (`rvalue`,
 `indirect`). It adds no checker rule. It is listed for the human
 because it turns a rejection given on lifetime grounds into an

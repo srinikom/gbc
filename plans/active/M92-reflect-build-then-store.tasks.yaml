@@ -47,8 +47,17 @@ tasks:
       - "run fixture (gocompat, output equal to go run): toml's indirect (allocating nil pointers, recursive) and rvalue(v any), mapstructure's dereferencePtrToStructIfNeeded, a helper result navigated and set by the caller, a helper called on a Value the caller sets again afterwards, toml's rvkey := indirect(reflect.New(keyType)) stored with SetMapIndex (0075 decision 1 (B)); leak check clean"
       - "fail fixtures: a helper returning a settable Value of a local ('returns a reference to local x'), a helper whose settable result may come from either of two parameters (translate report), a caller using its Value while the helper's result lives (borrow error), each with its message"
       - "make sanitize on the run fixture; go test ./internal/translate ./internal/driver green; docs/limitations.md and docs/testing.md updated"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane f)"
+    since: 2026-12-11
+    evidence:
+      - "internal/translate/reflhelper.go: a function whose Value result is set is traced (locals, Elem/Field/FieldByName/Index, reflect.Indirect, reflect.ValueOf of a pointer/interface parameter, calls of other helpers; recursive calls decided by the other returns) to one parameter and returns reflect.MutValue[a] with that parameter typed MutValue[a] / mut[any, a] / mut[T, a] (methods: elided); return of a local navigation of the source (mapstructure's deref) re-navigates the parameter; reflectmut.go/reflbuild.go/generate.go/refresults.go hooks (anchors and Take through helper calls, indirect(reflect.New(t)))"
+      - "testdata/run/reflect_helpers.go (gocompat; output equal to go run, checked 2026-12-11): toml's indirect (recursive, two nil pointers allocated) and rvalue(v any), mapstructure's dereferencePtrToStructIfNeeded both ways, a helper result filled by the caller, rv set again after a helper result, toml's unifyMap with rvkey := indirect(reflect.New(keyType)) / rvval stored with SetMapIndex (Take), a map[string]string filled the same way; leak check clean"
+      - "testdata/translate/fail/reflect_helpers.go: 'ofLocal returns a reference to local x', a helper returning reflect.New's value, 'pick returns a settable reflect.Value derived from more than one parameter (a or b)', v.Addr() returned (toml's case, M106), SetInt on a reflect.Zero result through a helper; testdata/translate/fail/reflect_helper_borrow.go: 'cannot borrow rv as mutable more than once at a time' (caller sets rv while indirect's result lives); translate/fail/reflect_setters.go lost target/returned (now translated)"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/reflect_(helpers|build)$': ok; go test ./internal/driver -run 'TestRunFixtures/.*reflect.*|TestFailFixtures/.*reflect.*|TestGoCompat/.*reflect.*': ok"
+      - "go test -timeout 60m ./internal/translate ./stdlib/lower ./internal/gotest ./internal/gosrc: ok; go vet ./..., make fmt-check, genroadmap -check: ok (ecosystem classifier gains the new reflect-setter messages)"
+      - "docs: limitations.md (reflect), gbc_vs_go.md, testing.md (302 run programs, the fail fixtures), 0075 'Implementation (M92 T3)' with the defaults taken"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T4
     description: "0075 decision 3 (B), the human 2026-12-09 (translator): within one function, a Value variable assigned either the store's target variable or a constructor gets an anchor and a flag; the final self-store becomes if flag { x := v.Take(); target.Set(x) } and the Go self-assignment is not emitted; across functions (mapstructure's decodeMap passing val and valMap) and read-only-or-new variables (decodeBasic) stay reported with the reason"
     deps: [T2]

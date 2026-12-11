@@ -243,6 +243,14 @@ func (t *translator) planReflectMut() {
 			mutRoots[find(r)] = true
 		}
 	}
+	// functions whose Value result is set: helpers returning a MutValue
+	// (0075 decision 2 (B)) or reported
+	mutFn := func(fn *types.Func) bool { return mutRoots[find(fn)] }
+	for _, k := range order {
+		if fn, ok := k.(*types.Func); ok && mutFn(fn) {
+			t.planReflHelper(fn, mutFn)
+		}
+	}
 	for _, k := range order {
 		if !mutRoots[find(k)] {
 			continue
@@ -250,8 +258,6 @@ func (t *translator) planReflectMut() {
 		switch k := k.(type) {
 		case *types.Var:
 			t.rmVars[k] = true
-		case *types.Func:
-			t.errorf(t.funcs[k].Pos(), "%s returns a reflect.Value that is set: GBC's settable reflect.MutValue borrows its target and is not returned by translated functions (docs/design/0057-reflect-mutvalue.md)", k.Name())
 		case *ast.CallExpr:
 			switch name := t.reflFunc(k); {
 			case name == "ValueOf" && len(k.Args) == 1:
@@ -532,6 +538,7 @@ func (t *translator) reflPureNav(e ast.Expr) bool {
 // genReflectMut writes file f's rewrites for the mutable groups.
 func (t *translator) genReflectMut(f *ast.File) {
 	t.genReflBuild(f)
+	t.genReflHelpers(f)
 	if len(t.rmVars) == 0 && len(t.rmValueOf) == 0 {
 		return
 	}
@@ -617,22 +624,35 @@ func (t *translator) genReflectMut(f *ast.File) {
 }
 
 // reflRetype rewrites the type reflect.Value of a declaration whose
-// names are settable to reflect.MutValue.
+// names are settable to reflect.MutValue (MutValue[a] for a reflect
+// helper's source parameter, 0075 decision 2).
 func (t *translator) reflRetype(typ ast.Expr, names []*ast.Ident, spec *ast.ValueSpec) {
 	sel, ok := unparen(typ).(*ast.SelectorExpr)
 	if !ok || !isReflectValue(t.typeOf(typ)) || len(names) == 0 {
 		return
 	}
-	n := 0
+	tyOf := func(id *ast.Ident) string {
+		v, _ := t.info.Defs[id].(*types.Var)
+		if v == nil || !t.rmVars[v] {
+			return "Value"
+		}
+		if l := t.reflHelperParamLife(v); l != "" {
+			return "MutValue[" + l + "]"
+		}
+		return "MutValue"
+	}
+	same := true
 	for _, id := range names {
-		if v, ok := t.info.Defs[id].(*types.Var); ok && t.rmVars[v] {
-			n++
+		if tyOf(id) != tyOf(names[0]) {
+			same = false
 		}
 	}
 	switch {
-	case n == len(names):
-		t.replaceNode(sel.Sel, "MutValue")
-	case n > 0:
+	case same:
+		if ty := tyOf(names[0]); ty != "Value" {
+			t.replaceNode(sel.Sel, ty)
+		}
+	default:
 		// split when emitted (0075 decision 5): each name gets its own
 		// type, the last one keeps the declared type's text
 		pkg := t.srcOf(sel.X)
@@ -641,13 +661,9 @@ func (t *translator) reflRetype(typ ast.Expr, names []*ast.Ident, spec *ast.Valu
 			return
 		}
 		for i, id := range names {
-			v, _ := t.info.Defs[id].(*types.Var)
-			ty := "Value"
-			if v != nil && t.rmVars[v] {
-				ty = "MutValue"
-			}
+			ty := tyOf(id)
 			if i == len(names)-1 {
-				if ty == "MutValue" {
+				if ty != "Value" {
 					t.replaceNode(sel.Sel, ty)
 				}
 				continue

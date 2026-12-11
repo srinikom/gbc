@@ -1,0 +1,8 @@
+deref kind: struct
+kept kind: ptr
+conf! 111 1 2 5
+a 1 table.a
+b 2 table.b
+v0 v1 2
+4
+drops while the values live: 0

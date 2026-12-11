@@ -25,6 +25,9 @@ type reflBuild struct {
 	ifaceOwn  map[*ast.CallExpr]*ast.CallExpr // constructor -> its .Interface() call: the owned any
 	varAnchor map[*types.Var]*ast.CallExpr    // a local Value variable's anchor (nil: none)
 	varTop    map[*types.Var]bool             // reflAnchorTop of a variable, memoized
+	// helpers returning a settable Value (decision 2 (B), reflhelper.go)
+	helpers     map[*types.Func]*reflHelper
+	helperState map[*types.Func]int // 1: being planned, 2: planned
 }
 
 func (t *translator) resetReflBuild() {
@@ -35,6 +38,9 @@ func (t *translator) resetReflBuild() {
 		ifaceOwn:  map[*ast.CallExpr]*ast.CallExpr{},
 		varAnchor: map[*types.Var]*ast.CallExpr{},
 		varTop:    map[*types.Var]bool{},
+
+		helpers:     map[*types.Func]*reflHelper{},
+		helperState: map[*types.Func]int{},
 	}
 }
 
@@ -71,8 +77,8 @@ func (t *translator) reflAnchorable(k *ast.CallExpr, name string) bool {
 			e = pe
 			continue
 		}
-		if c, ok := p.(*ast.CallExpr); ok && t.reflFunc(c) == "Indirect" {
-			e = c
+		if c, ok := p.(*ast.CallExpr); ok && (t.reflFunc(c) == "Indirect" || t.reflHelperCallArg(c) == e) {
+			e = c // reflect.Indirect(k), indirect(k): a helper's result borrows k
 			continue
 		}
 		if sel, ok := p.(*ast.SelectorExpr); ok && sel.Sel.Name == "Elem" {
@@ -187,6 +193,9 @@ func (t *translator) planVarAnchors() {
 			if t.reflFunc(e) == "Indirect" && len(e.Args) == 1 {
 				return exprAnchor(e.Args[0])
 			}
+			if a := t.reflHelperCallArg(e); a != nil {
+				return exprAnchor(a)
+			}
 		}
 		return nil
 	}
@@ -239,6 +248,9 @@ func (t *translator) reflAnchorOf(e ast.Expr) *ast.CallExpr {
 		if t.reflFunc(e) == "Indirect" && len(e.Args) == 1 {
 			return t.reflAnchorOf(e.Args[0])
 		}
+		if a := t.reflHelperCallArg(e); a != nil {
+			return t.reflAnchorOf(a)
+		}
 	}
 	return nil
 }
@@ -266,6 +278,11 @@ func (t *translator) reflAnchorTop(e ast.Expr) bool {
 		}
 		if t.reflFunc(e) == "Indirect" && len(e.Args) == 1 {
 			return t.reflAnchorTop(e.Args[0])
+		}
+		if a := t.reflHelperCallArg(e); a != nil {
+			// a helper may return its argument itself: taken as the
+			// top, so setters Go refuses stay reported (conservative)
+			return t.reflAnchorTop(a)
 		}
 	}
 	return false
@@ -338,6 +355,9 @@ func (t *translator) reflFieldsOnly(e ast.Expr) bool {
 		}
 		if t.reflFunc(e) == "Indirect" && len(e.Args) == 1 {
 			return t.reflFieldsOnly(e.Args[0])
+		}
+		if a := t.reflHelperCallArg(e); a != nil {
+			return t.reflFieldsOnly(a)
 		}
 	}
 	return false
