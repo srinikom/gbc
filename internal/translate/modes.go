@@ -758,13 +758,22 @@ func (t *translator) ctxEffect(n ast.Expr, proj, indirect bool) effect {
 			sw = t.parent[sw]
 		}
 		if ts, ok := sw.(*ast.TypeSwitchStmt); ok {
+			e := effRead
 			for _, c := range ts.Body.List {
-				for _, x := range c.(*ast.CaseClause).List {
+				cc := c.(*ast.CaseClause)
+				for _, x := range cc.List {
 					if isNilExpr(t, x) {
-						return effRead | effNil
+						e |= effNil
 					}
 				}
+				// a case binding of a pointer or interface type written
+				// through (v.f = ..., a mutating method) writes through
+				// the subject: GBC binds it from a mut[any] only
+				if v, _ := t.info.Implicits[cc].(*types.Var); v != nil && t.writesThroughBinding(v) {
+					e |= effMut
+				}
 			}
+			return e
 		}
 		return effRead
 	case *ast.BinaryExpr:
@@ -779,6 +788,26 @@ func (t *translator) ctxEffect(n ast.Expr, proj, indirect bool) effect {
 		return effRead
 	}
 	return effRead
+}
+
+// writesThroughBinding reports whether a type switch's case variable v
+// of a pointer or interface type is written through (a value-typed
+// binding is Go's copy, which planTypeSwitch handles).
+func (t *translator) writesThroughBinding(v *types.Var) bool {
+	switch v.Type().Underlying().(type) {
+	case *types.Pointer, *types.Interface:
+	default:
+		return false
+	}
+	if t.inMut == nil {
+		t.inMut = map[*types.Var]bool{}
+	}
+	if t.inMut[v] {
+		return false // recursion guard
+	}
+	t.inMut[v] = true
+	defer delete(t.inMut, v)
+	return t.effects(v)&effMut != 0
 }
 
 func isNilExpr(t *translator, e ast.Expr) bool {
