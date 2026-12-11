@@ -60,6 +60,10 @@ type oncePlan struct {
 	// (transitively), which may run before Do returns
 	litSet map[*types.Var]bool
 	fromDo map[*ast.FuncDecl]bool
+	// helpers: methods a Do function calls that use the group on their
+	// receiver (M94 T24): they get it as a ref[G] parameter
+	helpers    map[*types.Func]*onceMethod
+	helperList []*onceMethod
 }
 
 type onceSite struct {
@@ -80,9 +84,10 @@ type onceMethod struct {
 // onceRegion is a Do function's body and the variable whose fields it
 // writes through the group parameter.
 type onceRegion struct {
-	body  *ast.BlockStmt
-	recv  *types.Var
-	guard string
+	body   *ast.BlockStmt
+	recv   *types.Var
+	guard  string
+	shared bool // a helper's: the group is a ref[G]
 }
 
 // onceDoCall decodes X.o.Do(F) with o a sync.Once field: the field and
@@ -191,6 +196,11 @@ func (t *translator) planOnceFields() {
 		}
 		for _, v := range p.group {
 			t.onceGroup[v] = p
+		}
+	}
+	for _, p := range order {
+		if len(p.group) > 0 {
+			t.planOnceHelpers(p)
 		}
 	}
 	t.onceMuts = map[onceMutKey]*oncePlan{}
@@ -303,6 +313,11 @@ func (t *translator) onceRegionAt(p *oncePlan, pos token.Pos, v *types.Var) *onc
 	for _, r := range p.regions() {
 		if r.recv == v && r.body.Pos() <= pos && pos < r.body.End() {
 			return &r
+		}
+	}
+	for _, h := range p.helperList {
+		if h.recv == v && h.fd.Body.Pos() <= pos && pos < h.fd.Body.End() {
+			return &onceRegion{body: h.fd.Body, recv: h.recv, guard: h.guard, shared: true}
 		}
 	}
 	return nil
@@ -551,31 +566,7 @@ func (t *translator) checkOnceFuncs(p *oncePlan) {
 			sitesMv[s.mv] = true
 		}
 	}
-	// methods that call o.Do on their receiver (directly or through
-	// another such method): calling one from a Do function deadlocks
-	callsDo := map[*types.Func]bool{}
-	for changed := true; changed; {
-		changed = false
-		for fn, fd := range t.funcs {
-			rv := t.recvVar(fd)
-			if callsDo[fn] || rv == nil || fd.Body == nil || !t.recvOf(fn, p.strct) {
-				continue
-			}
-			ast.Inspect(fd.Body, func(n ast.Node) bool {
-				call, ok := n.(*ast.CallExpr)
-				if !ok || callsDo[fn] {
-					return !callsDo[fn]
-				}
-				if t.isOnceDo(p, call, rv) {
-					callsDo[fn] = true
-				} else if se, ok := unparen(call.Fun).(*ast.SelectorExpr); ok && t.isVarExpr(se.X, rv) && callsDo[t.calleeFunc(call)] {
-					callsDo[fn] = true
-				}
-				return true
-			})
-			changed = changed || callsDo[fn]
-		}
-	}
+	callsDo := t.onceCallsDo(p)
 	for fn, m := range p.methods {
 		for _, f := range t.files {
 			ast.Inspect(f, func(n ast.Node) bool {
@@ -897,6 +888,17 @@ func (t *translator) genOnceFields(f *ast.File) {
 			}
 			t.insertAt(m.fd.Type.Params.Opening+1, m.guard+" mut["+p.tname+"]"+sep)
 		}
+		for _, h := range p.helperList {
+			if t.fileIndex(h.fd.Pos()) != fi {
+				continue
+			}
+			sep := ""
+			if h.fd.Type.Params.NumFields() > 0 {
+				sep = ", "
+			}
+			t.insertAt(h.fd.Type.Params.Opening+1, h.guard+" ref["+p.tname+"]"+sep)
+		}
+		t.genOnceHelperCalls(p, f)
 	}
 	// accesses of the groups
 	ast.Inspect(f, func(n ast.Node) bool {
@@ -919,6 +921,11 @@ func (t *translator) genOnceFields(f *ast.File) {
 		}
 		if v != nil {
 			if r := t.onceRegionAt(p, se.Pos(), v); r != nil {
+				if r.shared && t.placeEffectRaw(se) {
+					// a helper has only the shared group (T24)
+					t.errorf(se.Pos(), "%s is set once by %s.%s.Do: it cannot be changed outside the function passed to Do (or the composite literal that builds the value)", t.srcOf(se), t.srcOf(se.X), p.o.Name())
+					return true
+				}
 				t.replaceRange(se.X.Pos(), se.X.End(), r.guard)
 				t.markHandled(se.X)
 				return true
@@ -1103,4 +1110,34 @@ func (t *translator) genOnceStruct(p *oncePlan, fi int) {
 		}
 		return true
 	})
+}
+
+// onceCallsDo returns the methods that call p's Do on their receiver
+// (directly or through another such method): calling one from a Do
+// function deadlocks.
+func (t *translator) onceCallsDo(p *oncePlan) map[*types.Func]bool {
+	callsDo := map[*types.Func]bool{}
+	for changed := true; changed; {
+		changed = false
+		for fn, fd := range t.funcs {
+			rv := t.recvVar(fd)
+			if callsDo[fn] || rv == nil || fd.Body == nil || !t.recvOf(fn, p.strct) {
+				continue
+			}
+			ast.Inspect(fd.Body, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok || callsDo[fn] {
+					return !callsDo[fn]
+				}
+				if t.isOnceDo(p, call, rv) {
+					callsDo[fn] = true
+				} else if se, ok := unparen(call.Fun).(*ast.SelectorExpr); ok && t.isVarExpr(se.X, rv) && callsDo[t.calleeFunc(call)] {
+					callsDo[fn] = true
+				}
+				return true
+			})
+			changed = changed || callsDo[fn]
+		}
+	}
+	return callsDo
 }

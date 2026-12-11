@@ -1776,9 +1776,14 @@ items: [ROADMAP.md](../ROADMAP.md).
   only in a variable declared with `:=` and assigned only such results,
   cannot return it as an owned `error`, and cannot use the group
   mutably while they hold it. A read in a function the `Do` function
-  calls (sumdb's `mergeLatest`: Go reads what `Do` wrote so far; GBC
-  would read zero; passing the group to such helpers is not done), and
-  a read of a field the literal sets, are rejected. Also rejected: any other write (a
+  calls through another variable or from a function that is not a
+  method of the struct (Go reads what `Do` wrote so far; GBC would read
+  zero), and a read of a field the literal sets, are rejected. Methods
+  on the receiver that a `Do` function calls (sumdb's `mergeLatest`,
+  M94 T24) get the group as a shared parameter: they cannot write it,
+  and may be called only from the `Do` function, from each other or
+  after a dominating `Do`; a method reached only through an interface
+  (sumdb's `tileReader.Height`) cannot get it. Also rejected: any other write (a
   setter called before the first `Do`, x/mod/sumdb's `SetTileHeight`,
   awaiting a decision; a constructor writing the field after the
   literal), a goroutine started in a `Do` function, `Do` called again

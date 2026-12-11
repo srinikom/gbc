@@ -24,11 +24,13 @@ func (g *Group) report(err error) {
 	g.errOnce.Do(func() {
 		//gbc:take
 		g.err = err
-		g.count = g.size()
+		g.count = size(g)
 	})
 }
 
-func (g *Group) size() int {
+// a function, not a method of g: not passed the group (M94 T24 passes
+// it to methods on the receiver)
+func size(g *Group) int {
 	if g.err != nil { // ERROR translate "g.err is set once by g.errOnce.Do and read in size, which the function passed to Do calls"
 		return 1
 	}

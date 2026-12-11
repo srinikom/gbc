@@ -33,11 +33,13 @@ func (c *Cache) load() {
 	c.name = c.name + "!"
 	c.items = append(c.items, "a", "b")
 	c.res = &Res{name: c.name}
-	c.count = c.size()
+	c.count = size(c)
 	c.err = fmt.Errorf("loaded %d", c.count)
 }
 
-func (c *Cache) size() int {
+// a function, not a method of c: not passed the group (M94 T24 passes
+// it to methods on the receiver)
+func size(c *Cache) int {
 	return len(c.items) // ERROR translate "c.items is set once by c.once.Do and read in size, which the function passed to Do calls"
 }
 

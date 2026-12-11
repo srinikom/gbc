@@ -1,0 +1,10 @@
+GBC decisions:
+  once_helpers.go:15: type Client struct { initOnce once[ClientInitOnce] }
+  once_helpers.go:19: type ClientInitOnce struct { name string; keys []string }
+  once_helpers.go:21: func (c ref[Client]) init()
+  once_helpers.go:29: func (c ref[Client]) merge(_g2 ref[ClientInitOnce], msg ref[string]) bool
+  once_helpers.go:37: func (c ref[Client]) check(_g3 ref[ClientInitOnce], msg ref[string]) bool
+  once_helpers.go:46: func (c ref[Client]) Lookup(msg ref[string]) bool
+  once_helpers.go:51: func main()
+
+ok: translates with no directives needed

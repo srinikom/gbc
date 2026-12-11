@@ -303,7 +303,7 @@ whole result, where Go races). Not changed: calling a func field inside
 `Do` still makes it a group field (errgroup's `cancel`, set by
 `WithContext`'s literal, so `Wait`'s `g.cancel(g.err)` stays rejected);
 helpers called both from a `Do` function and after `Do` (sumdb's
-`mergeLatest`) are not passed the group (M94 T24 passes it); errgroup's
+`mergeLatest`) are not passed the group (M94 T24 passes it, below); errgroup's
 `return g.err` is a borrow past the statement (and an owned copy would
 need a clone of `error`, which is not cloneable; the human allowed it
 as a borrow of the group on 2026-12-09: "1e" below).
@@ -414,6 +414,41 @@ a reference". Fixtures: `run/once_result_borrow` (gocompat),
 `fail/once_result_borrow` (held across `SetLimit` and a 1d setter),
 `fail/once_result_reads` (1c's messages, the variable rules);
 `fail/once_zero_reads`'s `Err()` is accepted since.
+
+**Implementation (M94 T24: helpers of a `Do` function).**
+`internal/translate/oncehelpers.go`: a method with a pointer receiver of
+the struct holding the `Once`, called (transitively) from a function
+passed to `Do`, that uses group fields on its receiver or calls another
+such method on it (sumdb's `mergeLatest`, `mergeLatestMem`,
+`checkTrees`), gets the group as a first parameter `_g ref[G]`; its
+group accesses on the receiver go through `_g`. Each call `x.h(...)`
+passes the group: the `Do` function's own (`_g mut[G]`, lent shared)
+or the calling helper's when `x` is that function's variable, and
+`x.o.Get()` where a `Do` on `x` dominates the call (the rule for reads,
+"1" above); a call anywhere else is rejected (`x.h uses x.f, which
+x.o.Do sets, and is called from the function passed to Do: call it
+only there or after x.o.Do(...) ...`), as is a method value of a helper.
+A helper's write of a group field keeps T1's message (it has only the
+shared group). No new checker rule; nothing differs from Go (inside
+`Do` the helper reads what `Do`'s function wrote so far, after it the
+finished group), so `-explain` lists nothing for them. Methods that
+start `Do` on the receiver are not helpers (calling one from `Do`
+keeps the deadlock error); functions that are not methods of the
+struct, and reads through other variables, keep 1c's "read in m,
+which the function passed to Do calls" error (`fail/once_zero_reads`'
+and `fail/once_result_reads`' `size` became such functions).
+Defaults taken under the human's delegation of 2026-12-10 (pending
+review): sumdb's `tileReader.Height` (`return r.c.tileHeight`, plan
+change 2026-12-11) cannot be passed the group: it implements
+`tlog.TileReader`, whose `Height() int` is called through the
+interface (from `checkTrees` inside `Do` too), and `r.c` is the pointer
+back to the client that `initWork`'s `c.tileReader.c = c` sets (the
+self-reference no plan covers); its read stays rejected with T22's
+message, part of that blocker. `checkRecord`, which reads
+`&c.tileReader` but is only called after `Do` (from `Lookup`'s
+closure), is not a helper (no `Do` function calls it): its read stays
+1c's error. Fixtures: `run/once_helpers` (gocompat),
+`fail/once_helpers`, `translate/once_helpers`.
 
 ### 2. Package-level `*big.Int` values built by receiver-returning methods
 

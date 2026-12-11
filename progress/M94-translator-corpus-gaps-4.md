@@ -1,7 +1,7 @@
 # Progress: M94-translator-corpus-gaps-4
 
 ## Current State  (rewritten each session)
-T1-T19, T21-T23 done 2026-12-10 (lane a). T23: errgroup's `return g.err` returns `ref[error]`, a borrow of the group (onceresults.go). Next: T24 (sumdb helpers get the group), then T20 (close-out, full corpus run, full make check).
+T1-T19, T21-T24 done 2026-12-10 (lane a). T24: methods a Do function calls that use the group on their receiver get it as a `ref[G]` parameter (oncehelpers.go). Next: T20 (close-out: full corpus run with -update-ecosystem, docs, full make check).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (planning, delegated): 0072 accepted except 1b/1c, 5 and 12 (the human's); decided: 9 (B) a `zeroable` constraint for type-parameter zero values; 10 (A) generic errors.As forwarders, no run-time target; 13 (A) dirhash keeps indexes, not borrowed pointers, in its map.
@@ -42,6 +42,7 @@ T1-T19, T21-T23 done 2026-12-10 (lane a). T23: errgroup's `return g.err` returns
 - 2026-12-10 (T22, default taken under the human's delegation of 2026-12-10, pending review): 1d is `once[T].GetMut()`, an exclusive loan on the cell (no new rule: the borrow checker's `&mut`); the translator applies it to every write of a group field through a variable in a declared function outside the Do functions, their callees and literals, and then routes all of that function's group accesses through that variable via GetMut. A field written so is treated like one a literal sets (never read through Peek), since it is no longer zero before Do: stricter, as Go's readers would see the set value. Decision 1's "still rejected" `Reset() { r.rx = nil }` is accepted (it is exactly 1d's write).
 
 - 2026-12-10 (T23, default taken under the human's delegation of 2026-12-10, pending review): 1e covers interface results only through a separate plan (onceresults.go), not //gbc:result (which handles pointer and slice results): the result is `ref[I]`, the return `&x.o.Peek().f` (or `Get()` after a dominating Do). A result that also returns another value on some path keeps 1c's error; a variable holding it must be declared with := and assigned only such results (else an error), as errors.Unwrap's results are; returning it as an owned error stays the checker's error (sumdb's `return nil, err` after `c.init()`, which now returns ref[error]).
+- 2026-12-10 (T24, default taken under the human's delegation of 2026-12-10, pending review): helpers are only methods of the struct holding the Once, with a pointer receiver, that a Do function calls transitively and that use the group on their receiver (or call another helper on it); methods that start Do on the receiver are not helpers. A call passes the Do function's or calling helper's group, or `x.o.Get()` under a dominating Do; anywhere else, and as a method value, it is rejected; a helper's write keeps T1's message. sumdb's `tileReader.Height` (in T24 since the plan change of 2026-12-11) is not given the group: it implements `tlog.TileReader` (its signature is fixed, and tlog calls it through the interface, inside Do too) and reaches the client through `r.c`, the self-reference no plan covers; its read stays rejected (T22's message), recorded with that blocker. Free functions taking the struct keep 1c's "read in m" error.
 
 ## Blockers
 - (none; the human's decisions recorded 2026-12-09)
@@ -96,10 +97,13 @@ T1-T19, T21-T23 done 2026-12-10 (lane a). T23: errgroup's `return g.err` returns
 
 - 2026-12-10: T23 done (lane a). translator onceresults.go, oncefields.go. Fixtures run/once_result_borrow (gocompat), fail/once_result_borrow, fail/once_result_reads; fail/once_zero_reads updated (Err accepted). Corpus: errgroup unchanged, line 60 translates, next 57/58 g.cancel (no plan).
 
+- 2026-12-10: T24 done (lane a). translator oncehelpers.go (planOnceHelpers, genOnceHelperCalls), oncefields.go (helper regions, onceCallsDo), onceresults.go (helpers excluded). Fixtures run/once_helpers (gocompat), fail/once_helpers, translate/once_helpers; fail/once_zero_reads and once_result_reads' size became a function (the 1c message stays tested). Corpus: no status change; sumdb's 321-460 translate, next 487 (checkRecord, request below), 505 (Height: self-reference), initWork's c.tileReader.c = c, Lookup's return of init's borrowed error; gosumcheck: modfile (M97), sumdb.
+
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
 
 ## Plan change requests
+- 2026-12-10 (T24): sumdb's `checkRecord` (`client.go:487`, `&c.tileReader`) is called only after `Do` (from `Lookup`'s closure, under `c.init()`) but is not a helper (no `Do` function calls it), so its read is 1c's error. The same mechanism would cover it soundly: a method every call of which is dominated by a `Do` (or comes from a helper) gets the group as a parameter. Proposed: a follow-up task (it does not unblock sumdb alone: `Height`'s self-reference and `Lookup`'s `return nil, err` of a borrowed error follow).
 - Outcome 2026-12-11 (planning, delegated): the T22 request below is resolved: T24 also covers `tileReader.Height` (plan's "Plan changes", 5b2d558e).
 - 2026-12-10 (T22): sumdb's `client.go:505` `func (r *tileReader) Height() int { return r.c.tileHeight }` reads a field 1d writes through a field path (`r.c`) with no dominating `Do`; it is no longer a `Peek` read (not zero before `Do`). Proposed: fold into T24 (pass the group, or a dominating `r.c.init()` the method's callers guarantee), or a follow-up task.
 - Outcome 2026-12-09 (planning): the two T2 requests below are in the plan's "Plan changes": `return g.err` decided by the human (0072 1e, T23); sumdb's helpers as T24 (delegated); errgroup's `cancel func(error)` field still has no plan.

@@ -1,0 +1,7 @@
+k1: merged 2 entries, height 8
+k1: merged 1 entries, height 8
+k1: merged 2 entries, height 8
+<nil> k1: "x" not signed by 1 verifiers
+[k1a k1b k1c k1c again]
+init: no key
+init: k2: "zz" not signed by 1 verifiers

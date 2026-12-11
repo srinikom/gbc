@@ -34,7 +34,7 @@ func (t *translator) planOnceIfaceResults() {
 	}
 	for _, fn := range t.funcList {
 		fd := t.funcs[fn]
-		if fd == nil || fd.Body == nil || fd.Recv == nil || fd.Type.Results == nil {
+		if fd == nil || fd.Body == nil || fd.Recv == nil || fd.Type.Results == nil || t.onceHelperFunc(fn) {
 			continue
 		}
 		rv := t.recvVar(fd)
@@ -228,6 +228,17 @@ func (t *translator) onceIfaceDefined(v *types.Var) bool {
 		}
 		as, ok := t.parent[id].(*ast.AssignStmt)
 		return ok && as.Tok == token.DEFINE
+	}
+	return false
+}
+
+// onceHelperFunc reports whether fn is a helper of a once group
+// (oncehelpers.go): its reads go through the group parameter.
+func (t *translator) onceHelperFunc(fn *types.Func) bool {
+	for _, p := range t.onces {
+		if p.helpers[fn] != nil {
+			return true
+		}
 	}
 	return false
 }

@@ -1,0 +1,58 @@
+package main
+
+// Helpers of a Do function (docs/design/0072-translator-corpus-gaps-4.md,
+// M94 T24: x/mod/sumdb's mergeLatest): a method the Do function calls
+// that reads the group on its receiver gets it as a ref[G] parameter,
+// the Do function's own group inside Do, the caller's from another
+// helper, and c.initOnce.Get() after a dominating Do.
+
+import (
+	"fmt"
+	"strings"
+	"sync"
+)
+
+type Client struct {
+	initOnce once[ClientInitOnce]
+}
+
+type ClientInitOnce struct {
+	name string
+	keys []string
+}
+
+func (c ref[Client]) init() {
+	c.initOnce.Do(func(_g mut[ClientInitOnce]) {
+		_g.name = "sum"
+		_g.keys = append(_g.keys, "k1")
+		c.merge(_g, &"k1:a")
+	})
+}
+
+func (c ref[Client]) merge(_g2 ref[ClientInitOnce], msg ref[string]) bool {
+	if !c.check(_g2, msg) {
+		return false
+	}
+	fmt.Println(_g2.name, "merged", msg)
+	return true
+}
+
+func (c ref[Client]) check(_g3 ref[ClientInitOnce], msg ref[string]) bool {
+	for _i := range _g3.keys {
+		k := &_g3.keys[_i]
+		if strings.HasPrefix(msg, k) {
+			return true
+		}
+	}
+	return false
+}
+
+func (c ref[Client]) Lookup(msg ref[string]) bool {
+	c.init()
+	return c.merge(c.initOnce.Get(), msg)
+}
+
+func main() {
+	c := &Client{}
+	fmt.Println(c.Lookup(&"k1:b"), c.Lookup(&"k2:c"))
+}

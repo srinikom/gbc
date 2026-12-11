@@ -387,6 +387,15 @@ from T1, 2026-12-10).** Re-run of x/mod (same command, `-run
 |---|---|---|---|---|
 | `x/sync/errgroup` | blocked:translate | unchanged | `errgroup.go:60` `return g.err` translates (`Wait() ref[error]`, `&g.errOnce.Peek().err`); `errgroup.go:57`/`58` `g.cancel`, which the `Do` literal calls (so it joins the group) and `WithContext`'s literal sets, read in `Wait` with no dominating `Do`; then the `cancel func(error)` field itself (an owning `context.CancelCauseFunc` called through the shared group from goroutines), `defer g.done()` moving the arc handle `g`; tests: `errgroup_test.go:235`/`240` `&active` of a captured atomic | no plan (func-typed fields shared across goroutines) |
 
+**T24, helpers of a `Do` function get the group (2026-12-10).** Re-run
+of x/mod (same command, `-run 'TestEcosystem$/modules/golang.org_x_mod$'`):
+no status changed.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `x/mod/sumdb` | blocked:translate | unchanged | `client.go:321`-`460` (`mergeLatest`, `mergeLatestMem`, `checkTrees` reading `c.name`, `c.verifiers`, `c.tileReader`) translate (a `ref[G]` group parameter); `client.go:487` `checkRecord`'s `&c.tileReader`, a pre-`Do` read borrowed past the statement (`checkRecord` is only called after `Do`, from `Lookup`'s closure, but no `Do` dominates inside it); `client.go:505` `tileReader.Height`'s `r.c.tileHeight` (an interface method of `tlog.TileReader` reached through the pointer back to the client, which cannot be passed the group); then `initWork`'s `c.tileReader.c = c` (a self-reference) and `Lookup`'s `return nil, err` of `init()`'s borrowed error | no plan (self-reference; methods only called after `Do` that read the group through no dominating `Do`; errors returned out of a shared struct) |
+| `x/mod/gosumcheck` | blocked:translate | unchanged | modfile (`work.go:314`, M97), then sumdb (above) | M97; no plan |
+
 ## M82 re-runs (image)
 
 **T1 decision 5 (a `//gbc:unsupported` library call is a translate
