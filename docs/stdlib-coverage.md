@@ -40,7 +40,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `crypto/mlkem` | 18 / 18 | 100% | 4 / 4 | 0 |
 | `crypto/mlkem/mlkemtest` | 2 / 2 | 100% | 0 / 0 | 0 |
 | `crypto/pbkdf2` | 1 / 1 | 100% | 0 / 0 | 0 |
-| `crypto/rand` | 4 / 4 | 100% | 0 / 0 | 0 |
+| `crypto/rand` | 4 / 4 | 100% | 0 / 0 | 1 |
 | `crypto/rc4` | 4 / 4 | 100% | 2 / 2 | 0 |
 | `crypto/sha1` | 2 / 2 | 100% | 0 / 0 | 0 |
 | `crypto/sha256` | 4 / 4 | 100% | 0 / 0 | 0 |

@@ -34,7 +34,18 @@ func (r ref[reader]) Read(b mutview[byte]) (n int, err error) {
 // secure random number generator. It is safe for concurrent use.
 //
 // On Linux, Reader uses getrandom(2).
+//
+// GBC (M98, docs/design/0074-globals-written-after-start.md decision
+// 5): Reader is a stateless singleton (reader is an empty struct; reads
+// go to the OS): Go code that copies it where an owned value is needed
+// (var r = rand.Reader, r = rand.Reader) gets NewReader(), a fresh,
+// equivalent reader (the translator's freshGlobals; only identity
+// comparison with Reader differs).
 var Reader io.Reader = &reader{}
+
+// NewReader returns a new reader equivalent to Reader. A GBC extension
+// (not in Go's crypto/rand): see Reader.
+func NewReader() io.Reader { return &reader{} }
 
 // Read fills b with cryptographically secure random bytes. It never returns
 // an error, and always fills b entirely.

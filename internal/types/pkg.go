@@ -449,6 +449,13 @@ func (c *checker) checkGlobalIface(gs *globalSpec, i int, v *Var) {
 					}
 					return
 				}
+				if pk, ok := c.info.Uses[id].(*PkgName); ok && pk.Pkg != nil && pk.Pkg.Std && pk.Path == "crypto/rand" && sel.Sel.Name == "NewReader" {
+					// a fresh reader equivalent to rand.Reader (an empty
+					// struct; docs/design/0074-globals-written-after-
+					// start.md decision 5): what Go's var r = rand.Reader
+					// becomes
+					return
+				}
 				if pk, ok := c.info.Uses[id].(*PkgName); ok && pk.Pkg != nil && pk.Pkg.Std && pk.Path == "image/color" && sel.Sel.Name == "ModelFunc" {
 					// a model of a static function value (Copy, Send
 					// and Sync; docs/design/0081-image.md, "Amends

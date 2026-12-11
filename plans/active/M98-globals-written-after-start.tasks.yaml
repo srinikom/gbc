@@ -85,8 +85,18 @@ tasks:
       - "differential or unit test that the annotated singleton has no state (the stdlib's reader type is an empty struct)"
       - "make sanitize on the run fixture (stdlib change)"
       - "docs/limitations.md: identity comparison with rand.Reader differs"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane f)"
+    since: 2026-12-11
+    evidence:
+      - "the library annotation: internal/translate/freshglobals.go freshGlobals (\"crypto/rand.Reader\": \"NewReader\"), a table of stateless library singletons and their constructors, documented on Reader in stdlib/gosrc/crypto/rand/rand.go; crypto/rand gains the GBC extension NewReader() io.Reader { return &reader{} } (lowered with go run ./stdlib/lower); genFreshGlobals rewrites rand.Reader to rand.NewReader() where it is stored (variable initializer, assignment, return, composite literal element, send), not where it is passed to a call; internal/types accepts rand.NewReader() as a bare interface global's initializer (as errors.New)"
+      - "testdata/run/rand_reader_copy.go (gocompat: var rander = rand.Reader, a local, a struct field, a returned value, and Reader passed as a borrow; 16 bytes read each, length and error printed): TestRunFixtures/rand_reader_copy ok on both runtimes, TestGoCompat ok (output equal to go run); the setter form (rander = rand.Reader in SetRand) needs T4 and is in T4's fixture"
+      - "testdata/fail/fresh_global_unannotated_bad.go (var rt = http.DefaultTransport keeps 'must be initialized from a concrete value') and fresh_global_stateful_bad.go (http.DefaultServeMux and http.DefaultClient keep 'cannot move out of package-level variable'): TestFailFixtures ok"
+      - "TestFreshGlobalsStateless (internal/translate/freshglobals_test.go): each freshGlobals entry is initialized with &T{} of an empty struct T in stdlib/gosrc and its constructor returns &T{}: ok"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/rand_reader_copy$': ok"
+      - "docs/limitations.md (crypto/rand: a copy of Reader is a fresh reader, identity differs), docs/design/0014 crypto/rand row (NewReader), go run ./scripts/stdcov (docs/stdlib-coverage.md refreshed: crypto/rand 1 GBC extra)"
+      - "make fmt-check, go vet ./..., genroadmap -check: ok; go test ./internal/types ./internal/translate (-parallel 6 -timeout 60m) ./stdlib/... ./internal/gotest: ok; go test ./internal/driver -run 'TestGBCSyntax|TestStdDifferential.*Rand|TestNoGCDependencies|TestRunFixtures/crypto_rand': ok"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T6
     description: "0074 decision 7 (bug): 0055 decision 4's 'no other initializer reads the variable' counts only initializers of the variable's own package (yaml.v3's resolveTable/longTags/shortTags rejected when an importing package's global initializer reaches them)"
     deps: []

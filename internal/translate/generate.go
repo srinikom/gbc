@@ -64,6 +64,7 @@ func (t *translator) generate() []*rendered {
 		t.genLockedFuncs(f)
 		t.genLocked(f)
 		t.genGlobals(f)
+		t.genFreshGlobals(f) // stateless library singletons (freshglobals.go)
 		t.genSharedCaptures(f)
 		t.genReportArgs(f)
 		t.genFuzz(f)
