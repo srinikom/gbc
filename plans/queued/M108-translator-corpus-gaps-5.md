@@ -9,7 +9,8 @@ summary: The corpus blockers no plan owns after M94 and M97 (the blocked:transla
 # M108: Translator corpus gaps 5
 
 Queued 2026-12-11 from the close-out of M94 and M97 (planning,
-delegated to the coordinator). Not planned or approved yet.
+delegated to the coordinator); rows added at the close-out of M92 and
+M98 (2026-12-11). Not planned or approved yet.
 
 ## Goal
 Move the first blockers that no plan owns in the corpus packages still
@@ -25,7 +26,8 @@ measured before later fixes, e.g. d049cc32's comma-ok repair).
 
 | Package | First blocker | Owner |
 |---|---|---|
-| `google/uuid` | `node.go:12`: what `nodeMu` protects (globals written in helpers) | M98 (not M108) |
+| `google/uuid` (needs-hints after M98) | `null.go:86`/`107` `return jsonNull, nil`: "cannot move out of package-level variable jsonNull" in a two-value return (`//gbc:clone` on the statement does not help); then `net.Interfaces` (M99) | none (M98's close-out) |
+| `google/uuid` tests | function hooks storing capturing closures (`timeNow` replaced by a literal capturing `monTime`): M98 T4 accepts only named functions and capture-free literals | none: needs the human's decision on capturing closures in globals (M98's close-out) |
 | `pkg/errors` | `errors.go:127`+ `fmt.State` in `Format` methods; `go113.go:37` `Unwrap` of a borrow returned as an owned `error` | none |
 | `julienschmidt/httprouter` | `router.go:121` `Params` from the context returned owned; `:188` `ServeHTTP` writes its receiver; `:273` `req.WithContext` replacing the borrowed request; `tree.go:125` the radix tree's `*node` children | none (`FileServer`: M99 T8) |
 | `sergi/go-diff/diffmatchpatch` | `diff.go:386`/`387`, `602`-`605` sub-slices as owned `[]rune`; `patch.go:162` | none |
@@ -43,8 +45,15 @@ measured before later fixes, e.g. d049cc32's comma-ok repair).
 | `gorilla/mux` | `middleware.go:25` an owning `MiddlewareFunc` copied out of a slice; `:51` a closure capturing the borrowed `next`; request replacement (`mux.go:200`); `ServeHTTP` writes its receiver (`mux.go:394`) | none |
 | `bmatcuk/doublestar/v4` | `glob.go:176` a view assigned to `[]string`; `globwalk.go:221` `ref[fs.DirEntry]` stored owned | none (`os.DirFS`: M99) |
 | `google/shlex` (now `blocked:borrowing-struct`) | `shlex.go:147` `(*Lexer)(NewTokenizer(r))`: a conversion of a borrowing struct returned by value to `type Lexer Tokenizer`; then `(*Tokenizer)(l)` at `:154` | none (0052 T3's `type S T` rule for borrowing structs) |
+| `samber/lo`, `samber/lo/it` (blocked:translate after M98) | golang.org/x/text v0.22.0 only: `cases` Transformer modes needing `gbc.hints` `//gbc:param` entries, `unicode/norm` borrowing structs and `Iter.multiSeg` compared with nil, `internal/language/parse.go`, `language/match.go` init writes | none: no plan owns x/text (M98's close-out) |
+| `gopkg.in/yaml.v3` (after its M97/M92 blockers) | `resolve.go` init: `t := resolveTable; t[...] = ...`, a local alias of a package-level variable written in `init` ("resolveTable is used after it was moved") | none (M98 T6's finding) |
+| `julienschmidt/httprouter` (re-measured at M99 T6) | `router.go:121` `ParamsFromContext` returns a `Params` borrowed from the context as owned (first blocker once `FileSystem`/`FileServer` translate) | none (M99 T6's finding; same entry as the row above) |
+| translator (no corpus package yet; M99 T6) | a Go handler literal calling `os.DirFS(dir)` on a captured string used later: "cannot use clone(...) (type string) as type ref[string] in argument to os.DirFS"; a captured string used again needs hoisting (TestStdDifferentialHTTPFiles hoists it) | none (M99 T6's finding) |
 
 **Other unowned blockers:**
+- **reflect (M92's close-out):** the reflect API gaps the decoders
+  reach after M92 (toml, mapstructure, go-querystring) are owned by
+  queued M106, not M108; listed in docs/ecosystem.md "M92 re-run".
 - **x/mod/modfile `print.go:98`** (and 222 more): the syntax-tree types
   do not implement `Expr`, because `(*Comments).Comment()` returns its
   receiver (inferred `mut[Comments]`) and modfile writes through the

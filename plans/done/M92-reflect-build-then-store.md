@@ -1,9 +1,10 @@
 ---
 id: M92-reflect-build-then-store
 title: reflect build-then-store
-status: active
+status: done
 priority: 64
 approved: 2026-12-09
+shipped: 2026-12-11
 approval: delegated by the human (2026-12-09); soundness decisions of design 0075 by the human (2026-12-09): 1 (B), 2 (B), 3 (B)
 summary: An ownership rule for storing a reflect-built value into another Value's field (toml, mapstructure, go-querystring), helpers returning settable Values, and in-place-or-new variables
 ---
@@ -15,6 +16,43 @@ from M91 to its own plan, designed for the human's review before
 implementation (not delegated). Approved 2026-12-09 under the human's
 delegation (design 0075), on main 3ac64a40; the human decided the three
 soundness questions the same day.
+
+## Retrospective
+Closed 2026-12-11 (close-out under the human's delegation, by the
+coordinator).
+- **Shipped:** `reflect.MutValue.Take` moving a place's value into an
+  owned `any` (T1, af15e3de; 0075 decision 1 (B)); translator anchors
+  for reflect constructor results, stores through `Take`,
+  use-after-store reports, `reflect.Value.Equal`, mixed declarations
+  split (T2, f21bbe3e; decisions 1, 4-8); helpers returning a settable
+  Value as `MutValue[a]` tied to their one source parameter (T3,
+  bcc44011; decision 2 (B)); in-place-or-new variables with an anchor
+  and a flag (T4, bc73c00d; decision 3 (B)); the corpus re-run and docs
+  (T5, 8240b9e3). Design 0075 (implemented).
+- **Results:** as expected, no target package changed status (toml,
+  mapstructure, go-querystring stay `blocked:reflect-setter` on the
+  shapes 0075 leaves rejected); x/sync/syncmap's tests moved to
+  needs-hints. The remaining reflect-setter errors and next blockers
+  per package are in docs/ecosystem.md "M92 re-run".
+- **Decisions:** defaults under the delegation of 2026-12-10, pending
+  review (progress/M92 Decisions): `Take` of a non-`any` pointer view
+  panics; anchors are hoisted temporaries in the constructor's
+  statement block (a constructor assigned to an outer-block variable,
+  go-querystring's `sv`, stays reported); helper results traced to
+  exactly one parameter, methods keep the elided lifetime; in-place
+  candidates limited to `v := target` with one `target.Set(v)` after.
+- **Surprises:** none beyond the defaults above; toml's `indirect`
+  stays reported because of its `v.Addr()` return, a shape 0075 had
+  put out of scope.
+- **Follow-ups:** the reflect API gaps the decoders reach next
+  (`Value.Addr` with `Unmarshaler`, `MapKeys`, `MapOf`/`SliceOf`/
+  `ArrayOf`, `Implements`, `NumMethod`, `AssignableTo`, `Convert`,
+  `FieldByIndex`, `Comparable`) are owned by queued M106; in-place-or-new
+  across functions (mapstructure's `decodeMap`) and a function-scope
+  anchor for outer-block constructor assignments remain out of scope
+  (listed in docs/ecosystem.md "M92 re-run").
+- Full check green at e5bda862 (coordinator batch run 2026-12-11).
+- Commits: `git log --grep '^M92'`.
 
 ## Goal
 Decoders such as BurntSushi/toml (6 corpus packages),

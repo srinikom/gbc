@@ -1,9 +1,10 @@
 ---
 id: M98-globals-written-after-start
 title: Package-level variables written after start-up
-status: active
+status: done
 priority: 65
 approved: 2026-12-09
+shipped: 2026-12-11
 approval: delegated by the human (2026-12-09); soundness decisions of design 0074 by the human (2026-12-09): 3 (B, interface values in guarded globals), 4 (B, an implicit lock per hook variable), 6 (CLI program state out of M98, to M105)
 summary: Package variables that real modules write after init (samber/lo's three packages, google/uuid): defer-first lock pairs, locked package helpers, interfaces in guarded globals, hook variables behind their own lock
 ---
@@ -12,6 +13,53 @@ summary: Package variables that real modules write after init (samber/lo's three
 
 Queued 2026-12-09. Approved 2026-12-09 under the human's delegation
 (design 0074), on main 3ac64a40.
+
+## Retrospective
+Closed 2026-12-11 (close-out under the human's delegation, by the
+coordinator).
+- **Shipped:** `defer mu.Unlock(); mu.Lock()` as a lock region (T1,
+  f77426fc; d1); package functions run with their caller's
+  package-level mutex held, `//gbc:locked` or inferred (T2, 337a7712;
+  d2); owned interface values nested in package-level variables in
+  every package (T3, 5321888f; d3 (B), the human); replaceable hooks
+  behind a lock of their own, function hooks as `mutex[*func(...)]`
+  holding only named functions and capture-free literals (T4,
+  0fc37893; d4 (B), the human); `crypto/rand.Reader` copied as a fresh
+  `rand.NewReader()` (T5, 63aa7ae2; d5 (a)); 0055's initializer check
+  limited to the variable's own package (T6, 0c184a41; d7); corpus
+  re-run, manifest and docs (T7, e5bda862). Design 0074 (implemented).
+- **Results:** as the plan expected: lo/internal/xtime `ok`
+  (blocked:global-mutation before), go-homedir `ok`; google/uuid
+  needs-hints; samber/lo and lo/it moved from blocked:global-mutation
+  to blocked:translate, now only by golang.org/x/text (docs/ecosystem.md
+  "M98 re-run").
+- **Plan change (T4):** function-typed hooks restricted to named
+  functions and capture-free literals; capturing hooks deferred
+  (approved by the coordinator under the human's delegation,
+  restrictive option, consistent with the human's 2026-12-06 decision
+  on capturing literals in globals).
+- **Decisions:** defaults under the delegation of 2026-12-10, pending
+  review (progress/M98 Decisions): a function called both inside and
+  outside lock regions becomes a helper reported at the outside call;
+  the stateless-singleton annotation is a translator table
+  (`freshGlobals`) plus a GBC-only `rand.NewReader`; hooks are not
+  inferred in package `main` (M105's territory) and always use
+  `mutex[T]`; function hooks are whole-function-typed variables with
+  three use forms, checked by internal/types for user globals.
+- **Surprises:** T4 ran out of context mid-task and landed from a WIP
+  patch; excluding package `main` forced its fixtures into library
+  packages. TestBottomUp found guard names differing between
+  whole-program and bottom-up translation (fixed: names unique per
+  package).
+- **Follow-ups (M108 blocker table):** function hooks storing
+  capturing closures (uuid_test's `timeNow` with `monTime`; needs the
+  human's decision on capturing closures in globals); uuid's
+  `null.go:86`/`107` `return jsonNull, nil` (a package-level variable
+  moved in a two-value return); yaml.v3's `t := resolveTable; t[...] =
+  ...` init alias write; golang.org/x/text (lo, lo/it; no plan).
+  Command-line program state stays with M105.
+- Full check green at e5bda862 (coordinator batch run 2026-12-11).
+- Commits: `git log --grep '^M98'`.
 
 ## Goal
 Four corpus packages are `blocked:global-mutation` or blocked by
@@ -84,3 +132,4 @@ Design: [0074](../../docs/design/0074-globals-written-after-start.md).
 | Date | Change | Approved by |
 |------|--------|-------------|
 | 2026-12-09 | Command-line program state (0074 decision 6) moved out of M98 to a new queued plan, M105-cli-program-state | the human |
+| 2026-12-11 | T4: function-typed hooks only for named functions and capture-free literals; hooks storing closures with captures are a follow-up (M108; needs the human's decision on capturing closures in globals) | the coordinator under the human's delegation (2026-12-10); restrictive option, consistent with the human's 2026-12-06 decision |

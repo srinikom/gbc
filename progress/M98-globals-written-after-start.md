@@ -1,16 +1,9 @@
 # Progress: M98-globals-written-after-start
 
 ## Current State  (rewritten each session)
-Approved 2026-12-09 (design 0074 accepted; the human's soundness decisions 3 (B), 4 (B) and 6 recorded). All tasks done (2026-12-11, lane f): T1-T6, T4 (hooks, function hooks restricted to named functions and capture-free literals), T7 (full corpus re-run on main 0fc37893, manifest rewritten, make ecosystem ok, docs/ecosystem.md "M98 re-run"). Ready for close-out (planning session): full make check batched by the coordinator; add the Plan changes row recorded in Decisions (2026-12-11, coordinator).
+**Closed 2026-12-11** (close-out under the human's delegation, by the coordinator): T1-T7 done (lane f; commits in the plan's retrospective); full make check green at e5bda862; plan in plans/done/ with a retrospective; 0074 implemented; T4's plan change (function hooks: named functions and capture-free literals only) recorded as a "Plan changes" row. Corpus after M98: lo/internal/xtime and go-homedir ok; google/uuid needs-hints; samber/lo and lo/it blocked:translate (golang.org/x/text only).
 
-Corpus after M98: lo/internal/xtime and go-homedir ok; google/uuid needs-hints; samber/lo and lo/it blocked:translate.
-
-For the close-out:
-- golang.org/x/text v0.22.0 is now lo's and lo/it's only blocker (cases Transformer modes needing gbc.hints //gbc:param entries, unicode/norm borrowing structs and Iter.multiSeg compared with nil, internal/language/parse.go, language/match.go init writes): no plan owns x/text.
-- google/uuid after the //gbc:clone hints: null.go:86/107 "cannot move out of package-level variable jsonNull" in a two-value return (translator gap, no plan), then net.Interfaces (M99).
-- Follow-up: function hooks storing closures with captures (uuid_test's timeNow with monTime) need the human's decision on capturing closures in globals.
-- For M105 (0074 decision 6, S3): hooks are not inferred in package main; main's writes keep 0055's "modified after initialization" (translate/fail/main_writes.go, once_globals, registry, unsupported rely on it). A command's state written from main would need its own rule, not decision 4's per-package hook (main's functions are the whole program's entry, so "written only by its package" holds trivially and would turn every main global into a locked hook).
-- yaml.v3's "t := resolveTable; t[...] = ..." alias in init (T6 Log) has no plan.
+Open for the human: the defaults taken under the delegation of 2026-12-10 (Decisions, "pending review"); capturing closures stored in function hooks (uuid_test's timeNow with monTime) need the human's decision. Follow-ups listed in M108's blocker table: capturing hooks, uuid's `return jsonNull, nil` (null.go:86/107), yaml.v3's `t := resolveTable; t[...] = ...` init alias, golang.org/x/text (no plan). For M105 (0074 decision 6, S3): hooks are not inferred in package main; main's writes keep 0055's "modified after initialization" (a command's state written from main needs its own rule, not decision 4's per-package hook).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (the human, soundness): 0074 decision 3 (B): owned interface values nested in a package-level variable's type (mutex[I], rwmutex[I], []I, map[K]I, structs) are accepted in user packages, as in the standard library; borrowed interfaces stay rejected.
@@ -46,9 +39,10 @@ For the close-out:
 - 2026-12-11 (lane f): T4 done: the WIP patch's fixtures moved into library packages (pkgs/run/hookglobals, pkgs/fail/hookglobals and hookglobals_borrow, translate/mod/hookglobals); function hooks as mutex[*func(...)] with the checker enforcing flag.Usage's forms for user globals; freshName unique per package (TestBottomUp found whole-program and bottom-up names differing for guards in a library package; three mod goldens renamed only). Corpus: xtime ok, lo and lo/it blocked:translate (x/text), uuid needs-hints.
 - 2026-12-11 (lane f): T7 done: full TestEcosystem -update-ecosystem on main 0fc37893 (ok, 4 lines changed beyond T4's hand edit), make ecosystem ok; docs/ecosystem.md M98 section; 0074 implemented, 0013/0055 cross-references; docs/testing.md recounted.
 
+- 2026-12-11: close-out (planning, delegated to the coordinator): full make check green at e5bda862 (coordinator batch run, cited in every task's evidence); retrospective written; plan moved to plans/done/; T4's request recorded as a "Plan changes" row; follow-ups added to M108.
+
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
 
 ## Plan change requests
-- 2026-12-11 (lane f): T4's function-typed hooks (uuid_test's timeNow) need user packages to keep an owning closure behind a lock (mutex[*func() T]), which internal/types allows only in the standard library (lockedFnGlobal, 0072 decision 7a). Whether stores into such a hook may be capturing closures touches the human's 2026-12-06 decision (capturing literals in globals rejected): decision needed if anything beyond named functions and capture-free literals is wanted. Request: either keep it in T4 restricted to named functions and capture-free literals (sound, no new decision), or split it into its own task; uuid's library code does not need it (only its tests write timeNow).
-- Outcome (2026-12-11): approved by the coordinator under the human's delegation, restrictive option (named functions and capture-free literals only); recorded in Decisions with the row to add to the plan's Plan changes table at close-out. Follow-up for close-out: function hooks storing closures with captures (uuid_test's timeNow with monTime), needs the human's decision on capturing closures in globals.
+- (none open; T4's request on function-typed hooks approved 2026-12-11 by the coordinator under the human's delegation, restrictive option, and recorded as a "Plan changes" row at close-out. Details: git history of this file.)
