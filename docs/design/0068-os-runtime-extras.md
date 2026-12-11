@@ -171,3 +171,12 @@ metrics beyond the four; no NSS users; syslog over UDP and
   parsers): not without a reason to number goroutines.
 * `runtime.ReadMemStats` and more metrics (allocation counters exist
   in the leak check): later, if programs need them.
+
+## Amendment (2026-12-11, M99 close-out)
+
+docs/design/0078-os-net-http-slog-coverage.md decision 8 keeps
+`syslog.NewLogger` absent, with `slog.NewLogLogger`: both wait for an
+owning `log.Logger` (0078's unresolved questions). Decision 3's `udp`
+network needs `net`'s UDP sockets, which moved to M101-net-io (0078
+decision 0); until then `syslog.Dial("udp", ...)` keeps Go's error for an
+unknown network.

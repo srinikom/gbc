@@ -289,5 +289,14 @@ tasks:
       - "full corpus re-run (GBC_ECOSYSTEM=1 ... -update-ecosystem): pflag, mapstructure, uuid, httprouter, gorilla/mux, doublestar, x/mod each with its next blocker in docs/ecosystem.md"
       - "make gobyexample unchanged (no example regresses)"
       - "make check green, make sanitize and make tsan green for the M99 tests; cited in every task's evidence it covers"
-    status: todo
-    evidence: []
+    status: in_progress
+    owner: agent (lane b)
+    since: 2026-12-11
+    evidence:
+      - "out-of-scope members (internal/stdscope Members, 0064 mechanism): os.File.SyscallConn; net IPConn/TCPConn/TCPListener/UDPConn/UnixConn/UnixListener .SyscallConn; net.UnixConn.ReadMsgUnix/WriteMsgUnix; net/http.CloseNotifier; os.Process.WithHandle (T13). Fail fixtures per family: testdata/fail/out_of_scope_syscall_conn.go (os.File, TCPListener, TCPConn), out_of_scope_close_notifier.go, out_of_scope_process_handle.go (T13): go test ./internal/driver -run 'TestFailFixtures/out_of_scope|TestGBCSyntax': ok. UDPConn/UnixConn/UnixListener/IPConn do not exist until M101 (a use reports the type missing); their entries are checked by TestNetMembers (go test ./internal/stdscope: ok). All ten listed under 'Out of scope by design' in docs/stdlib-coverage.md (go run ./scripts/stdcov)"
+      - "docs: limitations.md (out-of-scope members), testing.md (fail fixture count 195), performance.md (os roots and processes, M99 close-out), amendments to 0014, 0037, 0050, 0064 (member table), 0068; stdlib-coverage.md regenerated. Counts in progress/M99 Current State: os 66 -> 126 of 131, net 46 -> 91 of 205, net/http 73 -> 129 of 150, log/slog 48 -> 107 of 108"
+      - "corpus: GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$' -count=1 -v -update-ecosystem: PASS (57 packages, 28 modules), manifest unchanged; next blockers of pflag, mapstructure, uuid, httprouter, gorilla/mux, doublestar, x/mod in docs/ecosystem.md ('T15 (close-out, full re-run)'); no package reports a missing os/net/net/http/log/slog member"
+      - "make gobyexample: ok (143.7s), manifest unchanged (no example regresses)"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferential(HTTP|Net|Os|Slog|Log)|TestRunFixtures/(exec_commands|http_|net_|os_|slog_|sql_driver_valuer)': ok (1661s); GBC_SANITIZE=thread setarch -R, same pattern: ok (749.5s)"
+      - "make fmt-check, go vet ./..., genroadmap -check, go test ./internal/stdscope ./internal/types ./stdlib/lower ./internal/gotest: ok"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run -- not yet run; T15 stays in_progress until the coordinator's full make check is green"

@@ -712,6 +712,26 @@ and the manifest is not edited.
 |---|---|---|---|---|
 | `julienschmidt/httprouter` | blocked:translate, tests blocked:reflect | unchanged | `router.go:121` `ParamsFromContext` returns a `Params` borrowed from the context as owned; `router.go:188` `Router.ServeHTTP` writes its receiver (not an `http.Handler`); `router.go:273` `req.WithContext(...)` assigned to the borrowed request; `router.go:275`/`305` a `ref[http.ResponseWriter]` passed where a `mut` is needed; `router.go:310` `recover()` called from a helper; `router.go:380` `w`/`req` passed to the owned parameters of `recv`; `tree.go:125`+ the radix tree's `*node` children as borrowed `mut[node]`/`ref[node]` locals; tests: `reflect.DeepEqual` | no plan (translator: context values, request replacement, tree of pointers); M79 (`DeepEqual`) |
 
+**T15 (close-out, full re-run, 2026-12-11).** `GBC_ECOSYSTEM=1
+GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$'
+-count=1 -v -update-ecosystem` on main f6908848 plus T15's members
+(lane b): 57 packages in 28 modules, PASS; `-update-ecosystem` left
+`ecosystem/manifest.txt` unchanged (12 ok, 12 needs-hints, 18
+blocked:translate, 10 blocked:reflect-setter, 2 blocked:borrowing-struct,
+1 each blocked:unsafe, struct-equality, nil-value). No package reports a
+missing `os`, `net`, `net/http` or `log/slog` member any more, and none
+uses a member T15 puts out of scope.
+
+| Package | Status (package, tests) | Next blocker (first error) | Owner |
+|---|---|---|---|
+| `spf13/pflag` | blocked:reflect-setter, tests blocked:global-mutation | `text.go:24` `reflect.Value.Set` from another `Value`; tests: `export_test.go:18`/`23` `CommandLine` and `Usage` written after initialization | M92 follow-up (reflect setters); tests: M98 |
+| `mitchellh/mapstructure` | blocked:reflect-setter (own and tests) | `mapstructure.go:524` `reflect.Value.Set` from a `Value` that is also set; `551` `reflect.Zero`'s result assigned to an outer `dataVal`; tests: `decode_hooks_test.go:30` `reflect.ValueOf` of a non-pointer set | M92 follow-up, M106 |
+| `google/uuid` | needs-hints, tests blocked:reflect | `marshal.go:13`/`28`, `node.go:67`/`89` sub-slices returned as `[]byte` (each with a `//gbc:clone` hint); tests: `reflect.DeepEqual` | hints; M79 (`DeepEqual`) |
+| `julienschmidt/httprouter` | blocked:translate, tests blocked:reflect | `router.go:121` `ParamsFromContext` returns a borrowed `Params`; `188` `Router.ServeHTTP` writes its receiver; `273` `req.WithContext(...)` assigned to the borrowed request; `275` a `ref[http.ResponseWriter]` passed as `mut`; tests: `reflect.DeepEqual`, `router_test.go:85` a captured flag changed while used | no plan (translator); M79 |
+| `gorilla/mux` | blocked:translate, tests blocked:reflect | `middleware.go:25` a `MiddlewareFunc` copied out of a slice; `51` a middleware closure capturing the borrowed `next`; `63` `*http.Request` passed as `mut[*http.Request]`; tests: `reflect.DeepEqual` | no plan (translator) |
+| `bmatcuk/doublestar/v4` | blocked:translate, tests blocked:nil-value | `glob.go:176` a view assigned to a `[]string`; `globwalk.go:221` a `ref[fs.DirEntry]` stored as an owned `fs.DirEntry`; tests: `doublestar_test.go:517` a `view[int]` compared with nil | no plan (translator) |
+| `golang.org/x/mod` (11 packages: 3 ok with tests same, `lazyregexp` ok, 3 needs-hints, 4 blocked:translate) | unchanged | `sumdb/client.go:487`/`505` fields set by `initOnce.Do` read before or outside it; `sumdb/note/note.go:259` sub-slice stored as `[]byte` (hint); `sumdb/storage/mem.go:41` a captured `tx` moved out of a borrowing closure; `sumdb/tlog/note.go:38` `fmt.Appendf`; `modfile/print.go:150` `Line` borrows (hint); `gosumcheck` through `sumdb`; tests of `zip`: a parallel subtest capturing a range copy (`zip_test.go:415`) | no plan (translator); `fmt.Appendf`: stdlib follow-up |
+
 ## M76 re-runs (curve public-key crypto)
 
 **T2 (crypto/ed25519, 2026-12-10).** `GBC_ECOSYSTEM=1 go test

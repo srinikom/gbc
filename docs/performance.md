@@ -1048,6 +1048,19 @@ duration of the request, and a multi-range response's multipart body is
 built whole before it is written; Go streams the file through a 32 KiB
 buffer. Serving many large files at once needs memory for all of them.
 
+### os roots and processes, M99 close-out (T13-T15)
+
+`os.Root` resolves a name one component at a time with `openat` and
+`O_NOFOLLOW` (as Go's root_openat.go): a name of n components costs n
+system calls plus the operation, and every handle's call locks the
+root's shared state once. `Process.Wait` waits with `waitid(WNOWAIT)`
+outside the lock and reaps under it (one extra system call per wait).
+The default `slog` logger (M99 T12) writes through `log`'s standard
+logger: one more mutex per record than a handler of its own. The
+out-of-scope members of T15 are rejected when the program is checked
+and cost nothing at run time. Not benchmarked; no other M99 change
+moves a measured number.
+
 ## compress/flate and gzip (M71 T8, 2026-12-06)
 
 Program: bench/compress/compress.go, an 8 MiB generated text corpus

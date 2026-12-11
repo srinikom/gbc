@@ -40,8 +40,18 @@ var Compiler = []Entry{
 
 // Members are rejected members of packages GBC provides, sorted.
 var Members = []Entry{
-	// os (docs/design/0078-os-net-http-slog-coverage.md, out of scope by
-	// design; a method is named Type.Method)
+	// net, net/http and os (docs/design/0078-os-net-http-slog-coverage.md,
+	// out of scope by design; a method is named Type.Method)
+	{Path: "net", Name: "IPConn.SyscallConn", Why: "it hands the raw descriptor to a callback (a syscall.RawConn) that could only use it through system calls GBC does not provide", Alt: "use the typed methods (SetNoDelay, SetKeepAlive, SetLinger, SetReadBuffer, SetWriteBuffer)"},
+	{Path: "net", Name: "TCPConn.SyscallConn", Why: "it hands the raw descriptor to a callback (a syscall.RawConn) that could only use it through system calls GBC does not provide", Alt: "use the typed methods (SetNoDelay, SetKeepAlive, SetLinger, SetReadBuffer, SetWriteBuffer)"},
+	{Path: "net", Name: "TCPListener.SyscallConn", Why: "it hands the raw descriptor to a callback (a syscall.RawConn) that could only use it through system calls GBC does not provide", Alt: "use the typed methods (SetNoDelay, SetKeepAlive, SetLinger, SetReadBuffer, SetWriteBuffer)"},
+	{Path: "net", Name: "UDPConn.SyscallConn", Why: "it hands the raw descriptor to a callback (a syscall.RawConn) that could only use it through system calls GBC does not provide", Alt: "use the typed methods (SetNoDelay, SetKeepAlive, SetLinger, SetReadBuffer, SetWriteBuffer)"},
+	{Path: "net", Name: "UnixConn.ReadMsgUnix", Why: "their out-of-band data is how descriptors are passed (SCM_RIGHTS), and a received descriptor would have no owner in GBC (syscall.UnixRights and ParseUnixRights are not provided)", Alt: "send the data over the connection; pass descriptors to a child process with os/exec's ExtraFiles"},
+	{Path: "net", Name: "UnixConn.SyscallConn", Why: "it hands the raw descriptor to a callback (a syscall.RawConn) that could only use it through system calls GBC does not provide", Alt: "use the typed methods (SetNoDelay, SetKeepAlive, SetLinger, SetReadBuffer, SetWriteBuffer)"},
+	{Path: "net", Name: "UnixConn.WriteMsgUnix", Why: "their out-of-band data is how descriptors are passed (SCM_RIGHTS), and a received descriptor would have no owner in GBC (syscall.UnixRights and ParseUnixRights are not provided)", Alt: "send the data over the connection; pass descriptors to a child process with os/exec's ExtraFiles"},
+	{Path: "net", Name: "UnixListener.SyscallConn", Why: "it hands the raw descriptor to a callback (a syscall.RawConn) that could only use it through system calls GBC does not provide", Alt: "use the typed methods (SetNoDelay, SetKeepAlive, SetLinger, SetReadBuffer, SetWriteBuffer)"},
+	{Path: "net/http", Name: "CloseNotifier", Why: "it is deprecated in Go since 1.11, and GBC's server reads the whole request before the handler runs and does not watch the connection while it runs", Alt: "use Request.Context"},
+	{Path: "os", Name: "File.SyscallConn", Why: "it hands the raw descriptor to a callback (a syscall.RawConn) that could only use it through system calls GBC does not provide", Alt: "use the File methods (Chmod, Chown, Truncate, Sync, Seek, Stat)"},
 	{Path: "os", Name: "Process.WithHandle", Why: "it hands the process's pidfd to a callback as a raw number, which GBC's safe code has no system calls to use", Alt: "use Process.Signal, Kill and Wait"},
 	{Path: "runtime", Name: "AddCleanup", Why: "GBC frees a value when its owner goes away, with no garbage collector to run cleanups", Alt: "put the cleanup in a method (Close) and defer it"},
 	{Path: "runtime", Name: "KeepAlive", Why: "a value lives until its owner's scope ends, so there is nothing to keep alive", Alt: "delete the call"},

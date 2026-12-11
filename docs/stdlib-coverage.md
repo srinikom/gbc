@@ -161,6 +161,16 @@ Rejected with this reason and alternative (docs/design/0064-out-of-scope-package
 
 Members of provided packages:
 
+* `net.IPConn.SyscallConn`: it hands the raw descriptor to a callback (a syscall.RawConn) that could only use it through system calls GBC does not provide; use the typed methods (SetNoDelay, SetKeepAlive, SetLinger, SetReadBuffer, SetWriteBuffer).
+* `net.TCPConn.SyscallConn`: it hands the raw descriptor to a callback (a syscall.RawConn) that could only use it through system calls GBC does not provide; use the typed methods (SetNoDelay, SetKeepAlive, SetLinger, SetReadBuffer, SetWriteBuffer).
+* `net.TCPListener.SyscallConn`: it hands the raw descriptor to a callback (a syscall.RawConn) that could only use it through system calls GBC does not provide; use the typed methods (SetNoDelay, SetKeepAlive, SetLinger, SetReadBuffer, SetWriteBuffer).
+* `net.UDPConn.SyscallConn`: it hands the raw descriptor to a callback (a syscall.RawConn) that could only use it through system calls GBC does not provide; use the typed methods (SetNoDelay, SetKeepAlive, SetLinger, SetReadBuffer, SetWriteBuffer).
+* `net.UnixConn.ReadMsgUnix`: their out-of-band data is how descriptors are passed (SCM_RIGHTS), and a received descriptor would have no owner in GBC (syscall.UnixRights and ParseUnixRights are not provided); send the data over the connection; pass descriptors to a child process with os/exec's ExtraFiles.
+* `net.UnixConn.SyscallConn`: it hands the raw descriptor to a callback (a syscall.RawConn) that could only use it through system calls GBC does not provide; use the typed methods (SetNoDelay, SetKeepAlive, SetLinger, SetReadBuffer, SetWriteBuffer).
+* `net.UnixConn.WriteMsgUnix`: their out-of-band data is how descriptors are passed (SCM_RIGHTS), and a received descriptor would have no owner in GBC (syscall.UnixRights and ParseUnixRights are not provided); send the data over the connection; pass descriptors to a child process with os/exec's ExtraFiles.
+* `net.UnixListener.SyscallConn`: it hands the raw descriptor to a callback (a syscall.RawConn) that could only use it through system calls GBC does not provide; use the typed methods (SetNoDelay, SetKeepAlive, SetLinger, SetReadBuffer, SetWriteBuffer).
+* `net/http.CloseNotifier`: it is deprecated in Go since 1.11, and GBC's server reads the whole request before the handler runs and does not watch the connection while it runs; use Request.Context.
+* `os.File.SyscallConn`: it hands the raw descriptor to a callback (a syscall.RawConn) that could only use it through system calls GBC does not provide; use the File methods (Chmod, Chown, Truncate, Sync, Seek, Stat).
 * `os.Process.WithHandle`: it hands the process's pidfd to a callback as a raw number, which GBC's safe code has no system calls to use; use Process.Signal, Kill and Wait.
 * `runtime.AddCleanup`: GBC frees a value when its owner goes away, with no garbage collector to run cleanups; put the cleanup in a method (Close) and defer it.
 * `runtime.KeepAlive`: a value lives until its owner's scope ends, so there is nothing to keep alive; delete the call.

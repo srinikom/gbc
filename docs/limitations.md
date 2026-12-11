@@ -1687,7 +1687,11 @@ items: [ROADMAP.md](../ROADMAP.md).
   pidfd); `Release` sets `Pid` to -1 only in the handle it is called
   on (its copies report the release through Signal and Wait);
   `SysUsage` returns a new copy each call (Go returns the same
-  pointer); `Process.WithHandle` is out of scope by design.
+  pointer); `Process.WithHandle` is out of scope by design, as are
+  `SyscallConn` of `os.File` and of `net`'s connections and listeners,
+  `net.UnixConn.ReadMsgUnix`/`WriteMsgUnix` and `http.CloseNotifier`
+  (M99 T15, 0064's member table: each reported at its use with an
+  alternative).
   `os.Root` (M99 T14): `Close` marks the root closed (every handle and
   its `FS` then fail with `file already closed`, as in Go) but the
   directory descriptor is closed when the last handle is destroyed, not

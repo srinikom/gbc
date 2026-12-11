@@ -478,3 +478,14 @@ a `fileHandler` run on the caller's goroutine into a buffering
 `ContentLength` -1 with content, 500 when the handler writes nothing).
 `ServeMux.find` reports whether the handler is a registered route, so
 `CrossOriginProtection`'s bypass mux exempts only direct matches.
+
+## Amendment (M99 close-out, 2026-12-11)
+
+`http.CloseNotifier` is out of scope by design (0064's table, 0078):
+the server reads the whole request before the handler runs (decision 7)
+and does not watch the connection while it runs, so a close
+notification could never fire; use `Request.Context`. `SyscallConn` of
+`TCPConn` and `TCPListener` is out of scope too (use the typed
+methods); M101-net-io adds deadlines, `Hijacker` and the other
+connection types, whose `SyscallConn` and `UnixConn.ReadMsgUnix`/
+`WriteMsgUnix` are already registered as out of scope.

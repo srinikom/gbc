@@ -172,3 +172,25 @@ the same message shape:
 | `runtime/debug.WriteHeapDump` | it writes the heap of Go's garbage collector in a format Go's tools read; inspect the native executable with a debugger or heap profiler |
 
 Fail fixture: `testdata/fail/out_of_scope_debug.go`.
+
+## Amendment (2026-12-11, M99 T13/T15): os, net and net/http members
+
+docs/design/0078-os-net-http-slog-coverage.md ("Out of scope by
+design") adds these members to decision 3's table. The checker looks up
+`Type.Method` of standard-library types too (M99 T13), so a method is
+reported at its use:
+
+| member | WHY; ALTERNATIVE |
+|--------|------------------|
+| `os.File.SyscallConn` | it hands the raw descriptor to a callback (a syscall.RawConn) that could only use it through system calls GBC does not provide; use the File methods (Chmod, Chown, Truncate, Sync, Seek, Stat) |
+| `net.TCPConn.SyscallConn`, `TCPListener`, `UDPConn`, `UnixConn`, `UnixListener`, `IPConn` | the same reason; use the typed methods (SetNoDelay, SetKeepAlive, SetLinger, SetReadBuffer, SetWriteBuffer) |
+| `net.UnixConn.ReadMsgUnix`, `WriteMsgUnix` | their out-of-band data is how descriptors are passed (SCM_RIGHTS), and a received descriptor would have no owner in GBC (syscall.UnixRights and ParseUnixRights are not provided); send the data over the connection; pass descriptors to a child process with os/exec's ExtraFiles |
+| `net/http.CloseNotifier` | it is deprecated in Go since 1.11, and GBC's server reads the whole request before the handler runs and does not watch the connection while it runs; use Request.Context |
+| `os.Process.WithHandle` | it hands the process's pidfd to a callback as a raw number, which GBC's safe code has no system calls to use; use Process.Signal, Kill and Wait |
+
+Fail fixtures: `testdata/fail/out_of_scope_syscall_conn.go`,
+`out_of_scope_close_notifier.go`, `out_of_scope_process_handle.go`.
+`UDPConn`, `UnixConn`, `UnixListener` and `IPConn` are not provided yet
+(M101-net-io; raw IP sockets have no plan), so a use of their members
+reports the type as missing until then; their entries are checked by
+`TestNetMembers` (internal/stdscope).

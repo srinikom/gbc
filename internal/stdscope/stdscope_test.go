@@ -56,3 +56,18 @@ func TestProvided(t *testing.T) {
 		}
 	}
 }
+
+// TestNetMembers (M99 T15): the out-of-scope members of net types GBC
+// does not provide yet (UnixConn, UnixListener, UDPConn, IPConn: M101)
+// are registered, so the checker reports them by design once the types
+// exist; until then a use reports the type as not provided.
+func TestNetMembers(t *testing.T) {
+	for _, m := range []string{"IPConn.SyscallConn", "UDPConn.SyscallConn", "UnixConn.SyscallConn", "UnixListener.SyscallConn", "UnixConn.ReadMsgUnix", "UnixConn.WriteMsgUnix"} {
+		if got := Member("net", "net", m); !strings.HasPrefix(got, "net."+m+" is not provided by GBC by design: ") {
+			t.Errorf("Member(net, %s) = %q", m, got)
+		}
+	}
+	if got := Member("net", "net", "UnixConn.ReadMsgUnix"); !strings.Contains(got, "pass descriptors to a child process with os/exec's ExtraFiles") {
+		t.Errorf("ReadMsgUnix: %q", got)
+	}
+}

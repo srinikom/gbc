@@ -660,3 +660,15 @@ Decisions taken while implementing, within the approved design:
   paths.
 * Real generics (type parameters) to write `slices` in GBC. (Type
   parameters exist since M21, 0023; `sort`/`slices` are still built-ins.)
+
+## Amendment (2026-12-11, M99 close-out)
+
+docs/design/0078-os-net-http-slog-coverage.md widened `os`, `net`,
+`net/http`, `log` and `log/slog` (the rows above name each task's
+members; counts in docs/stdlib-coverage.md: `os` 66 to 126 of 131, `net`
+46 to 91 of 205, `net/http` 73 to 129 of 150, `log/slog` 48 to 107 of
+108). Members out of scope by design join 0064's table (its 2026-12-11
+amendment): `SyscallConn` of `os.File` and `net`'s connections and
+listeners, `net.UnixConn.ReadMsgUnix`/`WriteMsgUnix`,
+`http.CloseNotifier`, `os.Process.WithHandle`. Deadlines, dialers, DNS,
+UDP and Unix sockets are M101-net-io's.

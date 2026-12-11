@@ -369,3 +369,11 @@ packages. The translator gains the `flag` handle lowering (reported
 divergences: none, since the handle gives Go's sharing). Unresolved:
 whether a field holding a flag handle (common in larger programs) is
 worth a `Ptr` field type in Go source; left for the corpus to show.
+
+## Amendment (M99 close-out, 2026-12-11)
+
+`log/slog` provides 107 of Go's 108 functions and methods after M99
+(T10-T12, 0078 decisions 6-8); only `NewLogLogger` is missing, with
+`syslog.NewLogger` (0068's 2026-12-11 amendment): both need an owning
+`log.Logger`, an open question of 0078. `log` gains the GBC-only
+`Sink`, `SetSink` and `OutputSite` for `slog.SetDefault`.
