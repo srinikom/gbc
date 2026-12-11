@@ -7,6 +7,7 @@ package http
 // (mut[...]) and the mux keeps owning closures behind mutexes.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -399,14 +400,33 @@ func (mux ref[ServeMux]) find(r ref[Request]) (Handler, string, []string, []stri
 type Server struct {
 	Addr    string
 	Handler Handler // handler to invoke, DefaultServeMux if nil
-	state   mutex[serverState]
+
+	// ConnState specifies an optional callback function that is
+	// called when a client connection changes state. See the
+	// ConnState type and associated constants for details.
+	//
+	// GBC: a thread-safe owning closure (0078 decision 3 (C)): the
+	// connections call it concurrently, so its captures are moved in
+	// and only read. gbc translate wraps a Go literal that changes what
+	// it captures in LockedConnState, whose calls are serialized. The
+	// hook borrows the connection for the call.
+	ConnState *func(sync, c ref[net.Conn], state ConnState)
+
+	// Protocols is the set of protocols accepted by the server.
+	// GBC: HTTP/1 is served whatever it says (HTTP/2 is not provided).
+	Protocols *Protocols
+
+	state mutex[serverState]
 }
 
 type serverState struct {
-	closed bool
-	stops  []stopEntry // one per running Serve
-	conns  []connEntry
-	next   int
+	closed       bool        // Close or Shutdown was called (Go's inShutdown)
+	graceful     bool        // Shutdown was called: connections finish their request
+	noKeepAlives bool        // SetKeepAlivesEnabled(false)
+	stops        []stopEntry // one per running Serve
+	conns        []connEntry
+	next         int
+	onShutdown   []*func()
 }
 
 // stopEntry asks one Serve to close its listener.
@@ -415,9 +435,26 @@ type stopEntry struct {
 	ch chan bool
 }
 
+// connEntry is a connection being served, with its state and the time
+// (Unix seconds) it entered it, as Go's conn.curState.
 type connEntry struct {
-	id int
-	c  arc[net.Conn]
+	id    int
+	c     arc[net.Conn]
+	state ConnState
+	since int64
+}
+
+// LockedConnState (GBC) makes a Server.ConnState hook of an owning
+// closure that is not thread-safe: each call holds the closure's own
+// lock, so the connections' calls are serialized (0078 decision 3 (C)'s
+// fallback, which gbc translate writes for such a Go hook and lists in
+// -explain). A hook that calls back into itself deadlocks.
+func LockedConnState(f *func(c ref[net.Conn], state ConnState)) *func(sync, c ref[net.Conn], state ConnState) {
+	m := mutex(f)
+	return &func(c ref[net.Conn], state ConnState) {
+		g := m.Lock()
+		(*g)(c, state)
+	}
 }
 
 // ListenAndServe listens on s.Addr (":http" if empty) and serves.
@@ -441,11 +478,19 @@ func (s ref[Server]) shuttingDown() bool {
 	return g.closed
 }
 
+// doKeepAlives reports whether a connection may serve another request.
+func (s ref[Server]) doKeepAlives() bool {
+	g := s.state.Lock()
+	return !g.closed && !g.noKeepAlives
+}
+
 // Serve accepts connections on l, serving each on its own goroutine
 // (0050 decision 8). It returns when Accept fails (ErrServerClosed
-// after Close), after closing the server's connections and waiting for
-// their goroutines. l is closed when Serve returns, as in Go; a
-// goroutine scoped to the call closes it when Close is called.
+// after Close or Shutdown) and its connections' goroutines have ended:
+// after Close or a listener error it closes them; after Shutdown they
+// finish the request they are serving (Shutdown closes the idle ones).
+// l is closed when Serve returns, as in Go; a goroutine scoped to the
+// call closes it when Close or Shutdown is called.
 func (s ref[Server]) Serve(l net.Listener) error {
 	stop := make(chan bool, 1)
 	id := 0
@@ -459,7 +504,7 @@ func (s ref[Server]) Serve(l net.Listener) error {
 		g.stops = append(g.stops, stopEntry{id: id, ch: clone(stop)})
 	}
 	done := make(chan bool, 1)
-	ch := make(chan net.Conn, 1)
+	ch := make(chan arc[net.Conn], 1)
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		select {
@@ -477,17 +522,24 @@ func (s ref[Server]) Serve(l net.Listener) error {
 			}
 			return err
 		}
-		ch <- c
+		ac := arc(c)
+		cid, ok := s.track(&ac)
+		if !ok {
+			ac.Close()
+			continue
+		}
+		s.hook(&ac, StateNew) // before Serve can return, as Go
+		ch <- ac
 		wg.Go(func() {
 			c := <-ch
-			s.serveConn(c)
+			s.serveConn(c, cid)
 		})
 	}
 }
 
-// stopped unregisters Serve id, closes the server's connections (so
-// that Serve's wait for their goroutines ends) and reports whether the
-// server was closed.
+// stopped unregisters Serve id and reports whether the server was
+// closed. Unless Shutdown is waiting for them, it closes the server's
+// connections, so that Serve's wait for their goroutines ends.
 func (s ref[Server]) stopped(id int) bool {
 	g := s.state.Lock()
 	var stops []stopEntry
@@ -497,8 +549,10 @@ func (s ref[Server]) stopped(id int) bool {
 		}
 	}
 	g.stops = stops
-	for i := range g.conns {
-		g.conns[i].c.Close()
+	if !g.graceful {
+		for i := range g.conns {
+			g.conns[i].c.Close()
+		}
 	}
 	return g.closed
 }
@@ -508,6 +562,7 @@ func (s ref[Server]) stopped(id int) bool {
 func (s ref[Server]) Close() error {
 	g := s.state.Lock()
 	g.closed = true
+	g.graceful = false
 	for i := range g.stops {
 		select {
 		case g.stops[i].ch <- true:
@@ -520,14 +575,119 @@ func (s ref[Server]) Close() error {
 	return nil
 }
 
-// track registers a connection; false if the server is closing.
+// Shutdown gracefully shuts down the server without interrupting any
+// active connections. Shutdown works by first closing all open
+// listeners, then closing all idle connections, and then waiting
+// indefinitely for connections to return to idle and then shut down.
+// If the provided context expires before the shutdown is complete,
+// Shutdown returns the context's error (GBC: and closes the remaining
+// connections, so that Serve, which waits for them, returns).
+// Otherwise it returns any error returned from closing the Server's
+// underlying Listener(s).
+//
+// When Shutdown is called, Serve and ListenAndServe return
+// ErrServerClosed. The functions registered with RegisterOnShutdown
+// run, each on its own goroutine. Once Shutdown has been called on a
+// server, it may not be reused.
+func (s ref[Server]) Shutdown(ctx ref[context.Context]) error {
+	var fs []*func()
+	{
+		g := s.state.Lock()
+		g.closed = true
+		g.graceful = true
+		for i := range g.stops {
+			select {
+			case g.stops[i].ch <- true:
+			default:
+			}
+		}
+		fs = take(g.onShutdown)
+	}
+	for i := range fs {
+		f := take(fs[i])
+		go f()
+	}
+	interval := time.Millisecond
+	for {
+		if s.closeIdleConns() {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			s.closeConns()
+			return ctx.Err()
+		case <-time.After(interval):
+		}
+		interval = interval * 2
+		if interval > 500*time.Millisecond {
+			interval = 500 * time.Millisecond
+		}
+	}
+}
+
+// RegisterOnShutdown registers a function to call on Shutdown, on a
+// goroutine of its own. GBC: f is an owning closure (it moves into the
+// server); Shutdown moves it out and calls it once.
+func (s ref[Server]) RegisterOnShutdown(f *func()) {
+	g := s.state.Lock()
+	g.onShutdown = append(g.onShutdown, f)
+}
+
+// SetKeepAlivesEnabled controls whether HTTP keep-alives are enabled.
+// By default, keep-alives are always enabled. Disabling them closes
+// the idle connections, and each later response closes its
+// connection.
+func (s ref[Server]) SetKeepAlivesEnabled(v bool) {
+	{
+		g := s.state.Lock()
+		g.noKeepAlives = !v
+	}
+	if !v {
+		s.closeIdleConns()
+	}
+}
+
+// closeIdleConns closes the idle connections (and those that have not
+// sent a request in 5 seconds) and reports whether no other
+// connection is left, as Go's.
+func (s ref[Server]) closeIdleConns() bool {
+	g := s.state.Lock()
+	quiescent := true
+	now := time.Now().Unix()
+	var keep []connEntry
+	for i := range g.conns {
+		st := g.conns[i].state
+		if st == StateNew && g.conns[i].since < now-5 {
+			st = StateIdle
+		}
+		if st != StateIdle {
+			quiescent = false
+			keep = append(keep, take(g.conns[i]))
+			continue
+		}
+		g.conns[i].c.Close()
+	}
+	g.conns = keep
+	return quiescent
+}
+
+// closeConns closes every connection.
+func (s ref[Server]) closeConns() {
+	g := s.state.Lock()
+	for i := range g.conns {
+		g.conns[i].c.Close()
+	}
+}
+
+// track registers a connection in StateNew; false if the server is
+// closing.
 func (s ref[Server]) track(c ref[arc[net.Conn]]) (int, bool) {
 	g := s.state.Lock()
 	if g.closed {
 		return 0, false
 	}
 	g.next++
-	g.conns = append(g.conns, connEntry{id: g.next, c: clone(*c)})
+	g.conns = append(g.conns, connEntry{id: g.next, c: clone(*c), state: StateNew, since: time.Now().Unix()})
 	return g.next, true
 }
 
@@ -541,15 +701,37 @@ func (s ref[Server]) untrack(id int) {
 	}
 }
 
-// serveConn serves the requests of one connection in order.
-func (s ref[Server]) serveConn(c net.Conn) {
-	ac := arc(c)
-	id, ok := s.track(&ac)
-	if !ok {
-		ac.Close()
-		return
+// setState records connection id's new state and calls the ConnState
+// hook (outside the server's lock, as Go).
+func (s ref[Server]) setState(c ref[arc[net.Conn]], id int, state ConnState) {
+	{
+		g := s.state.Lock()
+		for i := range g.conns {
+			if g.conns[i].id == id {
+				g.conns[i].state = state
+				g.conns[i].since = time.Now().Unix()
+			}
+		}
 	}
-	defer s.untrack(id)
+	s.hook(c, state)
+}
+
+// hook calls the ConnState hook, if any.
+func (s ref[Server]) hook(c ref[arc[net.Conn]], state ConnState) {
+	if s.ConnState != nil {
+		s.ConnState(&**c, state)
+	}
+}
+
+// closeConn closes connection id and reports StateClosed.
+func (s ref[Server]) closeConn(c ref[arc[net.Conn]], id int) {
+	c.Close()
+	s.untrack(id)
+	s.hook(c, StateClosed)
+}
+
+// serveConn serves the requests of connection id in order.
+func (s ref[Server]) serveConn(ac arc[net.Conn], id int) {
 	remote := ac.RemoteAddr().String()
 	var cr connReader
 	for {
@@ -559,11 +741,18 @@ func (s ref[Server]) serveConn(c net.Conn) {
 			p = clone(p[:k])
 			return p, err
 		})
+		if err == nil || cr.read > 0 || cr.pos < len(cr.buf) {
+			s.setState(&ac, id, StateActive) // bytes of a request were read
+		}
+		if s.shuttingDown() {
+			s.closeConn(&ac, id)
+			return
+		}
 		if err != nil {
 			if be, ok := errors.As[*badRequestError](&err); ok {
 				writeBadRequest(&*ac, (*be).code, &(*be).what)
 			}
-			ac.Close()
+			s.closeConn(&ac, id)
 			return
 		}
 		req.RemoteAddr = clone(remote)
@@ -573,14 +762,21 @@ func (s ref[Server]) serveConn(c net.Conn) {
 		} else {
 			s.Handler.ServeHTTP(mut(w), mut(*req))
 		}
-		closeAfter := req.Close
-		out := w.finish(closeAfter, req.ProtoMajor, req.ProtoMinor)
+		keepAlives := s.doKeepAlives()
+		closeAfter := req.Close || !keepAlives
+		out := w.finish(req.Close, req.ProtoMajor, req.ProtoMinor, keepAlives)
 		if _, err := ac.Write(out[:]); err != nil {
-			ac.Close()
+			s.closeConn(&ac, id)
 			return
 		}
 		if closeAfter || w.closeAfter() {
-			ac.Close()
+			s.closeConn(&ac, id)
+			return
+		}
+		s.setState(&ac, id, StateIdle)
+		if !s.doKeepAlives() {
+			// shutting down: Go closes here, after the answer
+			s.closeConn(&ac, id)
 			return
 		}
 	}
@@ -672,7 +868,7 @@ func (w ref[response]) closeAfter() bool {
 // finish returns the response's bytes: status line, header (the
 // handler's, sorted, then Date, Content-Length, Content-Type and
 // Connection as Go writes them) and body (0050 decision 7).
-func (w mut[response]) finish(reqClose bool, major int, minor int) []byte {
+func (w mut[response]) finish(reqClose bool, major int, minor int, keepAlives bool) []byte {
 	g := w.state.Lock()
 	if !g.wrote {
 		g.wrote = true
@@ -687,7 +883,7 @@ func (w mut[response]) finish(reqClose bool, major int, minor int) []byte {
 	b := []byte(proto + strconv.Itoa(code) + " " + statusTextOr(code) + "\r\n")
 	skip := []string{"Transfer-Encoding"}
 	userConn := g.header.Get(&"Connection")
-	if reqClose && !hasToken(&userConn, &"close") || major == 1 && minor == 0 {
+	if (reqClose || !keepAlives) && (!keepAlives || !hasToken(&userConn, &"close")) || major == 1 && minor == 0 {
 		skip = append(skip, "Connection")
 	}
 	hasCL := g.header.has(&"Content-Length")
@@ -712,8 +908,8 @@ func (w mut[response]) finish(reqClose bool, major int, minor int) []byte {
 	}
 	conn := ""
 	if contains(skip[:], &"Connection") || userConn == "" {
-		if reqClose && (major > 1 || major == 1 && minor >= 1) {
-			conn = "close"
+		if (reqClose || !keepAlives) && (major > 1 || major == 1 && minor >= 1) {
+			conn = "close" // Go: also when keep-alives are off (SetKeepAlivesEnabled, Shutdown)
 		}
 		if !reqClose && major == 1 && minor == 0 {
 			conn = "keep-alive"

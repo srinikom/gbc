@@ -1802,7 +1802,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   empty values: check `u.User != nil` first); no `JoinPath`,
   `ResolveReference`, `URL.Parse`, `URL.JoinPath` or binary marshaling.
   `net/http` (M34 T3/T4): HTTP/1.1 without TLS, HTTP/2, compression,
-  `Hijacker`, server timeouts or `Shutdown`. Request bodies are read whole before the handler
+  `Hijacker` or server timeouts. Request bodies are read whole before the handler
   runs and bodies over 10 MiB are refused with 413; responses are
   buffered and sent when the handler returns (with `Content-Length`;
   Go streams them chunked past 2 KiB). Since M99 T3 (0078 decision 3
@@ -1813,7 +1813,19 @@ items: [ROADMAP.md](../ROADMAP.md).
   wrapped by the translator in `http.LockedHandlerFunc` and called
   under its own lock: its requests run one at a time, and one that
   requests its own route from the same server deadlocks (`gbc build
-  -explain` lists each as `note[divergence]`). A Go `func` parameter
+  -explain` lists each as `note[divergence]`). `Server.ConnState`
+  (M99 T8) follows the same rule (`http.LockedConnState`); a Go program
+  that assigns the hook (or `Addr`, `Handler`) to a `*http.Server` after
+  creating it does not translate when the server is shared (an `arc`):
+  set the fields in the composite literal. `Shutdown` (M99 T8) waits for
+  active requests as Go's does, but when its context expires it also
+  closes the remaining connections (Go leaves them open), because
+  `Serve` returns only when its connection goroutines have ended (after
+  `Shutdown`, once the active requests finish; Go's `Serve` returns at
+  once). `RegisterOnShutdown` functions are owning closures moved into
+  the server: a second `Shutdown` does not run them again. `Protocols`
+  is accepted and HTTP/1 is served whatever it says (no HTTP/2); no
+  `ResponseWriter` implements `Pusher`. A Go `func` parameter
   passed on to `HandleFunc` or `http.HandlerFunc` does not translate
   (its modes are Go's; write the handler as a literal or a named
   function). `StripPrefix` and `AllowQuerySemicolons` lend the same

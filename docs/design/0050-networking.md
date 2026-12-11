@@ -423,3 +423,37 @@ length. `ServeContent` borrows its `io.ReadSeeker` (GBC's `io.Seeker`
 is new with this amendment: a shared receiver, as `Read`'s) and
 `ServeFileFS` its `fs.FS` for the call; a `FileServer` owns its
 `FileSystem` and calls its `Open` from every connection at once.
+
+## Amendment (M99 T8, 2026-12-11): server lifecycle
+
+0078 decision 14. `Server.Shutdown(ctx ref[context.Context])` marks the
+server closed, signals each running `Serve` to close its listener,
+starts the `RegisterOnShutdown` functions (owning closures `*func()`,
+moved out of the server and each called once on a goroutine of its
+own) and polls as Go's does (1 ms doubling to 500 ms): idle
+connections, and those that have sent nothing for 5 seconds, are
+closed (`shutdown` of the socket wakes their reader); it returns nil
+when no other connection is left, or `ctx.Err()` when `ctx` is done
+first, after closing the remaining connections (Go leaves them open;
+here `Serve` waits for their goroutines, so it would wait for a
+handler that never returns). The T3 rule above changes: when `Accept`
+fails after `Shutdown`, `Serve` does not close the connections but
+waits for them to finish their request; after `Close` or a listener
+error it still closes them. A connection whose request was read after
+the shutdown began is closed unanswered, and one that answers after it
+sends `Connection: close` and closes, as Go's (`doKeepAlives`).
+`SetKeepAlivesEnabled(false)` closes the idle connections and makes
+each response close its connection (HTTP/1.0 keep-alive requests keep
+Go's `Connection: keep-alive` answer, then close).
+
+Each tracked connection records its `ConnState` and the time it
+entered it, under the server's lock (Go's `curState`); the
+`Server.ConnState` hook is called outside the lock, in Go's order
+(`StateNew` from `Serve`'s goroutine before the connection's goroutine
+starts, `StateActive` once bytes of a request were read, `StateIdle`
+after a kept-alive response, `StateClosed`; `StateHijacked` never, as
+there is no `Hijacker`). The hook is a thread-safe owning closure
+`*func(sync, c ref[net.Conn], state ConnState)` (0078 decision 3 (C)),
+borrowing the connection for the call; a Go literal that changes what
+it captures becomes `http.LockedConnState(&func...)`, called under its
+own lock. `Protocols`, `PushOptions` and `Pusher` are Go's (`lifecycle.go`).

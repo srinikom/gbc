@@ -5,7 +5,7 @@
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
 * Packages: GBC provides 129 of Go's 176 public packages (124 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 2617 of 3397 (77%), not counting `syscall`.
+* Functions and methods of the lowered packages: 2629 of 3397 (77%), not counting `syscall`.
 * Out of scope by design: 11 packages; not provided yet: 37.
 
 ## Lowered packages
@@ -94,7 +94,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `mime/multipart` | 20 / 20 | 100% | 6 / 6 | 1 |
 | `mime/quotedprintable` | 5 / 5 | 100% | 2 / 2 | 0 |
 | `net` | 91 / 205 | 44% | 22 / 36 | 7 |
-| `net/http` | 92 / 150 | 61% | 20 / 30 | 1 |
+| `net/http` | 104 / 150 | 69% | 24 / 30 | 2 |
 | `net/http/cgi` | 4 / 4 | 100% | 1 / 1 | 0 |
 | `net/http/cookiejar` | 5 / 5 | 100% | 3 / 3 | 0 |
 | `net/http/fcgi` | 2 / 2 | 100% | 0 / 0 | 0 |
@@ -289,7 +289,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### net/http
 
-`Client.CloseIdleConnections`, `Client.PostForm`, `ClientConn.Available`, `ClientConn.Close`, `ClientConn.Err`, `ClientConn.InFlight`, `ClientConn.Release`, `ClientConn.Reserve`, `ClientConn.RoundTrip`, `ClientConn.SetStateHook`, `CloseNotifier.CloseNotify`, `ConnState.String`, `CrossOriginProtection.AddInsecureBypassPattern`, `CrossOriginProtection.AddTrustedOrigin`, `CrossOriginProtection.Check`, `CrossOriginProtection.Handler`, `CrossOriginProtection.SetDenyHandler`, `Header.Write`, `Header.WriteSubset`, `Hijacker.Hijack`, `ListenAndServeTLS`, `NewCrossOriginProtection`, `NewFileTransport`, `NewFileTransportFS`, `NewRequestWithContext`, `NewResponseController`, `PostForm`, `ProtocolError.Is`, `Protocols.HTTP1`, `Protocols.HTTP2`, `Protocols.SetHTTP1`, `Protocols.SetHTTP2`, `Protocols.SetUnencryptedHTTP2`, `Protocols.String`, `Protocols.UnencryptedHTTP2`, `ProxyFromEnvironment`, `ProxyURL`, `Pusher.Push`, `Request.BasicAuth`, `Request.SetBasicAuth`, `Request.WriteProxy`, `Response.Location`, `ResponseController.EnableFullDuplex`, `ResponseController.Flush`, `ResponseController.Hijack`, `ResponseController.SetReadDeadline`, `ResponseController.SetWriteDeadline`, `ServeTLS`, `Server.ListenAndServeTLS`, `Server.RegisterOnShutdown`, `Server.ServeTLS`, `Server.SetKeepAlivesEnabled`, `Server.Shutdown`, `Transport.CancelRequest`, `Transport.Clone`, `Transport.CloseIdleConnections`, `Transport.NewClientConn`, `Transport.RegisterProtocol`
+`Client.CloseIdleConnections`, `Client.PostForm`, `ClientConn.Available`, `ClientConn.Close`, `ClientConn.Err`, `ClientConn.InFlight`, `ClientConn.Release`, `ClientConn.Reserve`, `ClientConn.RoundTrip`, `ClientConn.SetStateHook`, `CloseNotifier.CloseNotify`, `CrossOriginProtection.AddInsecureBypassPattern`, `CrossOriginProtection.AddTrustedOrigin`, `CrossOriginProtection.Check`, `CrossOriginProtection.Handler`, `CrossOriginProtection.SetDenyHandler`, `Header.Write`, `Header.WriteSubset`, `Hijacker.Hijack`, `ListenAndServeTLS`, `NewCrossOriginProtection`, `NewFileTransport`, `NewFileTransportFS`, `NewRequestWithContext`, `NewResponseController`, `PostForm`, `ProtocolError.Is`, `ProxyFromEnvironment`, `ProxyURL`, `Request.BasicAuth`, `Request.SetBasicAuth`, `Request.WriteProxy`, `Response.Location`, `ResponseController.EnableFullDuplex`, `ResponseController.Flush`, `ResponseController.Hijack`, `ResponseController.SetReadDeadline`, `ResponseController.SetWriteDeadline`, `ServeTLS`, `Server.ListenAndServeTLS`, `Server.ServeTLS`, `Transport.CancelRequest`, `Transport.Clone`, `Transport.CloseIdleConnections`, `Transport.NewClientConn`, `Transport.RegisterProtocol`
 
 ### net/http/httptest
 

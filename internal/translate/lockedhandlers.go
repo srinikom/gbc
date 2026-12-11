@@ -22,22 +22,49 @@ import (
 //
 //	http.HandlerFunc(func(w, r) { n++ })  ->  http.LockedHandlerFunc(&func(w, r) { n++ })
 //	mux.HandleFunc("/", h)                ->  mux.HandleFunc(&"/", http.LockedHandlerFunc(h))
+//	srv.ConnState = func(c, s) { n++ }    ->  srv.ConnState = http.LockedConnState(&func(c, s) { n++ })
+
+// A lockedWrapper is a library function that makes a thread-safe owning
+// closure of one that is not, by calling it under its own lock.
+type lockedWrapper struct {
+	sig  string // the thread-safe closure type, as the checker spells it
+	conv string // the defined type converted to ("http.HandlerFunc"), or ""
+	name string // the wrapper, in net/http
+	what string // -explain: what the closure is
+	runs string // -explain: what is serialized
+}
+
+// lockedWrappers are the library's thread-safe owning closure types with
+// a lock-guarded fallback (0078 decision 3 (C)): http.HandlerFunc
+// (M99 T3) and Server.ConnState (M99 T8).
+var lockedWrappers = []lockedWrapper{
+	{"*func(sync, mut[http.ResponseWriter], mut[http.Request])", "http.HandlerFunc", "LockedHandlerFunc", "handler", "its requests are serialized"},
+	{"*func(sync, ref[net.Conn], http.ConnState)", "", "LockedConnState", "ConnState hook", "the connections' calls are serialized"},
+}
 
 // lockedHandlerRepair handles the checker's rejection of a value given
-// for an http.HandlerFunc: a function literal that is not thread-safe
-// ("cannot use this function literal as a thread-safe owning closure
-// (*func(sync, mut[http.ResponseWriter], mut[http.Request]))") or a
-// value whose captures are not known ("cannot use h (type *func(...))
-// as type http.HandlerFunc ...: its captures are not known here").
+// for one of lockedWrappers' types: a function literal that is not
+// thread-safe ("cannot use this function literal as a thread-safe owning
+// closure (*func(sync, mut[http.ResponseWriter], mut[http.Request]))")
+// or a value whose captures are not known ("cannot use h (type
+// *func(...)) as type http.HandlerFunc ...: its captures are not known
+// here").
 func (t *translator) lockedHandlerRepair(pos token.Pos, msg string) bool {
 	var e ast.Expr
-	switch {
-	case strings.HasPrefix(msg, "cannot use this function literal as a thread-safe owning closure (*func(sync, mut[http.ResponseWriter], mut[http.Request]))"):
-		e = t.funcLitAt(pos)
-	case strings.Contains(msg, " as type http.HandlerFunc in ") && strings.Contains(msg, "its captures are not known here"):
-		e = t.outermostExprAt(pos)
-	default:
-		return false
+	var lw *lockedWrapper
+	for i := range lockedWrappers {
+		w := &lockedWrappers[i]
+		switch {
+		case strings.HasPrefix(msg, "cannot use this function literal as a thread-safe owning closure ("+w.sig+")"):
+			e = t.funcLitAt(pos)
+		case strings.Contains(msg, "its captures are not known here") &&
+			(w.conv != "" && strings.Contains(msg, " as type "+w.conv+" in ") || strings.Contains(msg, " as type "+w.sig[1:]+" in ")):
+			e = t.outermostExprAt(pos)
+		default:
+			continue
+		}
+		lw = w
+		break
 	}
 	if e == nil {
 		return false
@@ -52,13 +79,13 @@ func (t *translator) lockedHandlerRepair(pos token.Pos, msg string) bool {
 	if c, ok := t.parent[e].(*ast.CallExpr); ok && t.stdOwnFnConv(c) {
 		e = c // http.HandlerFunc(lit): the conversion becomes the wrapper
 	}
-	if t.lockedHandlers[e] {
+	if t.lockedHandlers[e] != nil {
 		return false
 	}
 	if t.lockedHandlers == nil {
-		t.lockedHandlers = map[ast.Expr]bool{}
+		t.lockedHandlers = map[ast.Expr]*lockedWrapper{}
 	}
-	t.lockedHandlers[e] = true
+	t.lockedHandlers[e] = lw
 	return true
 }
 
@@ -83,17 +110,23 @@ func (t *translator) funcLitAt(pos token.Pos) *ast.FuncLit {
 	return lit
 }
 
-// genLockedHandler writes http.LockedHandlerFunc for a value
+// genLockedHandler writes the lockedWrapper for a value
 // lockedHandlerRepair marked: a conversion http.HandlerFunc(x) becomes
 // http.LockedHandlerFunc(x), any other value x is wrapped.
 func (t *translator) genLockedHandler(e ast.Expr) {
-	if !t.lockedHandlers[e] {
+	lw := t.lockedHandlers[e]
+	if lw == nil {
 		return
 	}
 	q := t.importName(t.files[t.fileIndex(e.Pos())], "net/http")
 	if c, ok := e.(*ast.CallExpr); ok && t.stdOwnFnConv(c) {
-		t.replaceNode(c.Fun, q+".LockedHandlerFunc")
+		t.replaceNode(c.Fun, q+"."+lw.name)
 		return
 	}
-	t.wrapNode(e, q+".LockedHandlerFunc(", ")", lvClone) // outside the & of an owning literal
+	t.wrapNode(e, q+"."+lw.name+"(", ")", lvClone) // outside the & of an owning literal
+}
+
+// lockedNote is -explain's note for a value wrapped in lw.
+func lockedNote(lw *lockedWrapper) string {
+	return "http." + lw.name + ": this " + lw.what + " changes what it captures, or its captures are not known, so it is not thread-safe: each call holds its own lock and " + lw.runs + ", where Go runs them at once"
 }

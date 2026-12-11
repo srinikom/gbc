@@ -727,6 +727,25 @@ translator no longer adds the lifetime hint ("Go pointers into a
 value's storage ...") to an undefined field or method of a borrowed
 value.
 
+**Implemented (M99 T8, 2026-12-11): the server lifecycle** (details in
+0050's M99 T8 amendment). `Shutdown` polls as Go's, closes the idle
+connections and waits for the active ones; when its context is done it
+returns `ctx.Err()` and closes the rest. `RegisterOnShutdown(f
+*func())`: each function moves out of the server and runs once on its
+own goroutine. `Server.ConnState *func(sync, c ref[net.Conn], state
+ConnState)`; a Go hook literal that changes what it captures becomes
+`http.LockedConnState(&func...)` (the translator's locked fallback is
+now a table, `lockedWrappers`, shared with `LockedHandlerFunc`).
+`SetKeepAlivesEnabled`, `ConnState.String`, `Protocols`, `PushOptions`
+and `Pusher` (`lifecycle.go`, Go's). Defaults taken under the human's
+delegation of 2026-12-10 (pending review): the hook borrows the
+connection (`ref[net.Conn]`) and is called outside the server's lock;
+`Shutdown` borrows its context; a function literal given for a library
+struct's closure field, in a composite literal or an assignment, takes
+the field's parameter modes as one passed to a library parameter does
+(callbacks.go). None loosens a rule: the hook's thread safety is
+decision 3 (C)'s check, and the lock is its fallback.
+
 ### 15. `os.Process` and `os.Root` — Decided (delegated)
 
 * `FindProcess` (never fails on Unix, as Go), `StartProcess`

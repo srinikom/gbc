@@ -32,7 +32,7 @@ var stdOwnFnParams = map[string][]string{
 	"http.HandlerFunc": {"mut[http.ResponseWriter]", "mut[http.Request]"},
 }
 
-var funcArgRe = regexp.MustCompile(`^cannot use .* \(type \*?func\(.*\)(?: .*)?\) as type \*?func\((.*?)\)(?: .*)? in argument to `)
+var funcArgRe = regexp.MustCompile(`^cannot use .* \(type \*?func\(.*\)(?: .*)?\) as type \*?func\((.*?)\)(?: .*)? in (?:argument to |struct literal|assignment)`)
 
 // callbackRepair handles "cannot use F (type func(...)) as type
 // func(ref[T], ...) in argument to ..." for F a function literal or a
@@ -43,8 +43,8 @@ func (t *translator) callbackRepair(pos token.Pos, msg string) bool {
 		want = stdOwnFnParams[m[1]] // a library owning closure type (namedfuncs.go)
 	} else if m := funcArgRe.FindStringSubmatch(msg); m != nil {
 		want = splitTopLevel(m[1])
-		if len(want) > 0 && want[0] == "static" {
-			want = want[1:] // a static parameter (0081): the modes follow the marker
+		if len(want) > 0 && (want[0] == "static" || want[0] == "sync") {
+			want = want[1:] // a static parameter (0081) or a thread-safe closure (0078 decision 3): the modes follow the marker
 		}
 	} else {
 		return false

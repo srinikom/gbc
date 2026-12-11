@@ -1,0 +1,11 @@
+HTTP/1.1 200 OK path /a
+HTTP/1.1 200 OK path /b
+shutdown: <nil>
+after shutdown: 0 <nil>
+serve: http: Server closed
+1 new
+2 active
+3 idle
+4 active
+5 idle
+6 closed

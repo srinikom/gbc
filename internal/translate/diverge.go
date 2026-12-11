@@ -57,8 +57,8 @@ func (t *translator) divergences() []Diag {
 		mc = append(mc, Diag{Pos: t.fset.Position(pos), Msg: msg})
 	}
 	// handlers that are not thread-safe (0078 decision 3 (C), lockedhandlers.go)
-	for e := range t.lockedHandlers {
-		mc = append(mc, Diag{Pos: t.fset.Position(e.Pos()), Msg: "http.LockedHandlerFunc: this handler changes what it captures, or its captures are not known, so it is not thread-safe: each call holds its own lock and its requests are serialized, where Go runs them at once"})
+	for e, lw := range t.lockedHandlers {
+		mc = append(mc, Diag{Pos: t.fset.Position(e.Pos()), Msg: lockedNote(lw)})
 	}
 	if len(mc) > 0 {
 		out = append(out, mc...)
