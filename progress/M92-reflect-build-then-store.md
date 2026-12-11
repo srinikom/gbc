@@ -1,7 +1,7 @@
 # Progress: M92-reflect-build-then-store
 
 ## Current State  (rewritten each session)
-Approved 2026-12-09 (design 0075 accepted; the human decided 1 (B), 2 (B), 3 (B)). No task started. Next ready task: T1.
+T1 done (2026-12-11, lane f): `reflect.MutValue.Take` in the library and runtime, GBC-syntax run/fail/panic fixtures. Next ready task: T2 (translator: anchors, stores via Take, read-only constructor uses, split declarations, `x = reflect.Append(x, ...)`).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (the human, soundness): 0075 decision 1 (B): each reflect constructor result has an owned anchor; a store consumes a built Value with `MutValue.Take()` (moves the value out, leaves a zero value; creatable places only); a built Value used after its store is rejected.
@@ -12,6 +12,7 @@ Approved 2026-12-09 (design 0075 accepted; the human decided 1 (B), 2 (B), 3 (B)
 - 2026-12-09 (planning, delegated): 0075 decision 6: `x = reflect.Append(x, e)` on a built or in-place slice becomes `x.Append(e)`.
 - 2026-12-09 (planning, delegated): 0075 decision 7: sources not built here unchanged (`//gbc:clone` SetFrom; SetMapIndex from MapIndex stays reported).
 - 2026-12-09 (planning, delegated): 0075 decision 8: one anchor per constructor call, one root MutValue per anchor, Take hoisted before the target's borrow.
+- 2026-12-11 (T1, default taken under the human's delegation of 2026-12-10 (pending review)): `Take` of the pointer view of a variable that is not an `any` panics (GBC has no box to move out; moving the value would leave the variable zero where Go keeps it), and of an empty-interface place panics as `New` does (creatable places only, as 0075 says).
 - 2026-12-09 (planning, delegated): the reflect API gaps the decoders reach next (MapKeys, Implements, NumMethod, MapOf/SliceOf/ArrayOf, AssignableTo, Convert, Value.Addr with Unmarshaler, ...) go to queued plan M106.
 
 ## Blockers
@@ -19,6 +20,7 @@ Approved 2026-12-09 (design 0075 accepted; the human decided 1 (B), 2 (B), 3 (B)
 
 ## Log
 - 2026-12-09: approved; design 0075 accepted, tasks written.
+- 2026-12-11 (lane f): T1 done (af15e3de before landing): `MutValue.Take` (`mTake`, `mTakeIface`); the pointer view now holds the lent variable itself; fixtures `gbcsyntax/run/reflect_take` (+ Go equivalent, outputs equal), `reflect_take_panics`, `gbcsyntax/fail/reflect_take`; TestGBCSyntax, narrowed sanitize, reflect run/fail fixtures, stdlib/lower, gotest green; full make check batched.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
