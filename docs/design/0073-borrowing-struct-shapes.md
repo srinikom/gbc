@@ -1,6 +1,6 @@
 # 0073 — Borrowing-struct shapes in real modules: owned copies in fields, library borrowing fields, shared-handle gaps
 
-Status: accepted (delegated, 2026-12-09). No soundness question arises
+Status: implemented (M97, 2026-12-11; accepted under the human's delegation, 2026-12-09). No soundness question arises
 on the chosen path. Decided under the delegation: 1 (A), owned copies
 for sub-slice fields, not lifetimes; 2, `//gbc:clone` on fields and
 types (and their hints forms); 3, converging suggestions and

@@ -159,4 +159,8 @@ tasks:
     status: in_progress
     owner: "agent (lane a)"
     since: 2026-12-11
-    evidence: []
+    evidence:
+      - "GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$' -count=1 -v -update-ecosystem: ok (after the maintenance fix 49416a0d for a T7 regression it found: blackfriday/go-md2man needs-hints -> blocked:borrowing-struct); manifest rewritten (sumdb, gosumcheck back to blocked:translate, go-logfmt tests blocked:borrowing-struct -> blocked:reflect); then make ecosystem: ok (gbc/internal/gosrc 48.8s)"
+      - "docs/ecosystem.md 'M97 re-runs' T8: btree, yaml.v3, blackfriday, go-md2man (2), modfile, zip, sumdb/storage, shlex with status before (M96) and after and next blocker; five unblocked (needs-hints)"
+      - "docs/limitations.md: //gbc:clone field/type copies (T1), handle identity (T4), library fields (T6), receiver literals and callbacks (T7), shared locals (T5), and a bullet on what stays rejected (lifetimes for B1-B4, shared handles as interface values, the held-lock callback); 0073 Status: implemented, implementation notes T1-T7; docs/testing.md counts kept per task"
+      - "pending: full make check (batched by the human's override of 2026-12-10: the coordinator's batch run on main), to be cited here and in T1-T7's evidence before T8 is set done"

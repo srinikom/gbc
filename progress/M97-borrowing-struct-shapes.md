@@ -1,7 +1,7 @@
 # Progress: M97-borrowing-struct-shapes
 
 ## Current State  (rewritten each session)
-T1-T7 done (lane a). Next: T8 (close the round: full corpus re-run with -update-ecosystem, make ecosystem, docs, full make check). btree with //gbc:shared hint: Clone translates, next blockers generic helpers (guarded struct, box helper) and generic shared-handle methods. sumdb/storage after T7: blocked:translate at mem.go:41/65 (loop move of tx), then the held-lock read (M98). shlex: blocked:borrowing-struct at shlex.go:147, no plan.
+T1-T7 done (lane a). T8 in_progress: corpus re-run, manifest rewrite, make ecosystem, docs/ecosystem.md summary, limitations and 0073 status done; only the full make check is left (batched under the human's override of 2026-12-10: the coordinator's batch run on main). When it is green: cite it in T8 and in T1-T7's evidence, set T8 done, and the plan can close (planning session). Statuses after M97: blackfriday, go-md2man (2), modfile, zip needs-hints; yaml.v3 blocked:reflect-setter (M92); btree, shlex blocked:borrowing-struct; sumdb/storage blocked:translate (loop move of tx, then M98's held lock).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (planning, delegated): 0073 decision 1 (A): sub-slice fields own copies, only where the source or gbc.hints marks them; lifetimes (B) and shared arrays (C) not pursued.
@@ -47,8 +47,10 @@ T1-T7 done (lane a). Next: T8 (close the round: full corpus re-run with -update-
 
 - 2026-12-11: T5 (lane a) — &x of a local of a //gbc:shared type declares it as an rc handle (sharedlocals.go, Go-source rewrite); fixtures run/shared_local_addr (gocompat), translate/fail/shared_local_range and _unshared; btree re-run with the hint recorded; full make check batched.
 
+- 2026-12-11: T8 (lane a, in progress) — full corpus re-run found a T7 regression (receiver rule on assignments), fixed as maintenance 49416a0d with translate/fail/recv_store_assign.go; manifest rewritten with -update-ecosystem, make ecosystem ok; docs/ecosystem.md T8 summary, limitations bullet, 0073 Status implemented. Waiting for the batched full make check.
+
 ## Proposed AGENTS.md changes  (human reviews, then edits)
-- (none)
+- A translator rule that makes more structs borrowing should be checked against the corpus manifest (`GBC_ECOSYSTEM=1 ... -run 'TestEcosystem$'`, about a minute) in the same task: M97 T7's receiver rule regressed two needs-hints packages and was only found at the round's close.
 
 ## Plan change requests
 - 2026-12-10 (T3): modfile's and zip's next blocker is not the expected shared *Line handles but `v, ok := m[k]` of a non-Copy struct in an `if` header (`write prev, ok := need[r.Mod.Path] as a statement of its own to copy the entry`, rule.go:1226, work.go:270, zip.go:922). Proposed: a maintenance fix (hoist the comma-ok read before the if, as the error asks) or an M94 follow-up task; not in M97's scope.

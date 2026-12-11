@@ -209,6 +209,33 @@ manifest is not edited.
 |---|---|---|---|---|
 | `google/btree` | blocked:borrowing-struct | still blocked (needs-hints, then translate errors) | `Clone`'s `&cow1`, `&cow2` now translate (handles); first `//gbc:guards freelist` on `FreeListG.mu` (`btree_generic.go:90`); then generic types through the translator's helpers (`FreeListG[T]`'s guarded struct declared without `T`, `:93`; `Clone`'s box helper of `BTreeG[T]`, `:635`), methods through a generic shared handle (`cow.Borrow().newNode undefined`, `:240`), `items[T]` truncations as views (`:187-205`), zero values of `T` (`:244`), `mut` methods through shared nodes (`:284`); goroutine use of shared nodes after `Clone` not reached | no plan (generic helpers: translator gaps) |
 
+**T8, the round's close (2026-12-11).** Full re-run `GBC_ECOSYSTEM=1
+GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$'
+-count=1 -v -update-ecosystem` (ok), then `make ecosystem` against the
+rewritten manifest (ok). The first full re-run found a T7 regression
+(the receiver rule caught assignments: blackfriday and go-md2man
+needs-hints -> blocked:borrowing-struct, gorilla/mux and sumdb moved
+too), fixed as a maintenance commit (progress/maintenance.md
+2026-12-11) before the manifest was rewritten; go-logfmt's tests moved
+from blocked:borrowing-struct to blocked:reflect. M97's packages
+(before: the M96 re-run; a package counts as unblocked only at ok or
+needs-hints):
+
+| Package | Before (M96) | After (M97) | Next blocker (cause) | Owner |
+|---|---|---|---|---|
+| `google/btree` | blocked:borrowing-struct | blocked:borrowing-struct (with the `//gbc:shared` hint: needs `//gbc:guards`, then translate errors) | generic types through the translator's helpers, methods through a generic shared handle (T5 above) | no plan |
+| `gopkg.in/yaml.v3` | blocked:borrowing-struct | blocked:reflect-setter | reflect setters (`decode.go:406`) after four field hints | M92 |
+| `russross/blackfriday/v2` | blocked:borrowing-struct | **needs-hints** | with the hints: a `*string` local (`block.go:654`), function values, pointer identity of `Node`s (a shared tree) | no plan (shared tree: hints + M97 T4) |
+| `cpuguy83/go-md2man/v2`, `/md2man` | blocked:borrowing-struct | **needs-hints** | blackfriday's own errors | as blackfriday |
+| `x/mod/modfile` | blocked:borrowing-struct | **needs-hints** | `v, ok := m[k]` of a non-Copy struct in an `if` header (`rule.go:1226`) | no plan (plan change request, T3) |
+| `x/mod/zip` | blocked:borrowing-struct | **needs-hints** | modfile's, then the same comma-ok read (`zip.go:922`) | as modfile |
+| `x/mod/sumdb/storage` | blocked:translate (the B6 struct-literal error) | blocked:translate | the retry loop moves `tx` into the `Transaction[_]` value each iteration (`mem.go:41`, `65`); then the held-lock read | no plan; M98 (0074) for the lock |
+| `google/shlex` | blocked:translate | blocked:borrowing-struct | `(*Lexer)(NewTokenizer(r))`, a conversion of a borrowing struct returned by value (`shlex.go:147`) | no plan |
+
+Five of the eight are unblocked (needs-hints); yaml.v3 moved to its
+reflect blocker (M92); btree, sumdb/storage and shlex reach later
+shapes.
+
 ## M94 re-runs (translator corpus gaps, round 4)
 
 **T20, close-out (2026-12-10).** Full corpus run on lane a at main

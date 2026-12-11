@@ -128,6 +128,17 @@ items: [ROADMAP.md](../ROADMAP.md).
   value, kept in one variable (0052 decision 3). Go's `*bufio.NewReader(r)`
   copies the reader, GBC moves it. Conversions to a `type S T` of such a
   struct (shlex's `(*Lexer)(NewTokenizer(r))`) are not translated.
+* Go input, borrowing structs after M97 (0073): a struct borrowing
+  through a slice field is translated with owned copies
+  (`//gbc:clone` on the field or the type), never with a lifetime, so
+  a struct holding a sub-slice of its input returned in a box, passed
+  to a callback, stored in a slice, another struct or an interface
+  (B1-B4) needs the directive (the copy is the observable difference
+  above). `//gbc:shared` handles cannot become interface values (rc
+  handles are not thread-safe; a `sync` handle does not implement the
+  type's interface methods), and Go's "the caller holds the lock" (a
+  callback reading a guarded field under its caller's lock, sumdb's
+  `ReadOnly`) stays rejected (M98, 0074).
 * Go input, the address of a local of a `//gbc:shared` type (M97 T5,
   0073 decision 6): the local is an rc handle from its declaration, as
   Go's heap variable; only for locals declared in a block by `:=` (every
