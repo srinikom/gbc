@@ -17,7 +17,8 @@
 // spelling), so that a palette entry or a Uniform's color can be
 // returned as an owned Color (Palette.Convert clones the entry); Model
 // is cloneable too, so that an image's ColorModel can return a
-// predefined model or its palette.
+// predefined model or its palette. SameModel (GBC only) is the comparison
+// Go writes m == GrayModel, which GBC allows only for errors.
 package color
 
 // RGBA represents a traditional 32-bit alpha-premultiplied color, having 8
@@ -157,6 +158,44 @@ var (
 	GrayModel    Model = grayModelType{}
 	Gray16Model  Model = gray16ModelType{}
 )
+
+// SameModel reports whether a and b are the same predefined model (GBC
+// only: Go compares the interface values, m == GrayModel; GBC compares
+// interface values only with nil). A model that is not one of the
+// package's predefined models is the same as none.
+func SameModel(a ref[Model], b ref[Model]) bool {
+	k := modelKind(a)
+	return k != 0 && k == modelKind(b)
+}
+
+// modelKind numbers the predefined models (0: another model).
+func modelKind(m ref[Model]) int {
+	switch m.(type) {
+	case rgbaModelType:
+		return 1
+	case rgba64ModelType:
+		return 2
+	case nrgbaModelType:
+		return 3
+	case nrgba64ModelType:
+		return 4
+	case alphaModelType:
+		return 5
+	case alpha16ModelType:
+		return 6
+	case grayModelType:
+		return 7
+	case gray16ModelType:
+		return 8
+	case yCbCrModelType:
+		return 9
+	case nYCbCrAModelType:
+		return 10
+	case cmykModelType:
+		return 11
+	}
+	return 0
+}
 
 // rgbaModelType is RGBAModel's type (GBC: a concrete model instead of a
 // ModelFunc value).

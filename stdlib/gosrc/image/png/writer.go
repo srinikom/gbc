@@ -1,0 +1,867 @@
+// Copyright 2009 The Go Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style
+// license that can be found in the LICENSE file.
+
+package png
+
+// GBC (M82 T3, docs/design/0081-image.md decision 6): the encoder keeps
+// only owned scratch buffers (Go's EncoderBuffer holds the writer and
+// image of the last encode): the Encoder's writer and image are passed
+// to each method; EncoderBuffer is a struct holding the encoder (Go:
+// type EncoderBuffer encoder), so a BufferPool pools owned scratch. The
+// zlib stream is Go's zlib.Writer over flatecore's compressor (its
+// state pooled with the buffers), whose writes, replayed in Go's order
+// (flatecore.Compressor.TakeWrites), go through idatWriter, Go's
+// bufio.Writer of 32 KiB over the IDAT chunk writer, so the chunks are
+// Go's. writeChunk is a function of the writer; cbTCA8's pixel loop
+// indexes (Go converts slices to *[4]byte).
+
+import (
+	"encoding/binary"
+	"gbc/stdlib/gosrc/internal/flatecore"
+	"hash"
+	"hash/adler32"
+	"hash/crc32"
+	"image"
+	"image/color"
+	"io"
+	"strconv"
+)
+
+// Encoder configures encoding PNG images.
+type Encoder struct {
+	CompressionLevel CompressionLevel
+
+	// BufferPool optionally specifies a buffer pool to get temporary
+	// EncoderBuffers when encoding an image.
+	BufferPool EncoderBufferPool
+}
+
+// EncoderBufferPool is an interface for getting and returning temporary
+// instances of the [EncoderBuffer] struct. This can be used to reuse buffers
+// when encoding multiple images.
+type EncoderBufferPool interface {
+	Get() *EncoderBuffer
+	Put(*EncoderBuffer)
+}
+
+// EncoderBuffer holds the buffers used for encoding PNG images.
+// (GBC: a struct holding the encoder's scratch; Go: type EncoderBuffer
+// encoder.)
+type EncoderBuffer struct {
+	e encoder
+}
+
+type encoder struct {
+	cb  int
+	err error
+	tmp [4 * 256]byte
+	cr  [nFilter][]uint8
+	pr  []uint8
+	// GBC: Go's zw *zlib.Writer and zwLevel: the compressor and the
+	// zlib checksum
+	zc      flatecore.Compressor
+	hasZc   bool
+	zwLevel int
+	digest  hash.Hash32
+	scratch [4]byte
+}
+
+// CompressionLevel indicates the compression level.
+type CompressionLevel int
+
+const (
+	DefaultCompression CompressionLevel = 0
+	NoCompression      CompressionLevel = -1
+	BestSpeed          CompressionLevel = -2
+	BestCompression    CompressionLevel = -3
+
+	// Positive CompressionLevel values are reserved to mean a numeric zlib
+	// compression level, although that is not implemented yet.
+)
+
+type opaquer interface {
+	Opaque() bool
+}
+
+// Returns whether or not the image is fully opaque.
+func opaque(m image.Image) bool {
+	if o, ok := m.(opaquer); ok {
+		return o.Opaque()
+	}
+	b := m.Bounds()
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			_, _, _, a := m.At(x, y).RGBA()
+			if a != 0xffff {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// The absolute value of a byte interpreted as a signed int8.
+func abs8(d uint8) int {
+	if d < 128 {
+		return int(d)
+	}
+	return 256 - int(d)
+}
+
+//gbc:param w=ref
+func (e *encoder) writeChunk(w io.Writer, b []byte, name string) {
+	if e.err != nil {
+		return
+	}
+	e.err = writeChunk(w, b, name)
+}
+
+// writeChunk writes chunk name with data b to w (GBC: Go's
+// encoder.writeChunk, with its header and footer local).
+//
+//gbc:param w=ref
+func writeChunk(w io.Writer, b []byte, name string) error {
+	var header [8]byte
+	var footer [4]byte
+	n := uint32(len(b))
+	if int(n) != len(b) {
+		return UnsupportedError(name + " chunk is too large: " + strconv.Itoa(len(b)))
+	}
+	binary.BigEndian.PutUint32(header[:4], n)
+	header[4] = name[0]
+	header[5] = name[1]
+	header[6] = name[2]
+	header[7] = name[3]
+	crc := crc32.Update(0, crc32.IEEETable, header[4:8])
+	crc = crc32.Update(crc, crc32.IEEETable, b)
+	binary.BigEndian.PutUint32(footer[:4], crc)
+
+	if _, err := w.Write(header[:8]); err != nil {
+		return err
+	}
+	if _, err := w.Write(b); err != nil {
+		return err
+	}
+	_, err := w.Write(footer[:4])
+	return err
+}
+
+//gbc:param w=ref m=ref
+func (e *encoder) writeIHDR(w io.Writer, m image.Image) {
+	b := m.Bounds()
+	binary.BigEndian.PutUint32(e.tmp[0:4], uint32(b.Dx()))
+	binary.BigEndian.PutUint32(e.tmp[4:8], uint32(b.Dy()))
+	// Set bit depth and color type.
+	switch e.cb {
+	case cbG8:
+		e.tmp[8] = 8
+		e.tmp[9] = ctGrayscale
+	case cbTC8:
+		e.tmp[8] = 8
+		e.tmp[9] = ctTrueColor
+	case cbP8:
+		e.tmp[8] = 8
+		e.tmp[9] = ctPaletted
+	case cbP4:
+		e.tmp[8] = 4
+		e.tmp[9] = ctPaletted
+	case cbP2:
+		e.tmp[8] = 2
+		e.tmp[9] = ctPaletted
+	case cbP1:
+		e.tmp[8] = 1
+		e.tmp[9] = ctPaletted
+	case cbTCA8:
+		e.tmp[8] = 8
+		e.tmp[9] = ctTrueColorAlpha
+	case cbG16:
+		e.tmp[8] = 16
+		e.tmp[9] = ctGrayscale
+	case cbTC16:
+		e.tmp[8] = 16
+		e.tmp[9] = ctTrueColor
+	case cbTCA16:
+		e.tmp[8] = 16
+		e.tmp[9] = ctTrueColorAlpha
+	}
+	e.tmp[10] = 0     // default compression method
+	e.tmp[11] = 0     // default filter method
+	e.tmp[12] = 0     // non-interlaced
+	if e.err == nil { // GBC: Go's e.writeChunk(e.tmp[:13], "IHDR")
+		e.err = writeChunk(w, e.tmp[:13], "IHDR")
+	}
+}
+
+//gbc:param w=ref p=view
+func (e *encoder) writePLTEAndTRNS(w io.Writer, p color.Palette) {
+	if len(p) < 1 || len(p) > 256 {
+		e.err = FormatError("bad palette length: " + strconv.Itoa(len(p)))
+		return
+	}
+	last := -1
+	for i, c := range p {
+		c1 := color.NRGBAModel.Convert(c).(color.NRGBA)
+		e.tmp[3*i+0] = c1.R
+		e.tmp[3*i+1] = c1.G
+		e.tmp[3*i+2] = c1.B
+		if c1.A != 0xff {
+			last = i
+		}
+		e.tmp[3*256+i] = c1.A
+	}
+	// GBC: Go's e.writeChunk(...)
+	if e.err == nil {
+		e.err = writeChunk(w, e.tmp[:3*len(p)], "PLTE")
+	}
+	if last != -1 && e.err == nil {
+		e.err = writeChunk(w, e.tmp[3*256:3*256+1+last], "tRNS")
+	}
+}
+
+// idatWriter is Go's bufio.Writer of 32 KiB over the encoder, an
+// io.Writer that satisfies writes by writing PNG IDAT chunks. (GBC: its
+// writes are calls with the stream; the chunks are Go's. Its error is
+// sticky (failed) and is taken once by the writer of the image, which
+// stops at it, as Go's.)
+type idatWriter struct {
+	buf    []byte
+	n      int
+	failed bool
+	err    error
+}
+
+// fail records the writer's error.
+func (b *idatWriter) fail(err error) {
+	b.failed = true
+	b.err = err
+}
+
+// takeErr returns the error that made the writer fail.
+func (b *idatWriter) takeErr() error {
+	//gbc:take
+	err := b.err
+	return err
+}
+
+// write is bufio.Writer.Write (its error: failed, takeErr).
+//
+//gbc:param w=ref
+func (b *idatWriter) write(w io.Writer, p []byte) (nn int) {
+	for len(p) > len(b.buf)-b.n && !b.failed {
+		var n int
+		if b.n == 0 {
+			// Large write, empty buffer.
+			// Write directly from p to avoid copy.
+			if err := writeChunk(w, p, "IDAT"); err != nil {
+				b.fail(err)
+			} else {
+				n = len(p)
+			}
+		} else {
+			n = copy(b.buf[b.n:], p)
+			b.n += n
+			b.flush(w)
+		}
+		nn += n
+		p = p[n:]
+	}
+	if b.failed {
+		return nn
+	}
+	n := copy(b.buf[b.n:], p)
+	b.n += n
+	nn += n
+	return nn
+}
+
+// flush is bufio.Writer.Flush (the encoder writes all of a chunk or
+// fails; its error: failed, takeErr).
+//
+//gbc:param w=ref
+func (b *idatWriter) flush(w io.Writer) {
+	if b.failed || b.n == 0 {
+		return
+	}
+	if err := writeChunk(w, b.buf[0:b.n], "IDAT"); err != nil {
+		b.fail(err)
+		return
+	}
+	b.n = 0
+}
+
+// Chooses the filter to use for encoding the current row, and applies it.
+// The return value is the index of the filter and also of the row in cr that has had it applied.
+func filter(cr *[nFilter][]byte, pr []byte, bpp int) int {
+	// We try all five filter types, and pick the one that minimizes the sum of absolute differences.
+	// This is the same heuristic that libpng uses, although the filters are attempted in order of
+	// estimated most likely to be minimal (ftUp, ftPaeth, ftNone, ftSub, ftAverage), rather than
+	// in their enumeration order (ftNone, ftSub, ftUp, ftAverage, ftPaeth).
+	// GBC: cdatK[i] is cr[K][1+i] and pdat[i] is pr[1+i] (Go's cdatK
+	// and pdat are sub-slices; the rows of cr are lent one at a time)
+	n := len(cr[0]) - 1
+
+	// The up filter.
+	sum := 0
+	for i := 0; i < n; i++ {
+		cr[2][1+i] = cr[0][1+i] - pr[1+i]
+		sum += abs8(cr[2][1+i])
+	}
+	best := sum
+	filter := ftUp
+
+	// The Paeth filter.
+	sum = 0
+	for i := 0; i < bpp; i++ {
+		cr[4][1+i] = cr[0][1+i] - pr[1+i]
+		sum += abs8(cr[4][1+i])
+	}
+	for i := bpp; i < n; i++ {
+		cr[4][1+i] = cr[0][1+i] - paeth(cr[0][1+i-bpp], pr[1+i], pr[1+i-bpp])
+		sum += abs8(cr[4][1+i])
+		if sum >= best {
+			break
+		}
+	}
+	if sum < best {
+		best = sum
+		filter = ftPaeth
+	}
+
+	// The none filter.
+	sum = 0
+	for i := 0; i < n; i++ {
+		sum += abs8(cr[0][1+i])
+		if sum >= best {
+			break
+		}
+	}
+	if sum < best {
+		best = sum
+		filter = ftNone
+	}
+
+	// The sub filter.
+	sum = 0
+	for i := 0; i < bpp; i++ {
+		cr[1][1+i] = cr[0][1+i]
+		sum += abs8(cr[1][1+i])
+	}
+	for i := bpp; i < n; i++ {
+		cr[1][1+i] = cr[0][1+i] - cr[0][1+i-bpp]
+		sum += abs8(cr[1][1+i])
+		if sum >= best {
+			break
+		}
+	}
+	if sum < best {
+		best = sum
+		filter = ftSub
+	}
+
+	// The average filter.
+	sum = 0
+	for i := 0; i < bpp; i++ {
+		cr[3][1+i] = cr[0][1+i] - pr[1+i]/2
+		sum += abs8(cr[3][1+i])
+	}
+	for i := bpp; i < n; i++ {
+		cr[3][1+i] = cr[0][1+i] - uint8((int(cr[0][1+i-bpp])+int(pr[1+i]))/2)
+		sum += abs8(cr[3][1+i])
+		if sum >= best {
+			break
+		}
+	}
+	if sum < best {
+		filter = ftAverage
+	}
+
+	return filter
+}
+
+//gbc:param bw=mut w=ref m=ref
+func (e *encoder) writeImage(bw *idatWriter, w io.Writer, m image.Image, cb int, level int) error {
+	// GBC: Go's zlib.NewWriterLevel(w, level) or e.zw.Reset(w): the
+	// header is written by the first write (zwrite)
+	if !e.hasZc || e.zwLevel != level {
+		if err := e.zc.Init(level, []byte{}, false); err != nil {
+			return err
+		}
+		e.hasZc = true
+		e.zwLevel = level
+	} else {
+		e.zc.Reset()
+	}
+	e.digest = adler32.New()
+	if err := e.zheader(bw, w, level); err != nil {
+		return err
+	}
+
+	bitsPerPixel := 0
+
+	switch cb {
+	case cbG8:
+		bitsPerPixel = 8
+	case cbTC8:
+		bitsPerPixel = 24
+	case cbP8:
+		bitsPerPixel = 8
+	case cbP4:
+		bitsPerPixel = 4
+	case cbP2:
+		bitsPerPixel = 2
+	case cbP1:
+		bitsPerPixel = 1
+	case cbTCA8:
+		bitsPerPixel = 32
+	case cbTC16:
+		bitsPerPixel = 48
+	case cbTCA16:
+		bitsPerPixel = 64
+	case cbG16:
+		bitsPerPixel = 16
+	}
+
+	// cr[*] and pr are the bytes for the current and previous row.
+	// cr[0] is unfiltered (or equivalently, filtered with the ftNone filter).
+	// cr[ft], for non-zero filter types ft, are buffers for transforming cr[0] under the
+	// other PNG filter types. These buffers are allocated once and re-used for each row.
+	// The +1 is for the per-row filter type, which is at cr[*][0].
+	b := m.Bounds()
+	sz := 1 + (bitsPerPixel*b.Dx()+7)/8
+	for i := range e.cr {
+		if cap(e.cr[i]) < sz {
+			e.cr[i] = make([]uint8, sz)
+		} else {
+			e.cr[i] = e.cr[i][:sz]
+		}
+		e.cr[i][0] = uint8(i)
+	}
+	if cap(e.pr) < sz {
+		e.pr = make([]uint8, sz)
+	} else {
+		e.pr = e.pr[:sz]
+		clear(e.pr)
+	}
+	// GBC: Go's cr := e.cr and pr := e.pr are the fields themselves
+
+	// GBC: which of Go's gray, rgba, paletted and nrgba is not nil (a
+	// borrowed assertion is made where it is used)
+	kind := 0
+	switch m.(type) {
+	case *image.Gray:
+		kind = kGray
+	case *image.RGBA:
+		kind = kRGBA
+	case *image.Paletted:
+		kind = kPaletted
+	case *image.NRGBA:
+		kind = kNRGBA
+	}
+
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		// Convert from colors to bytes.
+		i := 1
+		switch cb {
+		case cbG8:
+			if kind == kGray {
+				gray := m.(*image.Gray)
+				offset := (y - b.Min.Y) * gray.Stride
+				copy(e.cr[0][1:], gray.Pix[offset:offset+b.Dx()])
+			} else {
+				for x := b.Min.X; x < b.Max.X; x++ {
+					c := color.GrayModel.Convert(m.At(x, y)).(color.Gray)
+					e.cr[0][i] = c.Y
+					i++
+				}
+			}
+		case cbTC8:
+			// We have previously verified that the alpha value is fully opaque.
+			cr0 := e.cr[0]
+			if kind == kRGBA && m.(*image.RGBA).Stride != 0 {
+				rgba := m.(*image.RGBA)
+				tc8Row(cr0, rgba.Pix, (y-b.Min.Y)*rgba.Stride, b.Dx())
+			} else if kind == kNRGBA && m.(*image.NRGBA).Stride != 0 {
+				nrgba := m.(*image.NRGBA)
+				tc8Row(cr0, nrgba.Pix, (y-b.Min.Y)*nrgba.Stride, b.Dx())
+			} else {
+				for x := b.Min.X; x < b.Max.X; x++ {
+					r, g, b, _ := m.At(x, y).RGBA()
+					cr0[i+0] = uint8(r >> 8)
+					cr0[i+1] = uint8(g >> 8)
+					cr0[i+2] = uint8(b >> 8)
+					i += 3
+				}
+			}
+		case cbP8:
+			if kind == kPaletted {
+				paletted := m.(*image.Paletted)
+				offset := (y - b.Min.Y) * paletted.Stride
+				copy(e.cr[0][1:], paletted.Pix[offset:offset+b.Dx()])
+			} else {
+				pi := m.(image.PalettedImage)
+				for x := b.Min.X; x < b.Max.X; x++ {
+					e.cr[0][i] = pi.ColorIndexAt(x, y)
+					i += 1
+				}
+			}
+
+		case cbP4, cbP2, cbP1:
+			pi := m.(image.PalettedImage)
+
+			var a uint8
+			var c int
+			pixelsPerByte := 8 / bitsPerPixel
+			for x := b.Min.X; x < b.Max.X; x++ {
+				a = a<<uint(bitsPerPixel) | pi.ColorIndexAt(x, y)
+				c++
+				if c == pixelsPerByte {
+					e.cr[0][i] = a
+					i += 1
+					a = 0
+					c = 0
+				}
+			}
+			if c != 0 {
+				for c != pixelsPerByte {
+					a = a << uint(bitsPerPixel)
+					c++
+				}
+				e.cr[0][i] = a
+			}
+
+		case cbTCA8:
+			if kind == kNRGBA {
+				nrgba := m.(*image.NRGBA)
+				offset := (y - b.Min.Y) * nrgba.Stride
+				copy(e.cr[0][1:], nrgba.Pix[offset:offset+b.Dx()*4])
+			} else if kind == kRGBA {
+				rgba := m.(*image.RGBA)
+				// GBC: indexes (Go: dst and src advanced, as *[4]byte)
+				dst := e.cr[0][1:]
+				src := rgba.Pix[rgba.PixOffset(b.Min.X, y):rgba.PixOffset(b.Max.X, y)]
+				for k := 0; len(src)-k >= 4; k += 4 {
+					d := dst[k : k+4]
+					s := src[k : k+4]
+					if s[3] == 0x00 {
+						d[0] = 0
+						d[1] = 0
+						d[2] = 0
+						d[3] = 0
+					} else if s[3] == 0xff {
+						copy(d, s)
+					} else {
+						// This code does the same as color.NRGBAModel.Convert(
+						// rgba.At(x, y)).(color.NRGBA) but with no extra memory
+						// allocations or interface/function call overhead.
+						//
+						// The multiplier m combines 0x101 (which converts
+						// 8-bit color to 16-bit color) and 0xffff (which, when
+						// combined with the division-by-a, converts from
+						// alpha-premultiplied to non-alpha-premultiplied).
+						const m = 0x101 * 0xffff
+						a := uint32(s[3]) * 0x101
+						d[0] = uint8((uint32(s[0]) * m / a) >> 8)
+						d[1] = uint8((uint32(s[1]) * m / a) >> 8)
+						d[2] = uint8((uint32(s[2]) * m / a) >> 8)
+						d[3] = s[3]
+					}
+				}
+			} else {
+				// Convert from image.Image (which is alpha-premultiplied) to PNG's non-alpha-premultiplied.
+				for x := b.Min.X; x < b.Max.X; x++ {
+					c := color.NRGBAModel.Convert(m.At(x, y)).(color.NRGBA)
+					e.cr[0][i+0] = c.R
+					e.cr[0][i+1] = c.G
+					e.cr[0][i+2] = c.B
+					e.cr[0][i+3] = c.A
+					i += 4
+				}
+			}
+		case cbG16:
+			for x := b.Min.X; x < b.Max.X; x++ {
+				c := color.Gray16Model.Convert(m.At(x, y)).(color.Gray16)
+				e.cr[0][i+0] = uint8(c.Y >> 8)
+				e.cr[0][i+1] = uint8(c.Y)
+				i += 2
+			}
+		case cbTC16:
+			// We have previously verified that the alpha value is fully opaque.
+			for x := b.Min.X; x < b.Max.X; x++ {
+				r, g, b, _ := m.At(x, y).RGBA()
+				e.cr[0][i+0] = uint8(r >> 8)
+				e.cr[0][i+1] = uint8(r)
+				e.cr[0][i+2] = uint8(g >> 8)
+				e.cr[0][i+3] = uint8(g)
+				e.cr[0][i+4] = uint8(b >> 8)
+				e.cr[0][i+5] = uint8(b)
+				i += 6
+			}
+		case cbTCA16:
+			// Convert from image.Image (which is alpha-premultiplied) to PNG's non-alpha-premultiplied.
+			for x := b.Min.X; x < b.Max.X; x++ {
+				c := color.NRGBA64Model.Convert(m.At(x, y)).(color.NRGBA64)
+				e.cr[0][i+0] = uint8(c.R >> 8)
+				e.cr[0][i+1] = uint8(c.R)
+				e.cr[0][i+2] = uint8(c.G >> 8)
+				e.cr[0][i+3] = uint8(c.G)
+				e.cr[0][i+4] = uint8(c.B >> 8)
+				e.cr[0][i+5] = uint8(c.B)
+				e.cr[0][i+6] = uint8(c.A >> 8)
+				e.cr[0][i+7] = uint8(c.A)
+				i += 8
+			}
+		}
+
+		// Apply the filter.
+		// Skip filter for NoCompression and paletted images (cbP8) as
+		// "filters are rarely useful on palette images" and will result
+		// in larger files (see http://www.libpng.org/pub/png/book/chapter09.html).
+		f := ftNone
+		if level != 0 /* zlib.NoCompression */ && cb != cbP8 && cb != cbP4 && cb != cbP2 && cb != cbP1 {
+			// Since we skip paletted images we don't have to worry about
+			// bitsPerPixel not being a multiple of 8
+			bpp := bitsPerPixel / 8
+			f = filter(&e.cr, e.pr, bpp)
+		}
+
+		// Write the compressed bytes.
+		if err := e.zwrite(bw, w, f); err != nil {
+			return err
+		}
+
+		// The current row for y is the previous row for y+1.
+		e.pr, e.cr[0] = e.cr[0], e.pr
+	}
+	return e.zclose(bw, w)
+}
+
+// zheader writes the zlib header (zlib.Writer.writeHeader, which Go's
+// first Write calls).
+//
+//gbc:param bw=mut w=ref
+func (e *encoder) zheader(bw *idatWriter, w io.Writer, level int) error {
+	e.scratch[0] = 0x78
+	switch level {
+	case -2, 0, 1:
+		e.scratch[1] = 0 << 6
+	case 2, 3, 4, 5:
+		e.scratch[1] = 1 << 6
+	case 6, -1:
+		e.scratch[1] = 2 << 6
+	case 7, 8, 9:
+		e.scratch[1] = 3 << 6
+	}
+	e.scratch[1] += uint8(31 - binary.BigEndian.Uint16(e.scratch[:2])%31)
+	if bw.write(w, e.scratch[0:2]); bw.failed {
+		return bw.takeErr()
+	}
+	return nil
+}
+
+// zwrite is zlib.Writer.Write of row e.cr[f]: the compressor's writes
+// are replayed in Go's order.
+//
+//gbc:param bw=mut w=ref
+func (e *encoder) zwrite(bw *idatWriter, w io.Writer, f int) error {
+	if _, err := e.zc.Write(e.cr[f]); err != nil {
+		return err
+	}
+	if err := e.replay(bw, w); err != nil {
+		return err
+	}
+	e.digest.Write(e.cr[f])
+	return nil
+}
+
+// zclose is zlib.Writer.Close (Go defers it and ignores its error,
+// which the bufio.Writer keeps for writeIDATs's Flush).
+//
+//gbc:param bw=mut w=ref
+func (e *encoder) zclose(bw *idatWriter, w io.Writer) error {
+	err := e.zc.Close()
+	out, cuts := e.zc.TakeWrites()
+	start := 0
+	for _, end := range cuts {
+		bw.write(w, out[start:end]) // a failure stays in bw for writeIDATs
+		start = end
+	}
+	if bw.failed || err != nil {
+		return nil
+	}
+	binary.BigEndian.PutUint32(e.scratch[:], e.digest.Sum32())
+	bw.write(w, e.scratch[0:4])
+	return nil
+}
+
+// replay writes the compressor's output to bw in the pieces Go's
+// compressor writes.
+//
+//gbc:param bw=mut w=ref
+func (e *encoder) replay(bw *idatWriter, w io.Writer) error {
+	out, cuts := e.zc.TakeWrites()
+	start := 0
+	for _, end := range cuts {
+		if bw.write(w, out[start:end]); bw.failed {
+			return bw.takeErr()
+		}
+		start = end
+	}
+	return nil
+}
+
+// The kinds of image writeImage reads directly (GBC).
+const (
+	kGray = 1 + iota
+	kRGBA
+	kPaletted
+	kNRGBA
+)
+
+// tc8Row copies the RGB bytes of the row of pix at j0 that has n pixels
+// into cr0 (GBC: Go's loop in writeImage over rgba's or nrgba's pixels).
+func tc8Row(cr0, pix []byte, j0, n int) {
+	i := 1
+	j1 := j0 + n*4
+	for j := j0; j < j1; j += 4 {
+		cr0[i+0] = pix[j+0]
+		cr0[i+1] = pix[j+1]
+		cr0[i+2] = pix[j+2]
+		i += 3
+	}
+}
+
+// Write the actual image data to one or more IDAT chunks.
+//
+//gbc:param w=ref m=ref
+func (e *encoder) writeIDATs(w io.Writer, m image.Image, level CompressionLevel) {
+	if e.err != nil {
+		return
+	}
+	bw := idatWriter{buf: make([]byte, 1<<15)} // GBC: Go pools it
+	cb := e.cb
+	e.err = e.writeImage(&bw, w, m, cb, levelToZlib(level))
+	if e.err != nil {
+		return
+	}
+	if bw.flush(w); bw.failed {
+		e.err = bw.takeErr()
+	}
+}
+
+// This function is required because we want the zero value of
+// Encoder.CompressionLevel to map to zlib.DefaultCompression.
+func levelToZlib(l CompressionLevel) int {
+	switch l {
+	case DefaultCompression:
+		return -1 // zlib.DefaultCompression
+	case NoCompression:
+		return 0 // zlib.NoCompression
+	case BestSpeed:
+		return 1 // zlib.BestSpeed
+	case BestCompression:
+		return 9 // zlib.BestCompression
+	default:
+		return -1
+	}
+}
+
+//gbc:param w=ref
+func (e *encoder) writeIEND(w io.Writer) { e.writeChunk(w, []byte{}, "IEND") }
+
+// Encode writes the Image m to w in PNG format. Any Image may be
+// encoded, but images that are not [image.NRGBA] might be encoded lossily.
+//
+//gbc:param w=ref m=ref
+func Encode(w io.Writer, m image.Image) error {
+	var e Encoder
+	return e.Encode(w, m)
+}
+
+// Encode writes the Image m to w in PNG format.
+//
+//gbc:param w=ref m=ref
+func (enc *Encoder) Encode(w io.Writer, m image.Image) error {
+	// Obviously, negative widths and heights are invalid. Furthermore, the PNG
+	// spec section 11.2.2 says that zero is invalid. Excessively large images are
+	// also rejected.
+	mw, mh := int64(m.Bounds().Dx()), int64(m.Bounds().Dy())
+	if mw <= 0 || mh <= 0 || mw >= 1<<32 || mh >= 1<<32 {
+		return FormatError("invalid image size: " + strconv.FormatInt(mw, 10) + "x" + strconv.FormatInt(mh, 10))
+	}
+
+	// GBC: the pool's buffer holds the encoder (Go converts between
+	// *EncoderBuffer and *encoder); it is put back after the encode
+	var buffer *EncoderBuffer
+	if enc.BufferPool != nil {
+		buffer = enc.BufferPool.Get()
+	}
+	if buffer == nil {
+		buffer = &EncoderBuffer{}
+	}
+	err := buffer.e.encode(w, m, enc.CompressionLevel)
+	if enc.BufferPool != nil {
+		enc.BufferPool.Put(buffer)
+	}
+	return err
+}
+
+// encode is Encoder.Encode's body (GBC).
+//
+//gbc:param w=ref m=ref
+func (e *encoder) encode(w io.Writer, m image.Image, level CompressionLevel) error {
+	var pal color.Palette
+	// cbP8 encoding needs PalettedImage's ColorIndexAt method.
+	if _, ok := m.(image.PalettedImage); ok {
+		cm := m.ColorModel()
+		switch p := cm.(type) {
+		case color.Palette:
+			for _, c := range p { // GBC: a copy (Go shares the palette)
+				pal = append(pal, c)
+			}
+		}
+	}
+	if len(pal) > 0 { // GBC: a slice has no nil (Go: pal != nil)
+		if len(pal) <= 2 {
+			e.cb = cbP1
+		} else if len(pal) <= 4 {
+			e.cb = cbP2
+		} else if len(pal) <= 16 {
+			e.cb = cbP4
+		} else {
+			e.cb = cbP8
+		}
+	} else {
+		// GBC: Go's switch m.ColorModel() compares the models (modelIs)
+		cm := m.ColorModel()
+		switch {
+		case modelIs(cm, color.GrayModel):
+			e.cb = cbG8
+		case modelIs(cm, color.Gray16Model):
+			e.cb = cbG16
+		case modelIs(cm, color.RGBAModel), modelIs(cm, color.NRGBAModel), modelIs(cm, color.AlphaModel):
+			if opaque(m) {
+				e.cb = cbTC8
+			} else {
+				e.cb = cbTCA8
+			}
+		default:
+			if opaque(m) {
+				e.cb = cbTC16
+			} else {
+				e.cb = cbTCA16
+			}
+		}
+	}
+
+	_, e.err = io.WriteString(w, pngHeader)
+	e.writeIHDR(w, m)
+	if len(pal) > 0 {
+		e.writePLTEAndTRNS(w, pal)
+	}
+	e.writeIDATs(w, m, level)
+	e.writeIEND(w)
+	//gbc:take
+	err := e.err
+	return err
+}

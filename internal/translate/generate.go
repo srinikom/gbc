@@ -414,19 +414,20 @@ var stdBoxed = map[string]bool{
 	"crypto/internal/fips140/nistec.P384Point":        true,
 	"crypto/internal/fips140/nistec.P521Point":        true,
 	// M82 T1: image's New* constructors and SubImage hand out boxes
-	"image.RGBA":     true,
-	"image.RGBA64":   true,
-	"image.NRGBA":    true,
-	"image.NRGBA64":  true,
-	"image.Alpha":    true,
-	"image.Alpha16":  true,
-	"image.Gray":     true,
-	"image.Gray16":   true,
-	"image.CMYK":     true,
-	"image.Paletted": true,
-	"image.YCbCr":    true,
-	"image.NYCbCrA":  true,
-	"image.Uniform":  true,
+	"image.RGBA":              true,
+	"image.RGBA64":            true,
+	"image.NRGBA":             true,
+	"image.NRGBA64":           true,
+	"image.Alpha":             true,
+	"image.Alpha16":           true,
+	"image.Gray":              true,
+	"image.Gray16":            true,
+	"image.CMYK":              true,
+	"image.Paletted":          true,
+	"image.YCbCr":             true,
+	"image.NYCbCrA":           true,
+	"image.Uniform":           true,
+	"image/png.EncoderBuffer": true, // EncoderBufferPool.Get may return nil (M82 T3)
 	// M76 T4: the ECDH curves and keys
 	"crypto/internal/fips140/ecdh.Curve":      true,
 	"crypto/internal/fips140/ecdh.PrivateKey": true,
@@ -1152,6 +1153,12 @@ func (t *translator) adaptArg(a ast.Expr, m mode) {
 	case mRef, mMut:
 		if t.nilArg && t.adaptNilArg(a, m) {
 			return // a nil-able parameter (nilrecv.go)
+		}
+		if bs, fi := t.borrowField(x); bs != nil && fi >= 0 && isIfaceType(ty) && (bs.fields[fi] == mRef && m == mRef || bs.fields[fi] == mMut) {
+			// a borrowing struct's interface field (ref[I, a]) is
+			// already a reference: passed as it is (M82 T3:
+			// io.ReadFull(d.r, ...))
+			return
 		}
 		pre := "&"
 		if m == mMut {

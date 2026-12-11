@@ -646,7 +646,7 @@ func (t *translator) analyzeBorrowing(bs *borrowStruct) *borrowAnalysis {
 							pt = sl.Elem()
 						}
 					}
-					if pt != nil && isIfaceType(pt) && isS(t.typeOf(arg)) {
+					if pt != nil && isIfaceType(pt) && isS(t.typeOf(arg)) && !t.lentIfaceArg(n, k) {
 						add(arg.Pos(), false, "%s borrows and cannot be stored in an interface", name)
 					}
 				}
@@ -1537,4 +1537,56 @@ func (t *translator) borrowStructName(n *types.Named) (string, bool) {
 		return strings.TrimSuffix(s, "]") + ", " + lifes + "]", true // Iter[T, a] (0026)
 	}
 	return s + "[" + lifes + "]", true
+}
+
+// lentIfaceArg reports whether argument k of call goes to an interface
+// parameter the callee only borrows: a parameter of a function of the
+// translated packages pinned //gbc:param k=ref or mut, or a library
+// parameter the library borrows (M82 T3: png lends its IDAT reader to
+// the inflater's ref[io.Reader]). Such an argument is lent for the
+// call, not stored, so a borrowing struct may be passed; GBC's checker
+// checks the lend as any other.
+func (t *translator) lentIfaceArg(call *ast.CallExpr, k int) bool {
+	fn := t.calleeFunc(call)
+	if fn == nil {
+		return false
+	}
+	if fd := t.funcs[fn]; fd != nil {
+		i := 0
+		for _, fl := range fd.Type.Params.List {
+			for _, nm := range fl.Names {
+				if i == k {
+					return t.pinnedLend(fd, nm.Name)
+				}
+				i++
+			}
+			if len(fl.Names) == 0 {
+				i++
+			}
+		}
+		return false
+	}
+	if fn.Pkg() == nil || t.local(fn.Pkg()) {
+		return false
+	}
+	if s := stdSigFor(qualifiedName(fn)); s != nil && k < len(s.params) {
+		return s.params[k] == mRef || s.params[k] == mMut
+	}
+	return false
+}
+
+// pinnedLend reports whether fd pins parameter name ref or mut
+// (//gbc:param name=ref).
+func (t *translator) pinnedLend(fd *ast.FuncDecl, name string) bool {
+	for _, d := range t.directives {
+		if d.Node != ast.Node(fd) || d.Name != "param" {
+			continue
+		}
+		for _, a := range d.Args {
+			if a == name+"=ref" || a == name+"=mut" {
+				return true
+			}
+		}
+	}
+	return false
 }

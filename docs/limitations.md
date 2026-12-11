@@ -1247,6 +1247,30 @@ items: [ROADMAP.md](../ROADMAP.md).
   together). Storing `image.Black`, `White`, `Transparent` or
   `Opaque` (in a slice, a field) needs `//gbc:clone`. Go's copies
   within one pixel slice are loops in GBC's `draw` (no `memmove`).
+  The format table and `image/png` (T3): `image.Decode` and
+  `DecodeConfig` know the codecs the standard library registers (gif,
+  jpeg and png, each as it lands; Go knows what is imported, the same
+  set for programs using only the standard library) and always read
+  through their own 4 KiB buffer (Go uses the reader itself when it
+  has a `Peek` method: GBC's `bufio.Reader` is not an `io.Reader`, its
+  `Read` mutates). `image.RegisterFormat` is `//gbc:unsupported` until
+  static function parameters (T4). `png.Decode` and `png.Encode`
+  borrow the reader, writer and image; a decoded paletted image owns a
+  copy of its palette (Go shares one backing array of 256 entries
+  between the images of one decode, so reslicing an image's palette up
+  to its capacity shows entries GBC's does not have). `png.Encoder`'s
+  `EncoderBuffer` pools only scratch buffers and the compressor (Go's
+  also keeps the last writer and image); a `BufferPool`'s `Get` and
+  `Put` take a shared receiver, like any interface method (guard the
+  pool's state with a mutex). A `Paletted` image with an empty,
+  non-nil palette encodes as one without a palette (GBC slices have no
+  nil). Comparing color models (`m.ColorModel() == color.GrayModel`)
+  is rejected in user code (as for colors above); the GBC-only
+  `color.SameModel(a, b)` compares predefined models. A type assertion
+  moving an image out of an owned `image.Image` (`m.(*image.RGBA)`
+  returned or stored) borrows it instead (as for any pointer type),
+  so `image.Decode`'s result is used through the interface or an
+  assertion that borrows it.
 * `index/suffixarray` (M81 T1, lowered from Go 1.26.2; edits in the
   package comment; 0080 decisions 1-2): `New` copies its data (Go's
   index keeps the caller's slice), so writing `data` after `New`

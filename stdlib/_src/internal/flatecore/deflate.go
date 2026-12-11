@@ -803,10 +803,12 @@ func (c mut[Compressor]) Drain(dst ref[io.Writer]) error {
 	}
 	if c.d.w.bw.err != nil {
 		c.d.w.bw.out = c.d.w.bw.out[:0]
+		c.d.w.bw.cuts = c.d.w.bw.cuts[:0]
 		return nil
 	}
 	_, err := dst.Write(c.d.w.bw.out[:])
 	c.d.w.bw.out = c.d.w.bw.out[:0]
+	c.d.w.bw.cuts = c.d.w.bw.cuts[:0]
 	if err != nil {
 		msg := err.Error()
 		c.d.w.bw.err = errors.New(clone(msg))
@@ -827,7 +829,21 @@ func (c mut[Compressor]) Take() []byte {
 		out = append(out, c.d.w.bw.out...)
 	}
 	c.d.w.bw.out = c.d.w.bw.out[:0]
+	c.d.w.bw.cuts = c.d.w.bw.cuts[:0]
 	return out
+}
+
+// TakeWrites is Take with the ends in out of the Write calls Go's
+// compressor makes on its writer (M82 T3: image/png replays them
+// through its bufio.Writer, whose IDAT chunking depends on them).
+func (c mut[Compressor]) TakeWrites() (out []byte, cuts []int) {
+	if c.d.w.bw.err == nil {
+		out = append(out, c.d.w.bw.out...)
+		cuts = append(cuts, c.d.w.bw.cuts...)
+	}
+	c.d.w.bw.out = c.d.w.bw.out[:0]
+	c.d.w.bw.cuts = c.d.w.bw.cuts[:0]
+	return out, cuts
 }
 
 // stickyErr returns d.err again (dupErr).

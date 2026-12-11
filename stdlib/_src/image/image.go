@@ -50,8 +50,8 @@
 // Uniform.ColorModel, Convert and At, and the ColorModel methods return
 // copies of the palette, color or model (owned interface values;
 // Uniform.ColorModel a new Uniform of the same color); Paletted.Set
-// takes c owned, as the other Set methods. Decode, DecodeConfig and
-// RegisterFormat (format.go) come with M82 T3.
+// takes c owned, as the other Set methods. The format table, Decode
+// and DecodeConfig (format.go, format_gbc.go; M82 T3): see format.go.
 //
 // [Go Security Policy]: https://go.dev/security/policy
 package image

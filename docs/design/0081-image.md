@@ -475,7 +475,7 @@ no gate.
     `httptrace.ContextClientTrace`, `godebugs.Lookup`,
     `saferio.SliceCap`).
 * Not in T1: `format.go` (`Decode`, `DecodeConfig`, `RegisterFormat`,
-  `ErrFormat`) comes with T3.
+  `ErrFormat`) comes with T3 (below).
 
 ### T2 (2026-12-10): image/internal/imageutil and image/draw
 
@@ -516,3 +516,60 @@ no gate.
   `Transparent` and `Opaque` (`*Uniform` boxes) are not copied
   implicitly as the color globals are: storing one needs
   `//gbc:clone` (passing one to `draw` lends it).
+
+### T3 (2026-12-10): the format table and image/png
+
+* `image/format.go` is Go's with the table of decision 4: `formats`
+  (a `[]format` of name, magic and an owned `Codec`) behind
+  `formatsMu`; `RegisterCodec(name, magic, c)` appends;
+  `RegisterFormat` is `//gbc:unsupported` until T4. `Codec`
+  (`codec_gbc.go`, cloneable, 0039) has `Decode(r ref[io.Reader])` and
+  `DecodeConfig(r ref[io.Reader])`; `snapshot` copies the table under
+  the lock (Go loads an `atomic.Value` snapshot), so a codec runs
+  without the lock. `Decode` and `DecodeConfig` (`format_gbc.go`, GBC
+  syntax) lend the caller's reader to a `bufReader` (Go's
+  `bufio.Reader` of 4 KiB: `Read`, `ReadByte`, `Peek`'s comparison,
+  its buffer behind a mutex) and the `bufReader` to the codec.
+* `image/png` is Go's with the edits in its package comment: the
+  decoder borrows its reader and keeps the CRC as a `uint32`; the IDAT
+  chunks are read through an `idatReader` (Go's `decoder.Read`, its
+  state behind a mutex) and inflated by Go's `zlib.Reader` logic over
+  `internal/flatecore` with the stream passed per call (an error of
+  the idatReader the inflater keeps comes back as a copy with its
+  text, so png gives it its `FormatError` or `UnsupportedError` type
+  back; found by `FuzzPNG`); the palette
+  keeps Go's 256-entry backing array and its length (each image gets
+  a copy, decision 5); the encoder keeps only owned scratch and the
+  compressor (decision 6), replays the compressor's writes in Go's
+  order (`flatecore.Compressor.TakeWrites`, new) through a copy of Go's
+  `bufio.Writer` of 32 KiB, so the IDAT chunks are Go's byte for byte.
+  png registers `codec{}` from `register_gbc.go`.
+* The translator: an argument that is a borrowing struct of the
+  translated package may go to an interface parameter the callee only
+  lends (pinned `//gbc:param x=ref|mut`, or a library parameter the
+  library borrows), as `&idat` to the inflater's `ref[io.Reader]`
+  (the checker checks the lend); a borrowing struct's `ref[I, a]`
+  field passed to a `ref` or `mut` parameter is passed as it is
+  (`io.ReadFull(d.r, ...)`). `png.EncoderBuffer` is a library box
+  (`EncoderBufferPool.Get` may return nil).
+* Defaults taken under the human's delegation of 2026-12-10 (pending
+  review):
+  * `image.Codec` and `image.RegisterCodec` are exported, GBC-only
+    API (the codecs live in other packages; Go code cannot see them),
+    like T1's `image.Owned`; decision 4 said "no exported API beyond
+    Go's".
+  * `color.SameModel(a, b)` (GBC only) compares predefined models;
+    png's `Encode` uses it for Go's `switch m.ColorModel()`. Models
+    are values of distinct empty struct types (decision 3), so
+    "same predefined model" is "same dynamic type"; another model is
+    the same as none (png compares only with predefined ones, so the
+    result is Go's).
+  * `Decode` and `DecodeConfig` always wrap the reader (Go uses a
+    reader with `Peek` as it is): GBC's `bufio.Reader` cannot be an
+    `io.Reader`, and a user `Peek` returning a view of the reader's
+    buffer cannot be called through a shared borrow. Only how much of
+    the stream is consumed can differ.
+  * `png.Encode` treats an empty palette as no palette (GBC slices
+    have no nil): Go encodes `NewPaletted(r, nil)` without a palette
+    and `NewPaletted(r, color.Palette{})` fails ("bad palette length:
+    0"); GBC does the former for both.

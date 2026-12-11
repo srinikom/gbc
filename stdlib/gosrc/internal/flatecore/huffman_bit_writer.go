@@ -81,6 +81,10 @@ type bitWriter struct {
 	// out collects the compressed bytes (Go writes them to its
 	// underlying writer); the Compressor's caller drains it.
 	out []byte
+	// cuts are the ends in out of Go's underlying Write calls (M82
+	// T3: image/png replays them through its bufio.Writer, whose
+	// chunking depends on them).
+	cuts []int
 
 	// Data waiting to be written is bytes[0:nbytes]
 	// and then the low nbits of bits.  Data is always written
@@ -105,6 +109,7 @@ func newHuffmanBitWriter() *huffmanBitWriter {
 
 func (w *huffmanBitWriter) reset() {
 	w.bw.out = w.bw.out[:0]
+	w.bw.cuts = w.bw.cuts[:0]
 	w.bw.bits, w.bw.nbits, w.bw.nbytes, w.bw.err = 0, 0, 0, nil
 }
 
@@ -135,6 +140,7 @@ func (w *bitWriter) emit(n int) {
 		return
 	}
 	w.out = append(w.out, w.bytes[:n]...)
+	w.cuts = append(w.cuts, len(w.out))
 }
 
 func (w *bitWriter) write(b []byte) {
@@ -142,6 +148,7 @@ func (w *bitWriter) write(b []byte) {
 		return
 	}
 	w.out = append(w.out, b...)
+	w.cuts = append(w.cuts, len(w.out))
 }
 
 func (w *bitWriter) writeBits(b int32, nb uint) {

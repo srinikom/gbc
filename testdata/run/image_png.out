@@ -1,0 +1,11 @@
+icon: (0,0)-(4,3) 48 bytes
+ 00152a/3f 54697e/93 a8bdd2/e7 fc1126/3b
+ 50657a/8f a4b9ce/e3 f80d22/37 4c6176/8b
+ a0b5ca/df f4091e/33 485d72/87 9cb1c6/db
+encoded: 91 bytes
+config: png 16 8 <nil>
+decoded: png (0,0)-(16,8) same pixels: true
+best compression smaller or equal: true
+unknown: "" image: unknown format
+corrupt: png: invalid format: zlib: invalid checksum
+truncated: unexpected EOF
