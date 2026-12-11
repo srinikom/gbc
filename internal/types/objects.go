@@ -40,7 +40,10 @@ type Var struct {
 	// LockedFn: an exported standard-library global mutex[F] of a
 	// function type (flag.Usage), set by other packages only to named
 	// functions and capture-free literals (checkLockedFnUses;
-	// docs/design/0072-translator-corpus-gaps-4.md decision 7a).
+	// docs/design/0072-translator-corpus-gaps-4.md decision 7a); or a
+	// user package's global mutex[F], exported or not, every use of
+	// which, in its own package too, is one of those forms (a function
+	// hook, docs/design/0074-globals-written-after-start.md decision 4).
 	LockedFn bool
 	// Sentinel: a global of type error initialized by errors.New or
 	// fmt.Errorf; using it by value makes a copy with the same identity

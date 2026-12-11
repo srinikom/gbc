@@ -22,9 +22,9 @@ func main() {
 	r.Add(&"ada", bank.Open(&"ada"))
 	r.Add(&"bob", bank.Open(&"bob"))
 	bank.Deposit(clone(r.byOwner["ada"]), 100)
-	_r2 := r.byOwner["bob"].BorrowMut()
-	_r2.Balance += 7
-	_r2.Release()
+	_r := r.byOwner["bob"].BorrowMut()
+	_r.Balance += 7
+	_r.Release()
 	for _i := range r.all {
 		a := &r.all[_i]
 		fmt.Println(a.Borrow().Owner, a.Borrow().Balance)

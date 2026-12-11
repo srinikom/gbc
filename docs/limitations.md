@@ -1915,6 +1915,26 @@ items: [ROADMAP.md](../ROADMAP.md).
   with effects (it assigns function values, reads CPU features or calls
   functions writing other variables: `hash/crc32`); returning a pointer
   into a once-initialized table (`hash/crc64`'s `MakeTable`).
+  Replaceable hooks (M98, 0074 decision 4): an unexported variable of a
+  package other than `main` that functions of its package write after
+  initialization (samber/lo's `xtime.clock`, google/uuid's `rander`)
+  gets a lock of its own (`mutex[T]`, never `rwmutex[T]`: readers are
+  exclusive too) held for each statement that uses it. So calls through
+  it from several goroutines run one after the other (Go runs them at
+  once, and races), and a hook that waits for another goroutine using
+  the same variable deadlocks where Go runs (class 2, `gbc build
+  -explain`); a call in such a statement that may reach the variable
+  again is rejected. Its value cannot leave the statement (`return
+  clock` of a non-Copy value, `&v`, a borrow kept past the statement
+  are rejected). Not hooks: exported variables, package `main`'s
+  variables (M105), variables also written in `init`. A function-typed
+  hook (`var timeNow = time.Now`) can hold only named functions and
+  function literals that capture nothing, and can only be assigned,
+  called or compared with nil: a closure with captures stored in it
+  (uuid's tests: `timeNow = func() time.Time { monTime = ... }`), a
+  copy out of it (`f := timeNow`) or a function parameter stored in it
+  are rejected (a follow-up for closures with captures; the human's
+  2026-12-06 rule).
 * `sync.Once` (M94 T1, 0072 decision 1): a local `Once`, and a `Once`
   field whose `Do` functions write no field, run as in Go (GBC's
   `sync.Once`, `once[struct{}]`). The fields a `Once` field's `Do`
@@ -2181,8 +2201,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   taking or returning function values (`sort.Slice` with a capturing
   literal, a helper building the map) keeps the variable rejected,
   even when the values it stores would be plain functions. A closure returned by a call
-  (`var next = counter()`), and a test hook replaced after
-  initialization (`exit = func(int) {}` in a test), are rejected, and
+  (`var next = counter()`) is rejected; a hook replaced after
+  initialization by its package's functions is a function hook (M98,
+  above: named functions and capture-free literals only); and
   so are registries of function values written by registration
   functions (`crypto.RegisterHash`); extending M90's `//gbc:registry`
   (init-only registration) to function values is a follow-up after M91.

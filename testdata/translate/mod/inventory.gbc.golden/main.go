@@ -17,8 +17,8 @@ import (
 
 func summary(o ref[shop.Order]) string {
 	parts := []string{}
-	for _i4 := range o.Lines {
-		l := &o.Lines[_i4]
+	for _i := range o.Lines {
+		l := &o.Lines[_i]
 		parts = append(parts, fmt.Sprintf("%dx%s", l.Qty, l.Name))
 	}
 	sort.Strings(mut(parts[:]))

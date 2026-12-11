@@ -1811,8 +1811,17 @@ func (t *translator) freshName(n ast.Node, base string) string {
 		if i > 1 {
 			name = fmt.Sprintf("_%s%d", base, i)
 		}
-		if !t.declared(name) && !t.usedName(name) && !t.freshTaken[name] {
-			t.freshTaken[name] = true
+		// taken per package: a whole-program translation names a
+		// package's temporaries as its bottom-up translation does
+		// (TestBottomUp), whatever other packages use
+		taken := name
+		if n != nil {
+			if fi := t.fileIndex(n.Pos()); fi >= 0 {
+				taken = fmt.Sprintf("%d/%s", t.pkgOfFile[fi], name)
+			}
+		}
+		if !t.declared(name) && !t.usedName(name) && !t.freshTaken[taken] {
+			t.freshTaken[taken] = true
 			t.freshNames[key] = name
 			return name
 		}

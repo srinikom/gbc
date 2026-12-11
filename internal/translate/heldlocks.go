@@ -67,6 +67,7 @@ func (t *translator) recvVar(fd *ast.FuncDecl) *types.Var {
 // checkHeldLocks reports, in file fi, the calls in lock regions of
 // inferred mutexes that reach an implicit lock of the same mutex.
 func (t *translator) checkHeldLocks(fi int) {
+	t.checkHookRelocks(fi)
 	for _, p := range t.mutexList() {
 		if p.declared || p.unlocked || len(p.guarded) == 0 {
 			continue // //gbc:guards: unlocked accesses are errors already

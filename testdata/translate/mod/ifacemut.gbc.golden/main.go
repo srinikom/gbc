@@ -28,8 +28,8 @@ func (s ref[Square]) Name() string { return clone(s.label) }
 // describe takes a type of the renamed import in its signature.
 func describe(xs view[sh.Scaler]) string {
 	var names []string
-	for _i3 := range xs {
-		x := &xs[_i3]
+	for _i := range xs {
+		x := &xs[_i]
 		names = append(names, x.Name())
 	}
 	return strings.Join(names[:], &"+")

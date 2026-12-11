@@ -29,6 +29,8 @@ type mutexPlan struct {
 	strct    *types.TypeName // muField: the struct holding mu
 	declared bool            // muField: guarded fields from //gbc:guards
 	unlocked bool            // muField: a //gbc:guards mutex never locked
+	hook     bool            // a variable's own lock (hooks.go); mu is a stand-in
+	fnHook   bool            // hook: a function hook, mutex[*func(...)] (hooks.go)
 	guarded  []*types.Var
 	gset     map[*types.Var]bool
 	tname    string // struct type holding the guarded data ("" for one variable)
@@ -495,6 +497,12 @@ func (t *translator) genMutexes(f *ast.File) {
 				return true
 			}
 			t.handled[x] = true
+			if p.fnHook {
+				// assigned, called or compared with nil, each in the
+				// checker's form (hooks.go checkFnHook)
+				t.replaceNode(x, "(*"+x.Name+".Lock())")
+				return true
+			}
 			r := t.inRegion(p, x.Pos())
 			switch {
 			case r != nil && p.tname == "":
@@ -682,11 +690,25 @@ func (t *translator) genMutexDecls(p *mutexPlan, f *ast.File) {
 	if p.tname == "" {
 		v := p.guarded[0]
 		node, typ, init := t.declOf(v)
-		if node == nil || !t.removeDecl(p.mu) {
+		if node == nil || !p.hook && !t.removeDecl(p.mu) {
 			t.errorf(v.Pos(), "unsupported declaration of %s (guarded by %s)", v.Name(), p.mu.Name())
 			return
 		}
 		ty := t.gbcType(v.Type())
+		if p.fnHook {
+			// mutex[*func(...)]: an owning closure behind the lock
+			// (hooks.go); a literal initializer is &func (escapingLit)
+			if _, ok := v.Type().(*types.Signature); ok {
+				ty = "*" + ty
+			}
+			if typ != nil {
+				t.replaceNode(typ, mw+"["+ty+"]")
+			} else {
+				t.insertAt(node.(*ast.ValueSpec).Names[0].End(), " "+mw+"["+ty+"]")
+			}
+			t.wrapNode(init, mw+"(", ")", lvClone+2)
+			return
+		}
 		switch {
 		case init == nil:
 			t.replaceNode(typ, mw+"["+ty+"]")

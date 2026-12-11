@@ -184,6 +184,9 @@ func (t *translator) planGlobals() {
 			}
 			continue
 		}
+		if t.planHook(v, ids) {
+			continue // its own lock (hooks.go)
+		}
 		if why := t.onceReasons[v]; why != "" {
 			t.errorf(ids[0].Pos(), "package-level variable %s is modified after initialization; GBC globals are read-only, and its one-time initialization cannot be proved: %s (docs/design/0055-set-once-globals.md)", v.Name(), why)
 			continue

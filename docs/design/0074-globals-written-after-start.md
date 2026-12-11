@@ -374,6 +374,46 @@ race. Different: calls through the variable are serialized (timing),
 and a hook that blocks on another goroutine needing the same variable
 deadlocks (class 2, `-explain`, docs/limitations.md).
 
+**Implementation (M98 T4, 2026-12-11; internal/translate/hooks.go).**
+Defaults taken under the human's delegation of 2026-12-10 (pending
+review): hooks are inferred only outside package `main` (a command's
+state written from `main` is decision 6's S3, M105; 0055 decision 6
+keeps `main`'s writes rejected), not for variables written in `init`
+functions (0055's rules), and always as `mutex[T]`: the implicit
+statement guard only takes `Lock`, so `rwmutex[T]` would add nothing
+(every reader is exclusive: sound, more serialization than the
+decision allows). A call in a statement that locks the hook which may
+reach the hook again (0047 decision 6's call graph, interface methods
+and function values included) is an error; `gbc build -explain` adds
+one class 2 note per hook.
+
+Function-typed hooks (uuid's `timeNow`; plan change of 2026-12-11,
+approved by the coordinator under the human's delegation, restrictive
+option): the variable must have a function type as its whole type and
+becomes `mutex[*func(...)]`, an owning closure behind its lock as
+`flag.Usage` (0072 decision 7a). Its initializer and every value
+assigned to it must be a named function or a function literal that
+captures nothing (the human's 2026-12-06 rule for function values in
+globals), and it can only be assigned, called or compared with nil,
+each use locking it for its statement:
+
+```go
+var timeNow = time.Now                 // var timeNow mutex[*func() time.Time] = mutex(time.Now)
+func Stamp() int64 { return timeNow().Unix() }  // (*timeNow.Lock())().Unix()
+func Fake() { timeNow = func() time.Time { return time.Unix(5, 0) } } // (*timeNow.Lock()) = &func() ...
+func Set(sec int64) { timeNow = func() time.Time { return time.Unix(sec, 0) } } // rejected: captures sec
+func Get() func() time.Time { return timeNow }   // rejected: a copy out of the lock
+func Restore(f func() time.Time) { timeNow = f } // rejected: f may be a closure with captures
+```
+
+The checker enforces the same forms for every user-package global
+`mutex[F]` of a function type, in its own package too
+(`checkLockedFnUses`), so such a global only ever holds plain code
+pointers. A hook given a closure with captures (uuid_test's
+`timeNow = func() time.Time { monTime = ...; return monTime }`) is a
+follow-up: it needs the human's decision on capturing closures in
+globals.
+
 ### 5. An interface global initialized from another package's interface global — Decided (delegated, 2026-12-09): (a)
 
 `var rander = rand.Reader` and `rander = rand.Reader` (uuid's
@@ -517,6 +557,9 @@ a statement-scoped guard the borrow checker verifies.
   sumdb/storage's next blocker. A run-time "lock is held" check would
   be a soundness question for the human; no task yet.
 * Exported hook variables written from other packages (`lo.Assert = f`).
+* Function hooks that store closures with captures (uuid_test's
+  `timeNow`): M98 T4 accepts only named functions and capture-free
+  literals; a follow-up needs the human's decision (2026-12-06 rule).
 * A lock-order inversion between an implicit lock (decision 4) and a
   user mutex is a deadlock GBC does not detect (as for user mutexes
   today); not a memory-safety issue.

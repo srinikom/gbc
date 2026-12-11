@@ -46,6 +46,7 @@ func (t *translator) divergences() []Diag {
 		out = append(out, Diag{Pos: t.fset.Position(d.Pos), Msg: d.String() + ": " + msg})
 	}
 	mc := t.mapsCloneSites()
+	mc = append(mc, t.hookDivergences()...)
 	mc = append(mc, t.cloneFieldNotes()...)
 	// reads of once-set fields before Do (0072 decision 1c, oncefields.go)
 	for pos, msg := range t.oncePeeks {

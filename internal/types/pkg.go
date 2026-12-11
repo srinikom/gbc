@@ -336,7 +336,18 @@ func (c *checker) checkGlobalSpec(gs *globalSpec) {
 			// every access is exclusive, so they are checked as the
 			// other locked globals below; an exported mutex of them
 			// is a hook other packages set (lockedFnGlobal)
-			if !c.lockedFnGlobal(gs, i, v) {
+			if !c.lockedFnGlobal(gs, i, v, false) {
+				continue
+			}
+		} else if !c.pkgObj.Std && lockedFnType(t) {
+			// a user package's function hook behind its own lock
+			// (docs/design/0074-globals-written-after-start.md
+			// decision 4, function-typed hooks such as google/uuid's
+			// timeNow): every use, in its own package too, is one of
+			// checkLockedFnUses's forms, so it only ever holds plain
+			// code pointers (the human's 2026-12-06 rule; a closure
+			// with captures stays rejected)
+			if !c.lockedFnGlobal(gs, i, v, true) {
 				continue
 			}
 		} else if findKind(t, map[*TypeName]bool{}, Fn, OwnFn) != nil {
@@ -963,6 +974,12 @@ func identOf(e ast.Expr) *ast.Ident {
 	return id
 }
 
+// lockedFnType: t is mutex[F], F a function type.
+func lockedFnType(t *Type) bool {
+	u := Under(t)
+	return u != nil && u.Kind == Mutex && u.Elem != nil && (u.Elem.Kind == Fn || u.Elem.Kind == OwnFn)
+}
+
 // fnOutsideLocks finds a function type in t that is not behind a
 // mutex[T] or rwmutex[T].
 func fnOutsideLocks(t *Type, seen map[*TypeName]bool) *Type {
@@ -1011,8 +1028,12 @@ func fnOutsideLocks(t *Type, seen map[*TypeName]bool) *Type {
 // only ever holds plain code pointers (the human's 2026-12-06 rule for
 // function values in globals, 0013 M91 amendment). It reports whether
 // the global's other checks still apply.
-func (c *checker) lockedFnGlobal(gs *globalSpec, i int, v *Var) bool {
-	if !IsExported(v.Name) {
+//
+// user: a global mutex[F] of a user package (lockedFnType; 0074
+// decision 4), exported or not, whose uses in every package, its own
+// included, are checked.
+func (c *checker) lockedFnGlobal(gs *globalSpec, i int, v *Var, user bool) bool {
+	if !user && !IsExported(v.Name) {
 		return true
 	}
 	u := Under(v.Type)
@@ -1060,15 +1081,19 @@ func (c *checker) checkLockedFnUses(files []*ast.File) {
 				return true
 			}
 			v, ok := c.info.Uses[id].(*Var)
-			if !ok || !v.LockedFn || v.Pkg == c.pkgObj {
+			if !ok || !v.LockedFn || v.Pkg == c.pkgObj && c.pkgObj.Std {
 				return true
 			}
 			if why := c.lockedFnUse(stack); why != "" {
 				name := v.Name
-				if v.Pkg != nil {
+				if v.Pkg != nil && v.Pkg != c.pkgObj {
 					name = v.Pkg.Path + "." + name
 				}
-				c.errorf(id.Pos(), diag.Unsupported, "%s is a function value behind its own lock (docs/design/0072-translator-corpus-gaps-4.md decision 7a): %s; it can only be assigned a named function or a function literal that captures nothing (*G.Lock() = f), called ((*G.Lock())(...)) or compared with nil", name, why)
+				doc := "docs/design/0072-translator-corpus-gaps-4.md decision 7a"
+				if v.Pkg != nil && !v.Pkg.Std {
+					doc = "docs/design/0074-globals-written-after-start.md decision 4"
+				}
+				c.errorf(id.Pos(), diag.Unsupported, "%s is a function value behind its own lock (%s): %s; it can only be assigned a named function or a function literal that captures nothing (*G.Lock() = f), called ((*G.Lock())(...)) or compared with nil", name, doc, why)
 			}
 			return true
 		})
