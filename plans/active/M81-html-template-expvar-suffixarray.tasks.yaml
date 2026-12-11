@@ -124,5 +124,12 @@ tasks:
       - "at least one gocompat run fixture per package (html/template, expvar, index/suffixarray), outputs equal to go run's"
       - "make stdcov refreshed; docs/limitations.md, docs/gbc_vs_go.md §10, docs/testing.md counts and docs/stdlib-coverage.md updated"
       - "make sanitize over the new fixtures and differential tests; full make check green, cited in every task's evidence"
-    status: todo
-    evidence: []
+    status: in_progress
+    owner: "agent (lane c)"
+    since: 2026-12-11
+    evidence:
+      - "gocompat run fixtures per package: suffixarray_lookup (index/suffixarray, T1), html_template_shared (html/template, T4), expvar_shared (T5) and expvar_func (T6) (expvar): TestRunFixtures and TestGoCompat for all four PASS (output equal to go run's)"
+      - "go run ./scripts/stdcov refreshed at T5 (expvar 30/30, index/suffixarray 6/6, html/template 30/30, 130 of 176 packages, 81%); unchanged at T6/T7; docs/limitations.md (index/suffixarray, html/template, expvar entries), docs/gbc_vs_go.md (section 10: package counts, an M81 paragraph; the text/template row), docs/testing.md counts (run 319, fail 197, 635 ERROR lines), docs/stdlib-coverage.md updated"
+      - "make sanitize over the new fixtures and differential tests: GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/(suffixarray_lookup|html_template_shared|expvar_shared|expvar_func)$|TestStdDifferential(Suffixarray|HTMLTemplate|HTMLEscapers|Template|Expvar)$': ok (431 s); GBC_SANITIZE=thread ... 'TestRunFixtures/(html_template_shared|expvar_shared|expvar_func)$': ok; the same tests plus the four TestGoCompat fixtures and the expvar fail fixtures without sanitizers: ok"
+      - "per-task checks (lane c): make fmt-check ok, go vet ./... ok, genroadmap -check ok"
+      - "full make check: PENDING, run by the coordinator on main once T7 has landed (human 2026-12-10/2026-12-11); the coordinator then cites it in every task's evidence and closes the plan out"
