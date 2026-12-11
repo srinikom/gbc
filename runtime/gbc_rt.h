@@ -1346,15 +1346,21 @@ static gbc_sbytes gbc_strBytes(gbc_string s) {
 	return (gbc_sbytes){ p, s.len, s.len };
 }
 
-/* a == b for error values: both nil, the same value, or errors.New values
- * (es: their dynamic type) or fmt.Errorf %w values (ws) with the same
- * identity (their first field). */
+/* a == b for error values, Go's == of two interfaces: both nil, the same
+ * value, errors.New values (es: their dynamic type) or fmt.Errorf %w
+ * values (ws) with the same identity (their first field: Go's pointers),
+ * or values of one dynamic type Go stored as a value (not a pointer: a
+ * name without '*', or marked value) that its == finds equal
+ * (syscall.Errno, a named string, a comparable struct). Other boxes
+ * (Go's pointers) compare by address. */
 /* @unit-inline */
 static inline bool gbc_err_eq(gbc_iface a, gbc_iface b, const gbc_type *es, const gbc_type *ws) {
 	if (!a.vt || !b.vt) return a.vt == b.vt;
 	if (a.data == b.data) return true;
-	const gbc_type *t = a.vt->type;
-	return t && (t == es || t == ws) && b.vt->type == t && *(const uint64_t *)a.data == *(const uint64_t *)b.data;
+	const gbc_type *t = a.vt->type, *u = b.vt->type;
+	if (!t || !u || t->id != u->id) return false;
+	if (t == es || t == ws) return u == t && *(const uint64_t *)a.data == *(const uint64_t *)b.data;
+	return t->eq && (t->value || (t->name && t->name[0] != '*')) && t->eq(a.data, b.data);
 }
 
 /* @unit-inline */

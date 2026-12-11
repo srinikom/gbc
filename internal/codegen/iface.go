@@ -67,18 +67,30 @@ func (g *gen) dynType(t *types.Type) *dynInfo {
 	return d
 }
 
+// errorValueType reports whether t is a named type with an Error
+// method of its own: a struct or array of it Go stores in an error as a
+// value compares field by field in gbc_err_eq (errors.Is, ==).
+func errorValueType(t *types.Type) bool {
+	if t.Kind != types.Named || t.Name == nil {
+		return false
+	}
+	_, ok := t.Name.Methods["Error"]
+	return ok
+}
+
 // typeEqFn returns the descriptor's == function for dynamic type d
 // (gbc_teq_dN), or NULL when values of d are not comparable: basic
 // types compare by value, empty structs are always equal; in programs
 // using text/template (its eq builtin, 0038 A6), structs and arrays that
-// could be map keys compare field by field.
+// could be map keys compare field by field, as do those of error types
+// (gbc_err_eq).
 func (g *gen) typeEqFn(d *dynInfo) string {
 	u := types.Under(d.t)
 	var body string
 	switch {
 	case u.Kind == types.Struct && len(u.Fields) == 0:
 		body = "(void)a; (void)b; return true;"
-	case (g.template || g.anyKeys) && (u.Kind == types.Struct || u.Kind == types.Array) && types.Hashable(d.t):
+	case (g.template || g.anyKeys || errorValueType(d.t)) && (u.Kind == types.Struct || u.Kind == types.Array) && types.Hashable(d.t):
 		ct := g.ctype(d.t)
 		body = fmt.Sprintf("return %s((const %s *)a, (const %s *)b);", g.keyEq(d.t), ct, ct)
 	case types.IsString(u):

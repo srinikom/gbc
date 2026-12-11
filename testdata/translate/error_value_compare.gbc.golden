@@ -1,0 +1,26 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"syscall"
+)
+
+// strErr is a named string error.
+type strErr string
+
+func (e ref[strErr] /*gbc:value*/) Error() string { return string(clone(*e)) }
+
+// An error compared with a value of a basic type implementing error:
+// the value is converted to an error (cloned when it is a string
+// variable), and the comparison is Go's == of two interfaces.
+func main() {
+	var e error = syscall.EINTR
+	fmt.Println(e == error(syscall.EINTR), error(syscall.EAGAIN) != e)
+	en := syscall.EINTR
+	fmt.Println(e == error(en))
+	var s error = strErr("x")
+	v := strErr("x")
+	fmt.Println(s == error(clone(v)), s == error(strErr("y")), v.Error())
+	fmt.Println(errors.Is(&e, &syscall.EINTR))
+}

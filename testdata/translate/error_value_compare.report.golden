@@ -1,0 +1,6 @@
+GBC decisions:
+  error_value_compare.go:10: type strErr string
+  error_value_compare.go:12: func (e ref[strErr]) Error() string
+  error_value_compare.go:17: func main()
+
+ok: translates with no directives needed

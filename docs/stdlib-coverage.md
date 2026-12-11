@@ -91,7 +91,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `mime` | 8 / 8 | 100% | 2 / 2 | 0 |
 | `mime/multipart` | 20 / 20 | 100% | 6 / 6 | 1 |
 | `mime/quotedprintable` | 5 / 5 | 100% | 2 / 2 | 0 |
-| `net` | 91 / 205 | 44% | 22 / 36 | 8 |
+| `net` | 91 / 205 | 44% | 22 / 36 | 7 |
 | `net/http` | 79 / 150 | 53% | 17 / 30 | 1 |
 | `net/http/cgi` | 4 / 4 | 100% | 1 / 1 | 0 |
 | `net/http/cookiejar` | 5 / 5 | 100% | 3 / 3 | 0 |
@@ -104,7 +104,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `net/smtp` | 18 / 20 | 90% | 3 / 3 | 0 |
 | `net/textproto` | 32 / 33 | 97% | 7 / 7 | 11 |
 | `net/url` | 33 / 40 | 82% | 6 / 6 | 0 |
-| `os` | 84 / 131 | 64% | 10 / 12 | 5 |
+| `os` | 84 / 131 | 64% | 10 / 12 | 2 |
 | `os/exec` | 14 / 16 | 88% | 3 / 3 | 2 |
 | `os/signal` | 6 / 6 | 100% | 0 / 0 | 0 |
 | `os/user` | 10 / 10 | 100% | 6 / 6 | 0 |

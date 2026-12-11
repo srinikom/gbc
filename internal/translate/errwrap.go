@@ -100,6 +100,7 @@ func (t *translator) genErrWrap(f *ast.File) {
 				}
 			}
 		case *ast.BinaryExpr:
+			t.genErrorValueCompare(n)
 			// errors.Unwrap(x) == nil: compare what the borrow designates
 			for _, side := range []ast.Expr{n.X, n.Y} {
 				if call, ok := unparen(side).(*ast.CallExpr); ok && (t.isErrorsFunc(call, "Unwrap") || t.unwrapMethodCall(call) && (isNilExpr(t, n.X) || isNilExpr(t, n.Y))) && (n.Op == token.EQL || n.Op == token.NEQ) {
@@ -517,4 +518,39 @@ func (t *translator) unwrapMethodCall(call *ast.CallExpr) bool {
 	}
 	obj, _, _ := types.LookupFieldOrMethod(sig.Recv().Type(), true, fn.Pkg(), "Error")
 	return obj != nil
+}
+
+// genErrorValueCompare converts the concrete operand of err == v (Go's
+// comparison of an interface with a value of a type implementing it) to
+// an error: err == error(v), which GBC compares as Go's == of two
+// interfaces (gbc_err_eq). Only values of a basic underlying type are
+// converted (a copy, or a clone of a string); others are left to the
+// checker's "mismatched types".
+func (t *translator) genErrorValueCompare(n *ast.BinaryExpr) {
+	if n.Op != token.EQL && n.Op != token.NEQ {
+		return
+	}
+	xt, yt := t.info.TypeOf(n.X), t.info.TypeOf(n.Y)
+	if xt == nil || yt == nil {
+		return
+	}
+	side, st := n.Y, yt
+	if !isErrorType(xt) {
+		if !isErrorType(yt) {
+			return
+		}
+		side, st = n.X, xt
+	}
+	if types.IsInterface(st) {
+		return
+	}
+	b, ok := st.Underlying().(*types.Basic)
+	if !ok || b.Info()&types.IsUntyped != 0 {
+		return
+	}
+	if b.Info()&types.IsString != 0 && t.info.Types[side].Value == nil {
+		t.wrapNode(side, "error(clone(", "))", lvAdapt)
+		return
+	}
+	t.wrapNode(side, "error(", ")", lvAdapt)
 }

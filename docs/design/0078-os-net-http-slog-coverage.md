@@ -393,7 +393,9 @@ a SIGPIPE the write raised, so a pipe whose reader is gone returns
 `Readdir`/`Readdirnames` share `ReadDir`'s position (`Readdir`
 `Lstat`s each entry, skipping vanished ones; both never return nil).
 `os.Errno` gains `Timeout` (`EAGAIN`, `ETIMEDOUT`, as `syscall.Errno`'s)
-for `IsTimeout`. `ExpandEnv` passes a literal calling `Getenv` (a
+for `IsTimeout` (since the 2026-12-10 maintenance fix `os.Errno` is an
+alias of `syscall.Errno`, and `net`'s socket errors are
+`*os.SyscallError`s wrapping one, as Go's). `ExpandEnv` passes a literal calling `Getenv` (a
 function value would make `Getenv` take an owned string).
 `TestNoGCDependencies` allows `fchdir`, `fchmod`, `fchown`, `clearenv`,
 `sigaddset`, `sigismember`, `sigprocmask`, `sigtimedwait`.

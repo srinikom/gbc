@@ -35,7 +35,9 @@ package net
 import (
 	"errors"
 	"io"
+	"os"
 	"sync/atomic"
+	"syscall"
 )
 
 // Addr is a network end point address.
@@ -170,67 +172,13 @@ func (e *DNSError) Error() string   { return "lookup " + e.Name + ": " + e.Err }
 func (e *DNSError) Timeout() bool   { return false }
 func (e *DNSError) Temporary() bool { return false }
 
-// A SyscallError records the system call that failed and its error
-// number (Go's *os.SyscallError).
-type SyscallError struct {
-	Syscall string
-	Errno   int
-}
-
-func (e *SyscallError) Error() string { return e.Syscall + ": " + errnoText(e.Errno) }
-
+// syscallErr is Go's wrapSyscallError: an *os.SyscallError holding the
+// syscall.Errno, so errors.Is(err, syscall.ECONNREFUSED) and
+// errors.As into a syscall.Errno or *os.SyscallError work as in Go.
+//
 //gbc:param call=own
 func syscallErr(call string, errno int) error {
-	return &SyscallError{Syscall: call, Errno: errno}
-}
-
-// errnoText is Go's text for the error numbers socket calls return.
-func errnoText(e int) string {
-	switch e {
-	case 1:
-		return "operation not permitted"
-	case 4:
-		return "interrupted system call"
-	case 9:
-		return "bad file descriptor"
-	case 11:
-		return "resource temporarily unavailable"
-	case 13:
-		return "permission denied"
-	case 22:
-		return "invalid argument"
-	case 24:
-		return "too many open files"
-	case 32:
-		return "broken pipe"
-	case 93:
-		return "protocol not supported"
-	case 97:
-		return "address family not supported by protocol"
-	case 98:
-		return "address already in use"
-	case 99:
-		return "cannot assign requested address"
-	case 100:
-		return "network is down"
-	case 101:
-		return "network is unreachable"
-	case 103:
-		return "software caused connection abort"
-	case 104:
-		return "connection reset by peer"
-	case 105:
-		return "no buffer space available"
-	case 107:
-		return "transport endpoint is not connected"
-	case 110:
-		return "connection timed out"
-	case 111:
-		return "connection refused"
-	case 113:
-		return "no route to host"
-	}
-	return "errno " + itoa(e)
+	return &os.SyscallError{Syscall: call, Err: syscall.Errno(errno)}
 }
 
 // TCPAddr represents the address of a TCP end point.

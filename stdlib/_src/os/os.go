@@ -16,6 +16,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"syscall"
 )
 
 // Flags to OpenFile (Linux values, as in Go).
@@ -42,82 +43,17 @@ var (
 	ErrClosed     = fs.ErrClosed
 )
 
-// An Errno is an operating-system error number (Go's syscall.Errno, an int in GBC: there is no uintptr).
-type Errno int
+// An Errno is an operating-system error number: Go's syscall.Errno, so
+// os errors wrap syscall.Errno values as Go's do (errors.Is(err,
+// syscall.ENOENT), errors.As into a syscall.Errno).
+type Errno = syscall.Errno
 
 const (
-	errEPERM        Errno = 1
-	errENOENT       Errno = 2
-	errEINTR        Errno = 4
-	errEIO          Errno = 5
-	errEBADF        Errno = 9
-	errEACCES       Errno = 13
-	errEEXIST       Errno = 17
-	errENOTDIR      Errno = 20
-	errEISDIR       Errno = 21
-	errEINVAL       Errno = 22
-	errEMFILE       Errno = 24
-	errENOSPC       Errno = 28
-	errEROFS        Errno = 30
-	errEPIPE        Errno = 32
-	errENAMETOOLONG Errno = 36
-	errENOTEMPTY    Errno = 39
-	errELOOP        Errno = 40
+	errENOENT  = syscall.ENOENT
+	errEINVAL  = syscall.EINVAL
+	errENOTDIR = syscall.ENOTDIR
+	errEEXIST  = syscall.EEXIST
 )
-
-func (e Errno) Error() string {
-	switch e {
-	case errEPERM:
-		return "operation not permitted"
-	case errENOENT:
-		return "no such file or directory"
-	case errEINTR:
-		return "interrupted system call"
-	case errEIO:
-		return "input/output error"
-	case errEBADF:
-		return "bad file descriptor"
-	case errEACCES:
-		return "permission denied"
-	case errEEXIST:
-		return "file exists"
-	case errENOTDIR:
-		return "not a directory"
-	case errEISDIR:
-		return "is a directory"
-	case errEINVAL:
-		return "invalid argument"
-	case errEMFILE:
-		return "too many open files"
-	case errENOSPC:
-		return "no space left on device"
-	case errEROFS:
-		return "read-only file system"
-	case errEPIPE:
-		return "broken pipe"
-	case errENAMETOOLONG:
-		return "file name too long"
-	case errENOTEMPTY:
-		return "directory not empty"
-	case errELOOP:
-		return "too many levels of symbolic links"
-	}
-	return "errno " + itoa(int(e))
-}
-
-// Is reports whether the errno corresponds to one of the portable errors
-// (errors.Is(&err, &os.ErrNotExist)).
-func (e Errno) Is(target ref[error]) bool {
-	switch e {
-	case errEACCES, errEPERM:
-		return target == ErrPermission
-	case errEEXIST, errENOTEMPTY:
-		return target == ErrExist
-	case errENOENT:
-		return target == ErrNotExist
-	}
-	return false
-}
 
 func itoa(n int) string {
 	if n == 0 {

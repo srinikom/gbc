@@ -1477,9 +1477,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   source is closed the error names the source's `read`, where Go's
   splice path reports the destination's `write`); `Readdir`/
   `Readdirnames` share `ReadDir`'s re-reading; `os` errors wrap
-  `os.Errno`, not `syscall.Errno`, and `errors.Is` compares interface
-  values by identity, so `errors.Is(err, syscall.EPIPE)` (or any
-  `syscall.Errno` target) is false where Go's is true; a write to a pipe
+  `syscall.Errno` values (`os.Errno` is an alias of it since the
+  2026-12-10 maintenance fix), so `errors.Is(err, syscall.EPIPE)` works
+  as in Go; a write to a pipe
   whose reader is gone returns `EPIPE` (SIGPIPE is blocked on the
   writing thread for the call, as Go ignores it outside descriptors 1
   and 2). context (M39, 0035 decision 6): `Value` returns a borrow
@@ -1537,9 +1537,9 @@ items: [ROADMAP.md](../ROADMAP.md).
   released when the connection or listener is destroyed (Go releases it
   at `Close`); goroutines still waiting in network calls when `main`
   returns make the exit path skip the leak check. Errors inside an
-  `*OpError` are `*net.SyscallError` values (Go: `*os.SyscallError`
-  wrapping a `syscall.Errno`, so `errors.Is(err, syscall.ECONNREFUSED)`
-  does not work).
+  `*OpError` are `*os.SyscallError` values wrapping a `syscall.Errno`,
+  as Go's (`errors.Is(err, syscall.ECONNREFUSED)` works; GBC's
+  `net.SyscallError` was removed, 2026-12-10).
   `net/netip` (M75 T1): Go's package; an `Addr`'s IPv6 zone is interned
   in a package-level table that is never released (Go's `unique` drops
   zones no `Addr` uses), so a program parsing unboundedly many
@@ -2001,7 +2001,12 @@ items: [ROADMAP.md](../ROADMAP.md).
 * Interfaces: any value boxes implicitly and the interface records that
   it holds a `T`, not a `*T` (M61, 0043), except a type parameter's value
   and a value that holds borrowed references; only
-  `error` values compare (by identity, M13.2); no consuming assertions
+  `error` values compare (M13.2; since the 2026-12-10 maintenance fix
+  as Go's `==`: values of one dynamic type Go stores as a value —
+  `syscall.Errno`, named strings and numbers, error structs of numbers,
+  strings and booleans — compare by value, Go's pointers by identity;
+  an error struct or array with other fields, stored as a value,
+  still compares by identity); no consuming assertions
   (moving the dynamic value out) in GBC syntax other than
   `take(*mut(x).(T))` (the translator writes it for `f().(T)` assigned
   or returned, 0072 decision 7j; other uses of an asserted call result

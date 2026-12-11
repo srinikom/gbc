@@ -189,7 +189,3 @@ func NewSyscallError(syscall string, err error) error {
 	}
 	return &SyscallError{Syscall: syscall, Err: err}
 }
-
-// Timeout reports whether the errno is a timeout (EAGAIN, ETIMEDOUT), as
-// syscall.Errno's.
-func (e Errno) Timeout() bool { return e == 11 || e == 110 }

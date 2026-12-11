@@ -587,7 +587,13 @@ Decisions taken while implementing, within the approved design:
 * **Error identity** is a per-`errors.New` id (an atomic counter) stored
   in the prelude's error value; `==` on errors is the C helper
   `gbc_err_eq` (both nil, the same value, or `errors.New` values with
-  the same id). Sentinel copies are made by the prelude's
+  the same id; since the 2026-12-10 maintenance fix, Go's `==` of two
+  interfaces for the rest: values of one dynamic type Go stores as a
+  value — basic types such as `syscall.Errno`, and error structs and
+  arrays of basic fields — compare by value, Go's pointers by identity).
+  `errors.Is` walks the chain with it. The translator converts the
+  concrete operand of Go's `err == syscall.EINTR` (a basic-typed value)
+  to `error(...)`. Sentinel copies are made by the prelude's
   `__gbc_errorCopy` wherever the IR would move a sentinel global.
 * **strconv.** `FormatFloat` supports `b`, `e`, `E`, `f`, `g`, `G`
   (shortest via round-trip digit search, as `fmt` does: the digits Go's
