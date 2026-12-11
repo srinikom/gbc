@@ -1,0 +1,6 @@
+!!str 0 tag:yaml.org,2002:str !!str 
+-1 83 -1 -1 
+7 68 7 7 
+!!bool 0 tag:yaml.org,2002:bool !!bool 
+x 0 x x 
+true 0 true true !!bool

@@ -255,8 +255,17 @@ func (t *translator) initReason(fd *ast.FuncDecl, in map[*types.Var]bool) string
 	if why != "" {
 		return why
 	}
-	// other package-level initializers
-	for _, f := range t.files {
+	// other package-level initializers of the variables' own package:
+	// an importing package's initializers run after every init of this
+	// one (docs/design/0074-globals-written-after-start.md decision 7)
+	var pkg *types.Package
+	for v := range in {
+		pkg = v.Pkg()
+	}
+	for fi, f := range t.files {
+		if pkg != nil && fi < len(t.pkgOfFile) && t.pkgs[t.pkgOfFile[fi]] != pkg {
+			continue
+		}
 		for _, d := range f.Decls {
 			gd, ok := d.(*ast.GenDecl)
 			if !ok || gd.Tok != token.VAR {

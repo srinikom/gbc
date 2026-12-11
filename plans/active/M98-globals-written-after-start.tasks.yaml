@@ -94,8 +94,16 @@ tasks:
       - "pkgs/run module fixture (gocompat): package tables fills a map in init; package main has a global whose initializer stores a named function that reads the map (cobra's RunE shape); output equal to go run"
       - "fail fixture: the same within one package (an initializer of the same package reading the variable) keeps 0055's message"
       - "re-run gopkg.in/yaml.v3 (alone and through a corpus package that imports it) and record that resolve.go:36/88/90 no longer report"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane f)"
+    since: 2026-12-11
+    evidence:
+      - "internal/translate/globals.go initReason: the 'other package-level initializers' scan covers only files of the variables' own package (t.pkgOfFile)"
+      - "testdata/pkgs/run/initother (gocompat module: package tables fills resolveTable, resolveMap, longTags and shortTags in init functions; package main's var runE func([]string) error = run reads them through tables' functions): TestPkgRunFixtures/initother ok on both runtimes, TestGoCompat/pkgs/initother ok (output equal to go run); before the fix it failed with 'the initializer of runE (at 19:38) reads it' (checked with a gbc built without the change)"
+      - "testdata/fail/init_reads_same_pkg_bad.go (the same within one package: var cmd = &Command{Run: lookup} reading table filled in init) keeps 0055's message: TestFailFixtures/init_reads_same_pkg_bad ok"
+      - "gopkg.in/yaml.v3 v3.0.1 scratch copy (tests removed) alone: 33 errors, none in resolve.go, before and after; through an importing scratch module (var runE func() error = run, run calls yaml.Unmarshal; replace to the scratch copy): before 27 errors including resolve.go:36:7 resolveTable, 88:26 longTags, 90:3 shortTags; after 23, none in resolve.go. github.com/jaypipes/ghw/cmd/ghwc (0074's report) cannot be re-run here: cobra is not in the module cache"
+      - "make fmt-check, go vet ./..., genroadmap -check: ok; go test ./internal/translate (-parallel 6 -timeout 60m) ./stdlib/lower ./internal/gotest: ok"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T7
     description: "Close the loop: full corpus re-run, ecosystem manifest and docs; full make check"
     deps: [T1, T2, T3, T4, T5, T6]

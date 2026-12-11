@@ -1,7 +1,7 @@
 # Progress: M98-globals-written-after-start
 
 ## Current State  (rewritten each session)
-Approved 2026-12-09 (design 0074 accepted; the human's soundness decisions 3 (B), 4 (B) and 6 recorded). T1 done (2026-12-11, lane f): defer-first lock pairs. T2 done (2026-12-11, lane f): lock-holding package functions (internal/translate/lockedpkg.go). T3 done (2026-12-11, lane f): owned interface values nested in globals accepted (internal/types/pkg.go). Next ready: T4 (T5, T6 also ready).
+Approved 2026-12-09 (design 0074 accepted; the human's soundness decisions 3 (B), 4 (B) and 6 recorded). T1 done (2026-12-11, lane f): defer-first lock pairs. T2 done (2026-12-11, lane f): lock-holding package functions (internal/translate/lockedpkg.go). T3 done (2026-12-11, lane f): owned interface values nested in globals accepted (internal/types/pkg.go). T6 done (2026-12-11, lane f): 0055's initializer check limited to the variable's own package. Next ready: T4 (T5 also ready).
 
 uuid after T2 (scratch copy, tests removed): 1 error, uuid.go:321 rander (modified after initialization).
 
@@ -26,6 +26,7 @@ uuid after T2 (scratch copy, tests removed): 1 error, uuid.go:321 rander (modifi
 - 2026-12-11 (lane f): T1 done: defer m.Unlock(); m.Lock() pairs are lock regions (mutex.go); a returned guarded package-level string is copied exactly like a guarded field (repair.go guardedPlace). uuid re-run recorded in Current State.
 - 2026-12-11 (lane f): T2 done: package functions run with their caller's package-level mutex held, //gbc:locked or inferred (lockedpkg.go); uuid down to rander. translate/fail/held_locks.go: a package function called both inside and outside logMu's regions is now reported at the outside call (new message) instead of at the inside one; an exported function called inside the region keeps the old message (new case).
 - 2026-12-11 (lane f): T3 done: internal/types no longer rejects owned interface values nested in a user package's global (mutex[Clock], []error, []any); three fixtures that expected the old rejection updated (http_handler, http_handlerfunc, gbcsyntax globaltypes).
+- 2026-12-11 (lane f): T6 done: initReason scans only the variables' own package's initializers. yaml.v3 through an importing module no longer reports resolve.go:36/88/90. Found: yaml's init shape "t := resolveTable; t[...] = ..." (a local alias of the global written in init) is rejected on its own ("resolveTable is used after it was moved"); the fixture writes the tables directly; no plan owns the alias shape yet (yaml.v3 alone stops earlier, at borrowing structs and reflect setters).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)
