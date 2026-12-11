@@ -360,6 +360,16 @@ decision 13 (A), 2026-12-10).** Re-run of x/mod (same command, `-run
 |---|---|---|---|---|
 | `x/mod/sumdb/dirhash` | blocked:translate, tests blocked:translate | ok, tests ok (`tests:same`) | — (`zfiles` is a map of indexes into `z.File`; `osOpen` and `zipOpen` borrow, lent to `hash`'s `open`) | — |
 
+**T21, a deferred closure wrapping the named error result (plan change
+from T1, 2026-12-10).** Re-run of x/mod (same command, `-run
+'TestEcosystem$/modules/golang.org_x_mod$'`); module's line edited in
+`ecosystem/manifest.txt`, no other x/mod status changed.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `x/mod/module` | blocked:translate, tests blocked:translate | ok, tests ok (`tests:same`) | — (`module.go:313`'s `err = &InvalidPathError{..., Err: err}` takes `err` and puts it back) | — |
+| `x/mod/gosumcheck` | blocked:translate | unchanged | its dependencies: sumdb (`client.go:179` `SetTileHeight`, `321`-`487` helpers reading the group) and modfile (`work.go:314`, `LineBlock` borrowing struct); then its own `main.go:79`+ | M94 T22, T24; M97 (modfile) |
+
 ## M82 re-runs (image)
 
 **T1 decision 5 (a `//gbc:unsupported` library call is a translate

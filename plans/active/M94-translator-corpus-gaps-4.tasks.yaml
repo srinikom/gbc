@@ -348,8 +348,15 @@ tasks:
       - "a gocompat run fixture: a function with a named error result wrapped by a deferred closure on success and error paths, output equal to go run; the leak check passes"
       - "a fail fixture: a deferred closure that moves the named result and does not put a value back on every path stays rejected, with its message"
       - "re-run x/mod/module (and x/mod/gosumcheck, which reaches it) and record each package's next blocker and owning plan in Progress and docs/ecosystem.md"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane a)"
+    since: "2026-12-10"
+    evidence:
+      - "translator puttake.go putBackCapture + repair.go (the 'cannot move captured variable' repair): in a function literal, x = E with x the captured variable itself, used once in E and not inside a literal in E, writes that use take(x); the same statement puts the value back. 0072 'Implementation (M94 T21)', limitations.md (a panic in E after the take leaves x zero)"
+      - "run fixture testdata/run/put_back_capture.go (gocompat): CheckPath's deferred closure wrapping the named err result on the success path (nil), a nested call's error and a direct error (errors.As/errors.Is through Unwrap), and a non-deferred closure called twice wrapping a local error (fmt.Errorf %w); output equal to go run; leak check ok; go test ./internal/driver -run 'TestRunFixtures/(put_back_capture|index_map)$|TestGoCompat/(put_back_capture|index_map)$' ok; GBC_SANITIZE=1 on TestRunFixtures/put_back_capture$ ok"
+      - "fail fixture testdata/fail/put_back_capture.go: a deferred closure moving the named result into another variable (last = err), using it twice in the put-back (err = &wrapped{a: err, b: err}), and moving it into another variable's value (e2 = &wrapped{a: err}) keep 'cannot move captured variable err out of a borrowing closure'; go test ./internal/driver -run 'TestFailFixtures/(put_back_capture|index_map_changed|lent_func_arg_kept)$' ok"
+      - "corpus: GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/golang.org_x_mod$' -count=1 -v: x/mod/module blocked:translate -> ok, tests -> tests:same (manifest edited); gosumcheck unchanged (blocked by sumdb, M94 T22/T24, and modfile's LineBlock, M97); progress/M94 and docs/ecosystem.md 'M94 re-runs' T21"
+      - "checks (on the T21 tree alone, T22's work stashed): make fmt-check, go vet ./... ok; go test ./stdlib/lower ok (182 s), go test ./internal/translate ok (1160 s); full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T22
     description: "0072 1d (the human, 2026-12-09): a write to a once-guarded field through an exclusive (mut) borrow of its owner is accepted before or after Do and stores into the once cell's value (Rust's OnceLock::get_mut). sumdb's SetTileHeight shape."
     deps: [T2]

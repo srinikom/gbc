@@ -54,6 +54,7 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 			continue
 		}
 		var e ast.Expr
+		capMove := false
 		switch {
 		case movedRe.MatchString(d.msg):
 			name := movedRe.FindStringSubmatch(d.msg)[1]
@@ -98,6 +99,7 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 				// variable it names
 				e = t.matchPlace(pos, m[1])
 			}
+			capMove = true
 		case strings.HasPrefix(d.msg, "cannot copy value of non-copyable type"):
 			e = t.outermostPlaceAt(t.goPos(outs, d.file, d.off))
 		case refAsValue(d.msg):
@@ -200,6 +202,11 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 		}
 		if takeable(e) && t.takeSite(e.Pos()) {
 			t.takes[e] = true // //gbc:take (takesites.go)
+			changed = true
+			continue
+		}
+		if capMove && t.putBackCapture(e) {
+			t.takes[e] = true // x = wrap(x) in a closure: taken and put back (puttake.go)
 			changed = true
 			continue
 		}

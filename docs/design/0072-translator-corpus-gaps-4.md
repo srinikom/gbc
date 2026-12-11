@@ -856,6 +856,20 @@ adapter is generated.
   method of its type called keeps the owning type, and a literal passed
   to it the "owning closure cannot capture" error.
 
+**Implementation (M94 T21, a plan change from T1: x/mod/module's
+deferred closure).** `defer func() { if err != nil { err = &E{Err:
+err} } }()` moves the captured named result out of a borrowing closure
+("cannot move captured variable err out of a borrowing closure (it may
+be called again)"). The statement assigns `err` again, so the move is
+written `take(err)` (puttake.go, a repair of that diagnostic): the
+value moves into the new one and the variable is zero only until the
+same assignment stores it back, so any later call and the function's
+return see a value, as in Go. Only `x = E` with `x` the captured
+variable itself, used exactly once in `E` and not inside a function
+literal in `E`, qualifies; any other move out of a captured variable
+keeps the error. If `E` panics after the take, `x` is left zero where
+Go keeps the old value (limitations.md).
+
 ### 8. A variable that is owned and then a re-slice of itself
 
 Reaches: agnivade/levenshtein (N2), later samber/lo/it (`seq.go:688`),

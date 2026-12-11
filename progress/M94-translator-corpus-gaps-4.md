@@ -1,7 +1,7 @@
 # Progress: M94-translator-corpus-gaps-4
 
 ## Current State  (rewritten each session)
-T1-T19 done 2026-12-10 (lane a). T19: dirhash's map of pointers into z.File lowered to a map of indexes (indexmaps.go pre-pass) and closures lent to func(...) parameters (lentFuncArg); dirhash ok. Next: T21-T24, then T20 (per-task targeted checks; full make check batched by the coordinator, human 2026-12-10).
+T1-T19 and T21 done 2026-12-10 (lane a). T21: a captured variable moved and put back by the same assignment in a closure is take(x) (puttake.go); x/mod/module ok. Next: T22 (in progress in lane a: once[T].GetMut and the translator's 1d writes), T23, T24, then T20.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (planning, delegated): 0072 accepted except 1b/1c, 5 and 12 (the human's); decided: 9 (B) a `zeroable` constraint for type-parameter zero values; 10 (A) generic errors.As forwarders, no run-time target; 13 (A) dirhash keeps indexes, not borrowed pointers, in its map.
@@ -85,6 +85,8 @@ T1-T19 done 2026-12-10 (lane a). T19: dirhash's map of pointers into z.File lowe
 - 2026-12-10: T18 done (lane a). checker generic.go sliceInPlace (+ call.go's misuse error), IR AppendInPlace.Op, codegen sliceInPlace/deleteFn/insertFn, runtime gbc_raise_sliceacap/gbc_raise_sliceb, translator sliceops.go (+ repair.go, ownersplit.go hooks). Fixtures run/slice_inplace (gocompat), gbcsyntax/run/slices_inplace (Drop counters, Go program in a comment), gbcsyntax/fail/slices_inplace{,_types}, fail/slice_inplace_{order,view}. Stdlib relowered: regexp/syntax's parser stack and text/tabwriter's lines now truncate in place (were deep copies). Corpus: go-diff blocked:append-copy -> blocked:translate; next `diff.go:386`/`387`, `602`-`605` (sub-slices as owned `[]rune`), `patch.go:162` (no plan). Surprise: a `go test ./internal/driver -run TestGBCSyntax` run died with "signal: terminated" after 129 s (not this lane's timeout; possibly another lane's cleanup); the rerun fails only gbcsyntax/run/interfaces ("100 &{7}" for "100 &{100}", `modify(mut[any])`'s `case C: v.N = 100` no longer writes through), red on main since 0abc1193 (M80 T2, bisected: 0abc1193~1 ok), not this lane's; fixed on main by c1fc02ac, TestGBCSyntax green after rebasing.
 
 - 2026-12-10: T19 done (lane a). translator indexmaps.go (index maps), lentfuncs.go lentFuncArg + modes.go argEffect (lent closures). Fixtures run/index_map (gocompat), fail/index_map_changed, fail/lent_func_arg_kept. Corpus: x/mod/sumdb/dirhash blocked:translate -> ok, tests ok (tests:same).
+
+- 2026-12-10: T21 done (lane a). translator puttake.go, repair.go. Fixtures run/put_back_capture (gocompat), fail/put_back_capture. Corpus: x/mod/module blocked:translate -> ok, tests ok; gosumcheck unchanged (sumdb T22/T24, modfile M97).
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

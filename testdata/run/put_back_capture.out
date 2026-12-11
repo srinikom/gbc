@@ -1,0 +1,7 @@
+<nil>
+false false
+malformed module path "": empty path
+true true
+malformed module path "nodot/x": missing dot in first path element
+true false
+done layer 2: layer 1: root

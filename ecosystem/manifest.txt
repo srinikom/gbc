@@ -56,7 +56,7 @@ github.com/Masterminds/semver/v3 ok tests:blocked:reflect
 golang.org/x/mod/gosumcheck blocked:translate tests:none
 golang.org/x/mod/internal/lazyregexp ok tests:none
 golang.org/x/mod/modfile blocked:borrowing-struct tests:blocked:borrowing-struct
-golang.org/x/mod/module blocked:translate tests:blocked:translate
+golang.org/x/mod/module ok tests:same
 golang.org/x/mod/semver ok tests:same
 golang.org/x/mod/sumdb blocked:translate tests:blocked:translate
 golang.org/x/mod/sumdb/dirhash ok tests:same

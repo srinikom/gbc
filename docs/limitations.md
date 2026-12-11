@@ -1883,6 +1883,14 @@ items: [ROADMAP.md](../ROADMAP.md).
   be deferred or spawned, and `f` cannot be used as a value inside its
   own body.
 * Owning closures capture by move/copy, unlike Go's shared variables. Owning method values (`&x.M`, inferred in Go input where the method value escapes, M57) likewise own their receiver (moved or copied; a Copy receiver bound by a pointer method is rejected when Go's sharing would show); method expressions (`T.M`) are unsupported.
+* A closure (Go input) may move a captured variable out only in a
+  statement that assigns the variable again and uses it once (`err =
+  &E{Err: err}` in a deferred closure, M94 T21): the move is
+  `take(err)`. If the right side panics after the take, the variable
+  holds its zero value where Go keeps the old one. Other moves out of a
+  captured variable (`last = err`, a field `x.err = wrap(x.err)`, two
+  uses) keep "cannot move captured variable ... out of a borrowing
+  closure".
 * Unbounded recursion overflows the C stack (SIGSEGV) instead of Go's
   "goroutine stack exceeds limit" fatal error.
 * Equality (M89, 0063 decision 6): `==`/`!=` on arrays and structs
