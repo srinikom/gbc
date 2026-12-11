@@ -1,0 +1,7 @@
+close: <nil>
+0: file 0; openat ../outside: path escapes from parent
+1: file 1; openat ../outside: path escapes from parent
+2: file 2; openat ../outside: path escapes from parent
+3: file 3; openat ../outside: path escapes from parent
+after close: openat f0: file already closed
+fs after close: openat f1: file already closed

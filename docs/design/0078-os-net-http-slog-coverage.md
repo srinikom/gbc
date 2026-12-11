@@ -879,6 +879,25 @@ pid-based (no pidfd). `Process.WithHandle` is rejected by design at
 the use (`internal/stdscope`, member `Process.WithHandle`; the checker
 now looks up methods of standard-library types there too).
 
+**Implemented (M99 T14, 2026-12-11): roots.** `stdlib/gosrc/os/root.go`
+adapts Go's `root.go`, `root_openat.go`, `root_unix.go` and
+`removeall_at.go`: `doInRoot`'s walk is Go's (".." restarts from the
+root, a symbolic link is re-split with its prefix and suffix, at most 8
+links and 255 steps), but the per-operation closures and the
+`errSymlink` error type become a `rootOp` value and a separate "link to
+follow" result (the translator does not lower closures stored in a
+loop's state nor type switches that write their binding). A `*Root` is
+a `//gbc:shared arc` handle holding another arc, `rootState` (name,
+the descriptor in a `rootDir` whose destructor closes it, a
+mutex-guarded closed flag); `FS()` returns a `rootFS` holding a new
+`Root` handle on the same state, so `Close` through either makes both
+fail and the descriptor lives until the last handle is gone (no
+operation sees a reused descriptor). Externs (each `*at` call relative
+to a borrowed descriptor, final links never followed): `sysOpenat`,
+`sysFstatat`, `sysMkdirat`, `sysUnlinkat`, `sysRenameat` (also
+`linkat`), `sysSymlinkat`, `sysReadlinkat`, `sysFchmodat`,
+`sysFchownat`, `sysUtimensat`.
+
 ## Ownership invariants
 
 * Every descriptor (file, pipe end, socket, root directory, duplicate)

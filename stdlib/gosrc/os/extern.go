@@ -225,3 +225,53 @@ func sysSpawn(path string, argv []byte, env []byte, dir string, fds []byte) int 
 func sysDup(fd int) int {
 	panic("os: sysDup is implemented by the GBC runtime")
 }
+
+//gbc:param name=ref
+func sysOpenat(dirfd int, name string, flag int, perm uint32) int {
+	panic("os: sysOpenat is implemented by the GBC runtime")
+}
+
+//gbc:param name=ref
+func sysFstatat(dirfd int, name string) []byte {
+	panic("os: sysFstatat is implemented by the GBC runtime")
+}
+
+//gbc:param name=ref
+func sysMkdirat(dirfd int, name string, perm uint32) int {
+	panic("os: sysMkdirat is implemented by the GBC runtime")
+}
+
+//gbc:param name=ref
+func sysUnlinkat(dirfd int, name string, dir bool) int {
+	panic("os: sysUnlinkat is implemented by the GBC runtime")
+}
+
+//gbc:param old=ref new=ref
+func sysRenameat(oldfd int, old string, newfd int, new string, link bool) int {
+	panic("os: sysRenameat is implemented by the GBC runtime")
+}
+
+//gbc:param target=ref name=ref
+func sysSymlinkat(target string, dirfd int, name string) int {
+	panic("os: sysSymlinkat is implemented by the GBC runtime")
+}
+
+//gbc:param name=ref
+func sysReadlinkat(dirfd int, name string) []byte {
+	panic("os: sysReadlinkat is implemented by the GBC runtime")
+}
+
+//gbc:param name=ref
+func sysFchmodat(dirfd int, name string, mode uint32) int {
+	panic("os: sysFchmodat is implemented by the GBC runtime")
+}
+
+//gbc:param name=ref
+func sysFchownat(dirfd int, name string, uid int, gid int) int {
+	panic("os: sysFchownat is implemented by the GBC runtime")
+}
+
+//gbc:param name=ref
+func sysUtimensat(dirfd int, name string, asec int64, ansec int64, aomit bool, msec int64, mnsec int64, momit bool) int {
+	panic("os: sysUtimensat is implemented by the GBC runtime")
+}

@@ -1665,6 +1665,11 @@ items: [ROADMAP.md](../ROADMAP.md).
   on (its copies report the release through Signal and Wait);
   `SysUsage` returns a new copy each call (Go returns the same
   pointer); `Process.WithHandle` is out of scope by design.
+  `os.Root` (M99 T14): `Close` marks the root closed (every handle and
+  its `FS` then fail with `file already closed`, as in Go) but the
+  directory descriptor is closed when the last handle is destroyed, not
+  at `Close`; `Root.FS().Open` returns a lock-guarded wrapper of the
+  `*File` (as `DirFS`'s), so asserting it to `*os.File` fails.
   context (M39, 0035 decision 6): `Value` returns a borrow
   (`ref[any]`); keys must be basic types or empty structs; `Cause`
   returns a program's cause wrapped (`errors.Is` works, `==` does not);

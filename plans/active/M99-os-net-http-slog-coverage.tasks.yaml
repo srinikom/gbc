@@ -262,8 +262,16 @@ tasks:
       - "differential test against Go: Go's root test tables (escapes through .., absolute paths and symbolic links inside and outside the root, every method's success and error texts), Root.FS with fs.WalkDir, operations after Close on the Root and on its FS"
       - "run fixture (gocompat): a Root shared by several goroutines opening files, closed by one of them"
       - "make sanitize and make tsan for the new tests"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent (lane b)
+    since: 2026-12-11
+    evidence:
+      - "externs: sysOpenat, sysFstatat, sysMkdirat, sysUnlinkat, sysRenameat (renameat/linkat), sysSymlinkat, sysReadlinkat, sysFchmodat, sysFchownat, sysUtimensat, each documented in stdlib/gosrc/os/extern_gbc.go (borrowed names, a borrowed directory descriptor, final links never followed); TestNoGCDependencies (allow-list extended with the *at calls; run/os_root_shared.go added): PASS"
+      - "differential: TestStdDifferentialOsRoot (internal/driver/stdlib_godiff_osroot_test.go): Go 1.26.2's rootTestCases (escapes through .., absolute links, links inside and outside the root, chains, trailing slashes and dots) through all 21 Root operations with the resulting tree listed after each, OpenRoot/OpenInRoot errors, Root.FS with fs.WalkDir/ReadFile/Stat/ReadLink/Lstat/ReadDir/Open and invalid names, a Root used by goroutines, every operation after Close on the Root and on its FS, unsupported modes, RemoveAll of '.': PASS (1023 lines equal to go run)"
+      - "run fixture (gocompat): testdata/run/os_root_shared.go (a Root used by four goroutines, closed by another; the Root and its FS fail afterwards): TestRunFixtures/os_root_shared user and threads PASS, TestGoCompat PASS"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/os_root_shared$|TestStdDifferentialOsRoot': ok; GBC_SANITIZE=thread setarch -R (same): ok"
+      - "go test ./stdlib/lower ./internal/gotest: ok; go test ./internal/driver -run 'TestNoGCDependencies|TestRunFixtures/(os_|exec_|std_os)|TestFailFixtures/os_|TestStdDifferentialOs|TestGBCSyntax': ok; make fmt-check, go vet ./..., genroadmap -check: ok; go run ./scripts/stdcov (os 101 -> 126 of 131)"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T15
     description: "Close-out: the out-of-scope-by-design members registered (0064 mechanism: File/conn SyscallConn, Process.WithHandle, UnixConn.ReadMsgUnix/WriteMsgUnix, CloseNotifier), docs, stdcov, corpus re-run, Go by Example, full make check"
     deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14]

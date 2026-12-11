@@ -64,3 +64,17 @@ func sysWait4(pid int) []byte      // wait4(pid, WNOHANG): empty if pid is not w
 // closed. The pid, or -errno. Borrows everything for the call.
 func sysSpawn(path ref[string], argv view[byte], env view[byte], dir ref[string], fds view[byte]) int
 func sysDup(fd int) int // fcntl(F_DUPFD_CLOEXEC): the new descriptor (owned by the caller) or -errno
+
+// M99 T14 (0078 decision 15: Root): *at calls relative to a directory
+// descriptor the caller owns; each borrows its names for the call and
+// never follows a final symbolic link unless stated.
+func sysOpenat(dirfd int, name ref[string], flag int, perm uint32) int                                                       // openat(flag|O_CLOEXEC): a descriptor the caller owns, or -errno
+func sysFstatat(dirfd int, name ref[string]) []byte                                                                          // fstatat(AT_SYMLINK_NOFOLLOW): sysStat's form
+func sysMkdirat(dirfd int, name ref[string], perm uint32) int                                                                // mkdirat: 0 or -errno
+func sysUnlinkat(dirfd int, name ref[string], dir bool) int                                                                  // unlinkat (AT_REMOVEDIR when dir): 0 or -errno
+func sysRenameat(oldfd int, old ref[string], newfd int, new ref[string], link bool) int                                      // renameat, or linkat (no flags) when link: 0 or -errno
+func sysSymlinkat(target ref[string], dirfd int, name ref[string]) int                                                       // symlinkat: 0 or -errno
+func sysReadlinkat(dirfd int, name ref[string]) []byte                                                                       // readlinkat: [errno] then the target
+func sysFchmodat(dirfd int, name ref[string], mode uint32) int                                                               // fchmodat(AT_SYMLINK_NOFOLLOW): 0 or -errno
+func sysFchownat(dirfd int, name ref[string], uid int, gid int) int                                                          // fchownat(AT_SYMLINK_NOFOLLOW): 0 or -errno
+func sysUtimensat(dirfd int, name ref[string], asec int64, ansec int64, aomit bool, msec int64, mnsec int64, momit bool) int // utimensat(AT_SYMLINK_NOFOLLOW): 0 or -errno

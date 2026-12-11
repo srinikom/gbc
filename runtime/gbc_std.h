@@ -631,6 +631,137 @@ static int64_t gbc_std_os_sysPipe(void) {
 	__atomic_add_fetch(&gbc_fds_open, 2, __ATOMIC_RELAXED);
 	return (int64_t)fds[0] | ((int64_t)fds[1] << 32);
 }
+/* ---- os.Root (M99 T14, docs/design/0078-os-net-http-slog-coverage.md
+ * decision 15): *at calls relative to a directory descriptor; names are
+ * borrowed for the call ---- */
+static int64_t gbc_std_os_sysOpenat(int64_t dirfd, const gbc_string *name, int64_t flag, uint32_t perm) {
+	char *c = gbc_std_cpath(name);
+	if (!c) return -EINVAL;
+	int fd;
+	gbc_entersyscall();
+	do fd = openat((int)dirfd, c, (int)flag | O_CLOEXEC, (mode_t)perm);
+	while (fd < 0 && errno == EINTR);
+	int e = errno;
+	gbc_exitsyscall();
+	gbc_free(c);
+	if (fd < 0) return -e;
+	__atomic_add_fetch(&gbc_fds_open, 1, __ATOMIC_RELAXED);
+	return fd;
+}
+static gbc_sbytes gbc_std_os_sysFstatat(int64_t dirfd, const gbc_string *name) {
+	struct stat st;
+	char *c = gbc_std_cpath(name);
+	if (!c) return gbc_std_os_statbuf(-1, EINVAL, &st);
+	int r = fstatat((int)dirfd, c, &st, AT_SYMLINK_NOFOLLOW), e = errno;
+	gbc_free(c);
+	return gbc_std_os_statbuf(r, e, &st);
+}
+static int64_t gbc_std_os_sysMkdirat(int64_t dirfd, const gbc_string *name, uint32_t perm) {
+	char *c = gbc_std_cpath(name);
+	if (!c) return -EINVAL;
+	int r;
+	do r = mkdirat((int)dirfd, c, (mode_t)perm);
+	while (r < 0 && errno == EINTR);
+	int e = errno;
+	gbc_free(c);
+	return r < 0 ? -e : 0;
+}
+static int64_t gbc_std_os_sysUnlinkat(int64_t dirfd, const gbc_string *name, bool dir) {
+	char *c = gbc_std_cpath(name);
+	if (!c) return -EINVAL;
+	int r;
+	do r = unlinkat((int)dirfd, c, dir ? AT_REMOVEDIR : 0);
+	while (r < 0 && errno == EINTR);
+	int e = errno;
+	gbc_free(c);
+	return r < 0 ? -e : 0;
+}
+static int64_t gbc_std_os_sysRenameat(int64_t oldfd, const gbc_string *old, int64_t newfd, const gbc_string *new_, bool link) {
+	char *a = gbc_std_cpath(old), *b = gbc_std_cpath(new_);
+	int r = -EINVAL;
+	if (a && b) {
+		int x;
+		do x = link ? linkat((int)oldfd, a, (int)newfd, b, 0) : renameat((int)oldfd, a, (int)newfd, b);
+		while (x < 0 && errno == EINTR);
+		r = x < 0 ? -errno : 0;
+	}
+	if (a) gbc_free(a);
+	if (b) gbc_free(b);
+	return r;
+}
+static int64_t gbc_std_os_sysSymlinkat(const gbc_string *target, int64_t dirfd, const gbc_string *name) {
+	char *a = gbc_std_cpath(target), *b = gbc_std_cpath(name);
+	int r = -EINVAL;
+	if (a && b) {
+		int x;
+		do x = symlinkat(a, (int)dirfd, b);
+		while (x < 0 && errno == EINTR);
+		r = x < 0 ? -errno : 0;
+	}
+	if (a) gbc_free(a);
+	if (b) gbc_free(b);
+	return r;
+}
+static gbc_sbytes gbc_std_os_sysReadlinkat(int64_t dirfd, const gbc_string *name) {
+	gbc_buf b = {0};
+	char *c = gbc_std_cpath(name);
+	if (!c) {
+		gbc_std_put64(&b, EINVAL);
+		return gbc_std_bytes_from_buf(&b);
+	}
+	for (size_t n = 128;; n *= 2) {
+		char *t = (char *)gbc_alloc((int64_t)n);
+		ssize_t r;
+		do r = readlinkat((int)dirfd, c, t, n);
+		while (r < 0 && errno == EINTR);
+		if (r < 0) {
+			gbc_std_put64(&b, errno);
+			gbc_free(t);
+			break;
+		}
+		if ((size_t)r < n) {
+			gbc_std_put64(&b, 0);
+			gbc_buf_write(&b, t, (int64_t)r);
+			gbc_free(t);
+			break;
+		}
+		gbc_free(t);
+	}
+	gbc_free(c);
+	return gbc_std_bytes_from_buf(&b);
+}
+static int64_t gbc_std_os_sysFchmodat(int64_t dirfd, const gbc_string *name, uint32_t mode) {
+	char *c = gbc_std_cpath(name);
+	if (!c) return -EINVAL;
+	int r;
+	do r = fchmodat((int)dirfd, c, (mode_t)mode, AT_SYMLINK_NOFOLLOW);
+	while (r < 0 && errno == EINTR);
+	int e = errno;
+	gbc_free(c);
+	return r < 0 ? -e : 0;
+}
+static int64_t gbc_std_os_sysFchownat(int64_t dirfd, const gbc_string *name, int64_t uid, int64_t gid) {
+	char *c = gbc_std_cpath(name);
+	if (!c) return -EINVAL;
+	int r;
+	do r = fchownat((int)dirfd, c, (uid_t)uid, (gid_t)gid, AT_SYMLINK_NOFOLLOW);
+	while (r < 0 && errno == EINTR);
+	int e = errno;
+	gbc_free(c);
+	return r < 0 ? -e : 0;
+}
+static int64_t gbc_std_os_sysUtimensat(int64_t dirfd, const gbc_string *name, int64_t asec, int64_t ansec, bool aomit, int64_t msec, int64_t mnsec, bool momit) {
+	char *c = gbc_std_cpath(name);
+	if (!c) return -EINVAL;
+	struct timespec ts[2];
+	ts[0].tv_sec = (time_t)asec;
+	ts[0].tv_nsec = aomit ? UTIME_OMIT : (long)ansec;
+	ts[1].tv_sec = (time_t)msec;
+	ts[1].tv_nsec = momit ? UTIME_OMIT : (long)mnsec;
+	int r = utimensat((int)dirfd, c, ts, AT_SYMLINK_NOFOLLOW), e = errno;
+	gbc_free(c);
+	return r < 0 ? -e : 0;
+}
 /* ---- os processes (M99 T13, docs/design/0078-os-net-http-slog-
  * coverage.md decision 15) ---- */
 static int64_t gbc_std_os_sysKill(int64_t pid, int64_t sig) {
