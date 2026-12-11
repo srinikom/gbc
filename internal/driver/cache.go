@@ -8,7 +8,8 @@ package driver
 // arguments. Writes go to a temporary file renamed into place, so builds
 // running at the same time share the cache safely; an entry whose
 // checksum does not match (truncated, corrupted) is a miss and is
-// replaced.
+// replaced. A hit refreshes the entry's modification time, so TrimCache
+// removes only entries no build has used for a while.
 
 import (
 	"bytes"
@@ -20,6 +21,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync"
+	"time"
 )
 
 // objCache is an object cache directory; a nil *objCache caches nothing.
@@ -115,7 +117,54 @@ func (c *objCache) get(key, dst string) bool {
 	if s := sha256.Sum256(obj); !bytes.Equal(s[:], sum) {
 		return false
 	}
-	return os.WriteFile(dst, obj, 0o644) == nil
+	if os.WriteFile(dst, obj, 0o644) != nil {
+		return false
+	}
+	TouchCacheEntry(c.path(key))
+	return true
+}
+
+// TouchCacheEntry marks the cache file p as used now (a hit), for
+// TrimCache; errors are ignored (the entry may only be trimmed earlier).
+func TouchCacheEntry(p string) {
+	now := time.Now()
+	os.Chtimes(p, now, now)
+}
+
+// trimStamp is the file in a cache directory whose modification time
+// records the last TrimCache pass.
+const trimStamp = "trim.stamp"
+
+// TrimCache removes the files under dir (objects, lowerings, summaries)
+// not used for maxAge, at most once per interval: a pass touches dir's
+// stamp file first, so concurrent callers within the interval skip it.
+// Entries are found by name and written atomically, so removing one a
+// concurrent build is about to read only makes that read a miss. The
+// driver tests' persistent cache uses it (0027 decision 4); the user
+// cache is not trimmed (gbc clean -cache empties it).
+func TrimCache(dir string, maxAge, interval time.Duration, now time.Time) error {
+	stamp := filepath.Join(dir, trimStamp)
+	if fi, err := os.Stat(stamp); err == nil && now.Sub(fi.ModTime()) < interval {
+		return nil
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(stamp, nil, 0o644); err != nil {
+		return err
+	}
+	if err := os.Chtimes(stamp, now, now); err != nil {
+		return err
+	}
+	return filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || p == stamp {
+			return nil // a directory removed under us: keep walking
+		}
+		if fi, err := d.Info(); err == nil && now.Sub(fi.ModTime()) > maxAge {
+			os.Remove(p)
+		}
+		return nil
+	})
 }
 
 // put stores the object file src under key (errors only lose the entry).

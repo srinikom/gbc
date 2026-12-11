@@ -82,8 +82,28 @@ suite (a few hundred builds) spends most of its time there.
    too, and a key covers the unit's source and the files of the C tree it
    includes, transitively, instead of every header; unit and object
    names are tree paths (`std/strings/strings.c`).
-4. **Tests are hermetic:** the driver tests use a fresh cache directory per
-   `go test` run (shared by its fixtures), never the user's cache.
+4. **Tests use a test-only cache** (amended 2026-12-11, the human: "let's
+   go with 1"; originally "Tests are hermetic: a fresh cache directory per
+   `go test` run, never the user's cache"): the driver tests use a
+   persistent test-only cache directory shared by every `go test` run,
+   `<os.UserCacheDir()>/gbc-test` (`~/.cache/gbc-test`), overridable with
+   `GBC_TEST_CACHE=<dir>`; `GBC_TEST_CACHE=fresh` restores the old fresh
+   directory per run. Never the user's `gbc` cache. Why: a fresh cache
+   recompiled every C unit of every fixture on every run (about 40
+   compiles per fixture), and a warm cache makes the driver tests about
+   3x faster. It is sound to share because the key already covers the
+   unit's source and the files of the C tree it includes, transitively,
+   the compiler's resolved path and `--version`, and the flags (decision
+   3); lowerings and summaries are keyed by the test binary's own hash
+   and their inputs' contents; entries are checksummed and written
+   atomically, so concurrent `go test` processes (and worktrees) share it
+   safely. Remaining risk, the same as the user cache's: system headers
+   and libc are not in the key, so after upgrading them without a
+   compiler version change, clear it (`rm -rf ~/.cache/gbc-test`).
+   Size: a cache hit refreshes the entry's modification time (objects,
+   lowerings, summaries), and the tests' `TestMain` removes files under
+   the test cache unused for 7 days, at most once a day (a `trim.stamp`
+   file, `TrimCache`). The user cache is not trimmed (`gbc clean -cache`).
 5. **Build modes (decided 2026-11-16, M26 plan change).** Units cost run
    time: gcc can no longer inline the runtime into generated code or
    constant-fold its globals (M26 T2: deferloop +15–18%, textproc +11%,
@@ -133,7 +153,9 @@ inspection.
   entries are misses; concurrent builds share a cache; cold, warm and
   uncached builds are identical; a warm build hits for every runtime and
   stdlib unit.
-* `TestMain` (`internal/driver`): one fresh cache per `go test` run.
+* `TestMain` (`internal/driver`): the persistent test-only cache
+  (`TestTestCacheDir`: default directory, `GBC_TEST_CACHE`, `fresh`);
+  `TestTrimCache`: unused entries expire, hits refresh, one pass a day.
 * `TestReleaseOneFile`, `TestReleaseFixtures` (also under `make sanitize`
   and `make tsan`), `runtime.TestOneFile`: `-release` is one compiler
   command on one file; the gocompat, `conc_*` and `sync_*` fixtures pass

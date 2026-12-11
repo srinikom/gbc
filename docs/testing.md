@@ -1654,5 +1654,10 @@ README.md §Testing and `make help`. Fixture conventions:
   `-race`; `TestEmbedCacheInvalidation`: changing a `//go:embed`ded file
   changes the build while the runtime and stdlib units hit), and release mode (`TestReleaseOneFile`; `TestReleaseFixtures`
   runs the gocompat, `conc_*` and `sync_*` fixtures as one C file, also
-  under both sanitizers). The driver tests use one fresh cache per
-  `go test` run (`TestMain` sets `GBC_CACHE`), never the user's.
+  under both sanitizers). The driver tests use a persistent
+  test-only cache, `~/.cache/gbc-test` (`<os.UserCacheDir()>/gbc-test`;
+  `TestMain` sets `GBC_CACHE`), never the user's: warm runs are about 3x
+  faster. `GBC_TEST_CACHE=<dir>` picks another directory,
+  `GBC_TEST_CACHE=fresh` a fresh one per run (the old behaviour); clear it
+  with `rm -rf ~/.cache/gbc-test`. Files unused for 7 days are removed, at
+  most once a day (`TestTrimCache`, `TestTestCacheDir`; 0027 decision 4).

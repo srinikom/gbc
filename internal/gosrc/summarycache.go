@@ -37,6 +37,7 @@ func (c summaryCache) Get(key string) ([]byte, bool) {
 	if s := sha256.Sum256(body); !bytes.Equal(s[:], sum) {
 		return nil, false
 	}
+	driver.TouchCacheEntry(c.path(key))
 	return body, true
 }
 

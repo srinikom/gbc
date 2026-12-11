@@ -149,6 +149,7 @@ func cacheGet(setting, key string) ([]*translate.Lowered, *cacheEntry, bool) {
 	if err != nil {
 		return nil, nil, false
 	}
+	driver.TouchCacheEntry(p)
 	return ls, &e, true
 }
 

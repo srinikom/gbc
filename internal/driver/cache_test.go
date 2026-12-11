@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // Object cache (docs/design/0027-build-cache.md decisions 3 and 4).
@@ -198,5 +199,87 @@ func main() {
 	}
 	if !strings.Contains(trace, "cache hit  gbc/runtime/rt_1.c ") || !strings.Contains(trace, "cache hit  std/embed/embed.c ") {
 		t.Errorf("second build did not reuse the cached runtime and embed units:\n%s", trace)
+	}
+}
+
+// TestTestCacheDir (maintenance, 2026-12-11): the driver tests use a
+// persistent test-only cache, <user cache dir>/gbc-test, never the user's
+// gbc cache; GBC_TEST_CACHE names another directory, and "fresh" gives a
+// new temporary one per run (0027 decision 4).
+func TestTestCacheDir(t *testing.T) {
+	user := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", user)
+	t.Setenv("HOME", user)
+	dir, fresh, err := testCacheDir("")
+	if err != nil || fresh || dir != filepath.Join(user, "gbc-test") {
+		t.Errorf(`testCacheDir("") = %q, %v, %v; want %q, persistent`, dir, fresh, err, filepath.Join(user, "gbc-test"))
+	}
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		t.Errorf("persistent cache directory not created: %v", err)
+	}
+	other := filepath.Join(t.TempDir(), "c")
+	if dir, fresh, err := testCacheDir(other); err != nil || fresh || dir != other {
+		t.Errorf("testCacheDir(%q) = %q, %v, %v", other, dir, fresh, err)
+	}
+	a, freshA, errA := testCacheDir("fresh")
+	b, _, errB := testCacheDir("fresh")
+	defer os.RemoveAll(a)
+	defer os.RemoveAll(b)
+	if errA != nil || errB != nil || !freshA || a == b || strings.HasPrefix(a, user) {
+		t.Errorf(`testCacheDir("fresh") = %q, %q (%v, %v, %v); want two new temporary directories`, a, b, freshA, errA, errB)
+	}
+}
+
+// TestTrimCache (maintenance, 2026-12-11): a trim removes the entries not
+// used for the maximum age, keeps the others and the ones a hit
+// refreshed, and runs at most once per interval.
+func TestTrimCache(t *testing.T) {
+	dir := t.TempDir()
+	c := &objCache{dir: dir}
+	obj := filepath.Join(t.TempDir(), "u.o")
+	if err := os.WriteFile(obj, []byte("object"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	oldKey, hitKey, newKey := cacheKey("old", "cc", "v", nil), cacheKey("hit", "cc", "v", nil), cacheKey("new", "cc", "v", nil)
+	for _, k := range []string{oldKey, hitKey, newKey} {
+		c.put(k, obj)
+	}
+	lowered := filepath.Join(dir, "lowered", "ab", "abc")
+	os.MkdirAll(filepath.Dir(lowered), 0o755)
+	os.WriteFile(lowered, []byte("x"), 0o644)
+	week, day := 7*24*time.Hour, 24*time.Hour
+	now := time.Now()
+	old := now.Add(-8 * day)
+	for _, p := range []string{c.path(oldKey), c.path(hitKey), lowered} {
+		if err := os.Chtimes(p, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !c.get(hitKey, filepath.Join(t.TempDir(), "out.o")) {
+		t.Fatal("miss")
+	}
+	if err := TrimCache(dir, week, day, now); err != nil {
+		t.Fatal(err)
+	}
+	exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
+	if exists(c.path(oldKey)) || exists(lowered) {
+		t.Error("unused entries older than the maximum age kept")
+	}
+	if !exists(c.path(hitKey)) || !exists(c.path(newKey)) {
+		t.Error("recent or recently hit entries removed")
+	}
+	// within the interval a second trim does nothing
+	os.Chtimes(c.path(newKey), old, old)
+	if err := TrimCache(dir, week, day, now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(c.path(newKey)) {
+		t.Error("trim ran again within the interval")
+	}
+	if err := TrimCache(dir, week, day, now.Add(25*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if exists(c.path(newKey)) {
+		t.Error("trim after the interval kept an old entry")
 	}
 }
