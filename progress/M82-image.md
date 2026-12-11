@@ -1,7 +1,7 @@
 # Progress: M82-image
 
 ## Current State  (rewritten each session)
-T1-T4 done (2026-12-10, lane d). T4: static function values `func(static, ...)` (types.StaticFn; checker staticConv, IR copies/makes code pointers, func specs `static`/`+static`); image.RegisterFormat registers a staticCodec, color.ModelFunc returns a modelFunc. Next ready tasks: T5 (gif), T6 (jpeg), then T7. T3's png retype by message prefix replaced (maintenance fix 2026-12-10: the idatReader records the png error it returned).
+T1-T5 done (2026-12-10, lane d). T5: image/gif lowered (decoder through an `input`, gif-local LZW coder with the block reader/writer passed per call, per-frame palette copies, encoder through a 4096-byte `sink`); library nil-able parameters (`ref[T, nil]`) now take a box as `&p`. Next ready task: T6 (jpeg), then T7.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (the human, soundness): 0081 decision 1 (A): `SubImage` returns an owned copy of the bytes Go would share, typed `Image[_]` so it keeps the parent shared-borrowed while it lives; drawing into a sub-image is a translate error; `//gbc:clone` gives an independent copy.
@@ -34,6 +34,10 @@ T1-T4 done (2026-12-10, lane d). T4: static function values `func(static, ...)` 
 - 2026-12-10 (T4, default under the delegation, pending review): a package-level interface variable may be initialized by `color.ModelFunc(f)` (0081's accepted example; the result is a model of a static value, Sync); the translator copies such a variable where Go reads it as a value (as for color's predefined models).
 - 2026-12-10 (T4): for a closure value given to a static parameter whose parameter modes also differ, the static error is reported (no mode repair could make it static).
 - 2026-12-10 (maintenance, replaces T3 default 6's mechanism): png retypes only the error its idatReader recorded returning (a copy of the FormatError/UnsupportedError), compared by text with what the inflater returns; a caller's reader error with png's text keeps its type, as in Go.
+- 2026-12-10 (T5, default under the delegation, pending review): an empty `GIF.Disposal` is the same as nil (Go reports mismatched lengths for a non-nil empty one).
+- 2026-12-10 (T5): gif's encoder buffers every writer in 4096 bytes and calls a `Flush`/`WriteByte` writer's Flush at the end (Go writes such a writer directly); a frame uses the global table when the encoded tables match (Go's palette-address check never holds in GBC; same output).
+- 2026-12-10 (T5): `draw.Quantizer.Quantize` lends its image (`//gbc:param m=ref`; T2 left it owned).
+- 2026-12-10 (T5): a box passed to a library parameter of type `ref[T, nil]`/`mut[T, nil]` is lent as `&p`/`mut(p)` (was `&*p`, a nil dereference); std summaries mark such parameters `refnil`/`mutnil`. Also affects math/big's nil-able parameters (Exp's m, GCD's x/y, MantExp, Int, Rat), whose differential tests pass.
 
 ## Blockers
 - (none)
@@ -45,6 +49,7 @@ T1-T4 done (2026-12-10, lane d). T4: static function values `func(static, ...)` 
 - 2026-12-10 (lane d): T2 done: imageutil and draw lowered, TestStdDifferentialDraw, image_draw/lend_args_m82 run fixtures, image_draw_self fail fixture; maintenance fix (`*q = v` through pointers to library value types).
 - 2026-12-10 (lane d): T3 done: format table and image/png lowered; TestStdDifferentialPNG, FuzzPNG (one regression input kept), image_png run fixture.
 - 2026-12-10 (lane d): T4 done: static function parameters (checker, IR, codegen kind mapping, translator func specs), RegisterFormat and ModelFunc turned on; gbcsyntax run/fail `static_funcs`, run `image_register_format` (gocompat), fail `image_register_format`.
+- 2026-12-10 (lane d): T5 done: image/gif lowered; TestStdDifferentialGIF, FuzzGIF (70 s, and 240 s under GBC_SANITIZE=1); `gif.GIF`/`gif.Options` library boxes; nil-able library parameters.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

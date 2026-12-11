@@ -148,6 +148,11 @@ func stdSummary(path string) *Summary {
 func declModes(fd *ast.FuncDecl) (params []string, recv string) {
 	for _, fl := range fd.Type.Params.List {
 		m := pinName(typeMode(fl.Type))
+		if il, ok := fl.Type.(*ast.IndexListExpr); ok && len(il.Indices) == 2 {
+			if id, ok := il.Indices[1].(*ast.Ident); ok && id.Name == "nil" && (m == "ref" || m == "mut") {
+				m += "nil" // ref[T, nil], mut[T, nil] (0058; M82 T5)
+			}
+		}
 		if el, ok := fl.Type.(*ast.Ellipsis); ok && typeMode(el.Elt) == mMut {
 			m = "mutlist" // ...mut[any]: a list of exclusive borrows (0076 decision 1 (A))
 		}

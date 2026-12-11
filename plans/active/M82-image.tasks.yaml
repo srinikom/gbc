@@ -91,8 +91,16 @@ tasks:
       - "TestStdDifferentialGIF: Go's testdata GIFs and GBC-built animations (several frames, delays, disposal, loop counts, local and global palettes, transparency) decoded equal to Go's; EncodeAll output byte-equal to Go's; Encode of a non-paletted image (FloydSteinberg) equal to Go's; error texts equal"
       - "a fuzz target decoding arbitrary input against Go's image/gif, run at least 60 s (also with GBC_SANITIZE=1)"
       - "make sanitize for the new tests; docs/limitations.md: per-frame palette copies"
-    status: todo
-    evidence: []
+    status: done
+    owner: "agent (lane d)"
+    since: 2026-12-10
+    evidence:
+      - "image/gif lowered (stdlib/gosrc/image/gif: reader.go, writer.go, input.go, lzw.go, register_gbc.go; edits in the package comment and writer.go's); go test ./stdlib/lower (TestLoweredCurrent) ok"
+      - "TestStdDifferentialGIF (internal/driver/stdlib_godiff_gif_test.go): image/testdata GIFs through Decode/DecodeAll/DecodeConfig/image.Decode/DecodeConfig, 23 truncated + 23 corrupted copies each, a reader without ReadByte, re-encoded with EncodeAll, a failing writer; GBC-built animations (loop -1/0/3, global/copied/prefix/local palettes, transparency, disposals, frames off the origin, wide stride) EncodeAll byte-equal; Encode of RGBA with FloydSteinberg, NumColors 1..300, a Quantizer, a Drawer, Gray/Paletted/Plan9/WebSafe; every encoder error text: ok (go test ./internal/driver -run TestStdDifferentialGIF$)"
+      - "FuzzGIF: go test ./internal/driver -run '^$' -fuzz FuzzGIF -fuzztime 70s: PASS (51444 execs); GBC_SANITIZE=1 -fuzztime 240s: PASS (8845 execs)"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run TestStdDifferentialGIF$: ok; docs/limitations.md: per-frame palette copies (and the encoder's buffering, empty Disposal)"
+      - "also: TestStdDifferential(BigFloat|BigInt|BigRat|Draw|Image|PNG) and TestRunFixtures/(big_*|image_*) ok (library nil-able parameters, draw.Quantizer change); go test ./stdlib/lower ok, ./internal/gotest ok, ./internal/translate: all ok but TestStdSummaries (oracle predates nilParam; fixed, -run TestStdSummaries ok); make fmt-check, go vet ./..., genroadmap -check ok; scripts/stdcov refreshed"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T6
     description: "image/jpeg lowered from Go's source: baseline and progressive decoding, the visible image built directly instead of SubImage (0081 decision 6), CMYK/YCbCr/Gray outputs, Encode with Options.Quality"
     deps: [T3]

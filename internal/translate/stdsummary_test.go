@@ -72,14 +72,22 @@ func TestStdSummaries(t *testing.T) {
 		g := got[k]
 		if g != nil {
 			// the oracle predates the receiver-result facts (M73 T2)
-			// and the //gbc:unsupported reasons (M82 T1)
+			// , the //gbc:unsupported reasons (M82 T1) and the nil-able
+			// parameters (M82 T5)
 			c := *g
-			c.recvResult, c.recvBorrow, c.unsupported = false, false, ""
+			c.recvResult, c.recvBorrow, c.unsupported, c.nilParam = false, false, "", nil
 			g = &c
 		}
 		if !reflect.DeepEqual(g, want[k]) {
 			t.Errorf("%s: %+v, want %+v", k, g, want[k])
 		}
+	}
+	// ref[T, nil] parameters are marked (M82 T5): a box is lent as &p.
+	if s := got["math/big.Int.Exp"]; s == nil || !reflect.DeepEqual(s.nilParam, []bool{false, false, true}) {
+		t.Errorf("math/big.Int.Exp: nilParam %+v, want [false false true]", s)
+	}
+	if s := got["image/gif.Encode"]; s == nil || !reflect.DeepEqual(s.nilParam, []bool{false, false, true}) {
+		t.Errorf("image/gif.Encode: nilParam %+v, want [false false true]", s)
 	}
 	if s := got["text/tabwriter.Writer.Init"]; s == nil || s.unsupported == "" {
 		t.Errorf("text/tabwriter.Writer.Init is //gbc:unsupported: %+v", s)

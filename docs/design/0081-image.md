@@ -626,3 +626,41 @@ no gate.
     literal itself. More permissive later if programs need it.
   * Static values may be nil (Go's zero value of a function type), and
     a call of a nil one panics as a nil owning closure's call does.
+
+### T5 (2026-12-10): image/gif
+
+* `image/gif` is Go's with the edits in its package comment and
+  writer.go's: the decoder borrows its reader through an `input` (Go's
+  `bufio.Reader` of 4096 bytes, or the reader itself when it has
+  `ReadByte`, read one byte per `Read` since `ReadByte` mutates its
+  receiver); the `blockReader` buffers its sub-block in its own 256
+  bytes (Go: the decoder's `tmp`); the LZW decoder and encoder are
+  compress/lzw's (LSB order, Go 1.26.2, error texts kept) in `lzw.go`
+  with the `blockReader` or the encoder passed to each call (GBC's
+  `lzw.NewReader`/`NewWriter` own their stream, and gif's block reader
+  and writer borrow the gif decoder or encoder); stored errors are
+  returned as copies (`dupErr`).
+* Every frame owns a copy of the global color table (decision 5; Go
+  shares it between frames without a transparent index).
+* The encoder borrows its writer through a `sink` (Go's `bufio.Writer`
+  of 4096 bytes for every writer; a writer with `Flush` and
+  `WriteByte` gets its `Flush` called at the end, as Go's) and keeps
+  the screen size instead of a copy of the `GIF`; `Encode` writes its
+  one frame directly (Go builds a `GIF` holding the image, or a
+  shallow copy with its bounds moved to the origin); a frame uses the
+  global color table when the encoded tables match (Go first compares
+  the palettes' addresses, which in GBC never match; the result is the
+  same). gif registers `codec{}` from `register_gbc.go`.
+* `draw.Quantizer.Quantize` lends its image (`//gbc:param m=ref`; T2
+  had left it owned, which no caller could give).
+* The translator: `gif.GIF` and `gif.Options` are library boxes
+  (`DecodeAll` returns a `*GIF`; `Encode`'s `o` may be nil), and a box
+  passed to a library parameter that is a nil-able reference
+  (`ref[Options, nil]`, 0058) is lent as `&p` (its pointee, nil when
+  the box is nil), as for the package's own nil-able parameters; it
+  was `&*p`, a nil dereference for a nil box (std summaries record
+  such parameters as `refnil`/`mutnil`).
+* Default taken under the human's delegation of 2026-12-10 (pending
+  review): an empty `GIF.Disposal` is the same as nil (GBC slices have
+  no nil; Go reports "mismatched image and disposal lengths" for a
+  non-nil empty one).

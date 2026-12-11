@@ -428,6 +428,8 @@ var stdBoxed = map[string]bool{
 	"image.NYCbCrA":           true,
 	"image.Uniform":           true,
 	"image/png.EncoderBuffer": true, // EncoderBufferPool.Get may return nil (M82 T3)
+	"image/gif.GIF":           true, // DecodeAll (M82 T5)
+	"image/gif.Options":       true, // Encode's o may be nil
 	// M76 T4: the ECDH curves and keys
 	"crypto/internal/fips140/ecdh.Curve":      true,
 	"crypto/internal/fips140/ecdh.PrivateKey": true,

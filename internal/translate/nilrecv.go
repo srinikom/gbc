@@ -97,9 +97,16 @@ func nilableType(pt string) string {
 }
 
 // nilableParam reports whether argument i of call is passed for a
-// nil-able parameter of a function of this package.
+// nil-able parameter of a function of this package or of the standard
+// library (gif.Encode's o, M82 T5).
 func (t *translator) nilableParam(call *ast.CallExpr, i int) bool {
 	fn := t.calleeFunc(call)
+	if fn != nil && t.funcs[fn] == nil && t.libraryCall(call) {
+		if s := stdSigFor(qualifiedName(fn)); s != nil {
+			return i < len(s.nilParam) && s.nilParam[i]
+		}
+		return false
+	}
 	if fn == nil || t.funcs[fn] == nil {
 		return false
 	}

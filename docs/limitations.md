@@ -1296,6 +1296,17 @@ items: [ROADMAP.md](../ROADMAP.md).
   returned or stored) borrows it instead (as for any pointer type),
   so `image.Decode`'s result is used through the interface or an
   assertion that borrows it.
+  `image/gif` (T5): every decoded frame owns a copy of the global
+  color table (Go's frames without a transparent index share one
+  slice), so changing one frame's palette entry in place does not
+  change another frame's. `gif.Decode`, `DecodeAll` and `Encode`
+  borrow the reader, writer and image; the encoder buffers every
+  writer in 4096 bytes (Go writes a writer that has `Flush` and
+  `WriteByte` directly, then calls its `Flush`, as GBC also does), so
+  a writer that fails sees its writes in other chunks. A reader with
+  `ReadByte` is read one byte per `Read` (its `ReadByte` mutates it).
+  An empty, non-nil `GIF.Disposal` is the same as nil (Go reports
+  mismatched lengths).
 * `index/suffixarray` (M81 T1, lowered from Go 1.26.2; edits in the
   package comment; 0080 decisions 1-2): `New` copies its data (Go's
   index keeps the caller's slice), so writing `data` after `New`

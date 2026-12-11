@@ -561,6 +561,20 @@ README.md §Testing and `make help`. Fixture conventions:
   run's. `FuzzPNG`: arbitrary bytes through `png.Decode` and
   `image.DecodeConfig`, Go's image or error (inputs declaring more
   than 2^18 pixels skipped).
+  `TestStdDifferentialGIF` (T5, `stdlib_godiff_gif_test.go`):
+  image/testdata's GIFs through `gif.Decode`, `DecodeAll`,
+  `DecodeConfig`, `image.Decode` and `image.DecodeConfig` (frames'
+  bounds, palettes, Pix CRCs and strides, delays, disposals, loop
+  count, background), 23 truncated and 23 corrupted copies of each, a
+  reader without `ReadByte`; re-encoded with `EncodeAll`, a failing
+  writer; GBC-built animations (loop counts -1, 0, 3; global, copied,
+  prefix and local palettes; transparency; disposals; frames off the
+  origin; a wide stride) byte for byte and decoded back; `Encode` of
+  RGBA (FloydSteinberg, NumColors 1 to 300, a Quantizer, a Drawer,
+  bounds off the origin), Gray, Paletted, Plan9 and WebSafe images;
+  every encoder error: output equal to go run's. `FuzzGIF`: arbitrary
+  bytes through `gif.DecodeAll` and `image.DecodeConfig`, Go's frames
+  or error (screens over 2^18 pixels skipped).
 * `TestStdDifferentialSuffixarray` (M81 T1,
   `stdlib_godiff_suffixarray_test.go`): index/suffixarray lowered from
   Go's source; indexes over empty, nil, one-byte, small, repetitive,

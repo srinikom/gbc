@@ -61,6 +61,8 @@ type RGBA64Image interface {
 type Quantizer interface {
 	// Quantize appends up to cap(p) - len(p) colors to p and returns the
 	// updated palette suitable for converting m to a paletted image.
+	//
+	//gbc:param m=ref
 	Quantize(p color.Palette, m image.Image) color.Palette
 }
 
