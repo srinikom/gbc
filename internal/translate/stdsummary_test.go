@@ -112,11 +112,31 @@ func adHocStdSigs() map[string]*stdSig {
 			}
 			sort.Strings(names)
 			pkg := path // keys by import path (0031 decision 7)
+			// the package's owning closure types (type X *func(...),
+			// M99 T3's http.HandlerFunc) own their closure as *func does
+			ownTypes := map[string]bool{}
+			var parsed []*ast.File
 			for _, n := range names {
 				f, err := parser.ParseFile(fset, n, files[n], 0)
 				if err != nil {
 					continue
 				}
+				parsed = append(parsed, f)
+				for _, d := range f.Decls {
+					if gd, ok := d.(*ast.GenDecl); ok {
+						for _, sp := range gd.Specs {
+							if ts, ok := sp.(*ast.TypeSpec); ok {
+								if se, ok := ts.Type.(*ast.StarExpr); ok {
+									if _, ok := se.X.(*ast.FuncType); ok {
+										ownTypes[ts.Name.Name] = true
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			for _, f := range parsed {
 				for _, d := range f.Decls {
 					fd, ok := d.(*ast.FuncDecl)
 					if !ok || !fd.Name.IsExported() {
@@ -131,6 +151,9 @@ func adHocStdSigs() map[string]*stdSig {
 						se, own := fl.Type.(*ast.StarExpr)
 						if own {
 							_, own = se.X.(*ast.FuncType)
+						}
+						if id, ok := fl.Type.(*ast.Ident); ok && ownTypes[id.Name] {
+							own = true
 						}
 						for range max(1, len(fl.Names)) {
 							s.params = append(s.params, m)

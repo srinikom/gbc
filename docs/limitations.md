@@ -339,7 +339,8 @@ items: [ROADMAP.md](../ROADMAP.md).
   functions used as values or types with methods); since M91 one stored in a map is called
   through a mutable lookup (`m[k](x)`, not while the map is otherwise
   borrowed), and methods on them take `mut[F]` when they call the
-  closure, `ref[F]` otherwise (`http.HandlerFunc`-style adapters; such
+  closure, `ref[F]` otherwise (`http.HandlerFunc`-style adapters of the
+  program's own types; such
   a method cannot implement a shared library interface method such as
   `Error`, 0066 decisions 6 and 7; a method whose result closure
   captures the receiver consumes it; generic ones too since M94 T11,
@@ -1585,14 +1586,32 @@ items: [ROADMAP.md](../ROADMAP.md).
   empty values: check `u.User != nil` first); no `JoinPath`,
   `ResolveReference`, `URL.Parse`, `URL.JoinPath` or binary marshaling.
   `net/http` (M34 T3/T4): HTTP/1.1 without TLS, HTTP/2, compression,
-  `Hijacker`, server timeouts, `Shutdown` or `HandlerFunc` (register functions
-  with `HandleFunc`). Request bodies are read whole before the handler
+  `Hijacker`, server timeouts or `Shutdown`. Request bodies are read whole before the handler
   runs and bodies over 10 MiB are refused with 413; responses are
   buffered and sent when the handler returns (with `Content-Length`;
-  Go streams them chunked past 2 KiB). The functions registered for
-  one pattern with `HandleFunc` run one at a time (a `Handler` type
-  runs concurrently: guard its state with a mutex), and a handler that
-  requests its own route from the same server deadlocks. Patterns are
+  Go streams them chunked past 2 KiB). Since M99 T3 (0078 decision 3
+  (C)) `HandlerFunc` and `HandleFunc` take a thread-safe owning closure
+  `*func(sync, ...)`, which serves requests concurrently; a Go handler
+  literal that changes what it captures (a data race in Go once
+  requests overlap), or a value whose captures are not known, is
+  wrapped by the translator in `http.LockedHandlerFunc` and called
+  under its own lock: its requests run one at a time, and one that
+  requests its own route from the same server deadlocks (`gbc build
+  -explain` lists each as `note[divergence]`). A Go `func` parameter
+  passed on to `HandleFunc` or `http.HandlerFunc` does not translate
+  (its modes are Go's; write the handler as a literal or a named
+  function). `StripPrefix` and `AllowQuerySemicolons` lend the same
+  request with its URL swapped for the changed copy (put back when the
+  inner handler returns, not when it panics), and `MaxBytesHandler`
+  replaces its body: the inner handler's assignments to other `Request`
+  fields are seen by the outer one (Go hands it a shallow copy).
+  `TimeoutHandler` runs the inner handler on the request's goroutine
+  with a context cancelled at the time limit and answers 503 when the
+  handler returns (Go answers at the limit and leaves the handler
+  running): a handler that ignores its context delays the 503; its
+  writes after the limit fail with `ErrHandlerTimeout`, as Go's.
+  `ServeMux.Handler` hands out a route's handler behind a reference
+  count; a redirect, 405 or 404 handler has an empty pattern. Patterns are
   paths, subtrees (`/dir/`) and an optional method (`GET /x`); no
   hosts, `{wildcards}`, `PathValue` or path cleaning redirects. When
   `Serve`'s listener fails it closes the server's connections and

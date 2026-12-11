@@ -368,6 +368,12 @@ func (c *checker) conversion(e *ast.CallExpr, t *Type) TV {
 		return c.borrowConversion(e, a, x, t)
 	}
 	c.resolveEarly(t) // a conversion in a constant (0063 decision 1)
+	if ok, handled := c.ownSyncConv(a, x.Type, t, "conversion", true); handled {
+		if !ok {
+			return invalid
+		}
+		return TV{Mode: Value, Type: t} // F(&func(...) {...}) to a thread-safe owning closure type (0078 decision 3)
+	}
 	if u, xu := Under(t), Under(x.Type); u != nil && xu != nil && u.Kind == OwnFn &&
 		(xu.Kind == OwnFn && Identical(xu, u) || x.Type.Kind == Fn && SameSignature(x.Type, u) && c.IsFuncName(a)) {
 		return TV{Mode: Value, Type: t} // F(f): a defined owning closure type (0063 decision 7)

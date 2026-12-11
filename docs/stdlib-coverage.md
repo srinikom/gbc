@@ -5,7 +5,7 @@
 Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A function or method counts as provided when GBC's library (stdlib/_src) declares an exported function or method of the same name; this measures names, not behaviour (differential tests do that, docs/testing.md; per-function limits: docs/limitations.md). Methods are those a type declares itself (not promoted) and an interface's own methods; variables and constants are not counted.
 
 * Packages: GBC provides 123 of Go's 176 public packages (118 lowered library packages, 5 built into the compiler).
-* Functions and methods of the lowered packages: 2495 of 3339 (75%), not counting `syscall`.
+* Functions and methods of the lowered packages: 2501 of 3339 (75%), not counting `syscall`.
 * Out of scope by design: 11 packages; not provided yet: 43.
 
 ## Lowered packages
@@ -89,7 +89,7 @@ Measured against go1.26.2 (linux/amd64) by `scripts/stdcov` (`make stdcov`). A f
 | `mime/multipart` | 20 / 20 | 100% | 6 / 6 | 1 |
 | `mime/quotedprintable` | 5 / 5 | 100% | 2 / 2 | 0 |
 | `net` | 91 / 205 | 44% | 22 / 36 | 8 |
-| `net/http` | 73 / 150 | 49% | 16 / 30 | 0 |
+| `net/http` | 79 / 150 | 53% | 17 / 30 | 1 |
 | `net/http/cgi` | 4 / 4 | 100% | 1 / 1 | 0 |
 | `net/http/cookiejar` | 5 / 5 | 100% | 3 / 3 | 0 |
 | `net/http/fcgi` | 2 / 2 | 100% | 0 / 0 | 0 |
@@ -285,7 +285,7 @@ Go's exported functions and methods each lowered package does not declare.
 
 ### net/http
 
-`AllowQuerySemicolons`, `Client.CloseIdleConnections`, `Client.PostForm`, `ClientConn.Available`, `ClientConn.Close`, `ClientConn.Err`, `ClientConn.InFlight`, `ClientConn.Release`, `ClientConn.Reserve`, `ClientConn.RoundTrip`, `ClientConn.SetStateHook`, `CloseNotifier.CloseNotify`, `ConnState.String`, `CrossOriginProtection.AddInsecureBypassPattern`, `CrossOriginProtection.AddTrustedOrigin`, `CrossOriginProtection.Check`, `CrossOriginProtection.Handler`, `CrossOriginProtection.SetDenyHandler`, `Dir.Open`, `FS`, `File.Readdir`, `File.Stat`, `FileServer`, `FileServerFS`, `FileSystem.Open`, `HandlerFunc.ServeHTTP`, `Header.Write`, `Header.WriteSubset`, `Hijacker.Hijack`, `ListenAndServeTLS`, `MaxBytesHandler`, `NewCrossOriginProtection`, `NewFileTransport`, `NewFileTransportFS`, `NewRequestWithContext`, `NewResponseController`, `ParseTime`, `PostForm`, `ProtocolError.Is`, `Protocols.HTTP1`, `Protocols.HTTP2`, `Protocols.SetHTTP1`, `Protocols.SetHTTP2`, `Protocols.SetUnencryptedHTTP2`, `Protocols.String`, `Protocols.UnencryptedHTTP2`, `ProxyFromEnvironment`, `ProxyURL`, `Pusher.Push`, `Request.BasicAuth`, `Request.PathValue`, `Request.SetBasicAuth`, `Request.SetPathValue`, `Request.WriteProxy`, `Response.Location`, `ResponseController.EnableFullDuplex`, `ResponseController.Flush`, `ResponseController.Hijack`, `ResponseController.SetReadDeadline`, `ResponseController.SetWriteDeadline`, `ServeContent`, `ServeFile`, `ServeFileFS`, `ServeMux.Handler`, `ServeTLS`, `Server.ListenAndServeTLS`, `Server.RegisterOnShutdown`, `Server.ServeTLS`, `Server.SetKeepAlivesEnabled`, `Server.Shutdown`, `StripPrefix`, `TimeoutHandler`, `Transport.CancelRequest`, `Transport.Clone`, `Transport.CloseIdleConnections`, `Transport.NewClientConn`, `Transport.RegisterProtocol`
+`Client.CloseIdleConnections`, `Client.PostForm`, `ClientConn.Available`, `ClientConn.Close`, `ClientConn.Err`, `ClientConn.InFlight`, `ClientConn.Release`, `ClientConn.Reserve`, `ClientConn.RoundTrip`, `ClientConn.SetStateHook`, `CloseNotifier.CloseNotify`, `ConnState.String`, `CrossOriginProtection.AddInsecureBypassPattern`, `CrossOriginProtection.AddTrustedOrigin`, `CrossOriginProtection.Check`, `CrossOriginProtection.Handler`, `CrossOriginProtection.SetDenyHandler`, `Dir.Open`, `FS`, `File.Readdir`, `File.Stat`, `FileServer`, `FileServerFS`, `FileSystem.Open`, `Header.Write`, `Header.WriteSubset`, `Hijacker.Hijack`, `ListenAndServeTLS`, `NewCrossOriginProtection`, `NewFileTransport`, `NewFileTransportFS`, `NewRequestWithContext`, `NewResponseController`, `ParseTime`, `PostForm`, `ProtocolError.Is`, `Protocols.HTTP1`, `Protocols.HTTP2`, `Protocols.SetHTTP1`, `Protocols.SetHTTP2`, `Protocols.SetUnencryptedHTTP2`, `Protocols.String`, `Protocols.UnencryptedHTTP2`, `ProxyFromEnvironment`, `ProxyURL`, `Pusher.Push`, `Request.BasicAuth`, `Request.PathValue`, `Request.SetBasicAuth`, `Request.SetPathValue`, `Request.WriteProxy`, `Response.Location`, `ResponseController.EnableFullDuplex`, `ResponseController.Flush`, `ResponseController.Hijack`, `ResponseController.SetReadDeadline`, `ResponseController.SetWriteDeadline`, `ServeContent`, `ServeFile`, `ServeFileFS`, `ServeTLS`, `Server.ListenAndServeTLS`, `Server.RegisterOnShutdown`, `Server.ServeTLS`, `Server.SetKeepAlivesEnabled`, `Server.Shutdown`, `Transport.CancelRequest`, `Transport.Clone`, `Transport.CloseIdleConnections`, `Transport.NewClientConn`, `Transport.RegisterProtocol`
 
 ### net/http/httptest
 

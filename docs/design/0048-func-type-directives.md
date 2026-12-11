@@ -209,7 +209,12 @@ d. **Making one.** A value of type `func(P) R` converts to `func(sync,
    rejected at the literal with the reason (`... it assigns total, which
    the goroutines would share` / `... it captures counts (type
    rc[cell[map[string]int]]): rc handles are not thread-safe ...`).
-e. **Owning closures** are not thread-safe in this milestone:
+e. **Owning closures** are not thread-safe in this milestone
+   (amended by M99 T3: `*func(sync, ...)` exists, docs/design/0078
+   decision 3 (C); made only from an owning literal `&func(...) {...}`
+   checked as in d., or a named function; it lends a `func(sync, ...)`
+   and forgets to `*func(...)`; a `*func` value of unknown captures
+   does not convert):
    `*func(sync, ...)` is rejected (`an owning closure cannot be
    thread-safe yet`), and a `*func` value does not convert to `func(sync,
    ...)` (its body may update its environment on every call). A stored

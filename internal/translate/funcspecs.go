@@ -198,6 +198,9 @@ func (t *translator) specArgModes(call *ast.CallExpr) []mode {
 	if sp := t.specOf(call.Fun); sp != nil {
 		return sp.params
 	}
+	if tv, ok := t.info.Types[call.Fun]; ok && tv.IsType() {
+		return nil // a conversion F(f), not a call
+	}
 	if sp := t.namedSpec(t.typeOf(call.Fun)); sp != nil {
 		return sp.params // a value of a defined function type (0063 decision 7)
 	}
@@ -471,7 +474,7 @@ func (t *translator) argSpec(id ast.Expr) *fnSpec {
 // that keeps Go's modes because it is also used as a value elsewhere
 // (0048 decision 2), or "".
 func (t *translator) specValueHint(pos token.Pos, msg string) string {
-	if !funcArgRe.MatchString(msg) {
+	if m := stdOwnFnRe.FindStringSubmatch(msg); !funcArgRe.MatchString(msg) && (m == nil || stdOwnFnParams[m[1]] == nil) {
 		return ""
 	}
 	id, ok := unparen(t.outermostExprAt(pos)).(*ast.Ident)

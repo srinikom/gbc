@@ -1321,6 +1321,9 @@ func (c *checker) assign(e ast.Expr, tv TV, t *Type, ctx string) bool {
 	if tv.Type.Kind == Chan && t.Kind == Chan && tv.Type.Dir == ChanBoth && Identical(tv.Type.Elem, t.Elem) {
 		return true // chan T -> chan<- T / <-chan T (moves the handle)
 	}
+	if ok, handled := c.ownSyncConv(e, tv.Type, t, ctx, false); handled {
+		return ok // *func(sync, ...) made or forgotten (0078 decision 3)
+	}
 	if t.Kind == OwnFn && tv.Type.Kind == Fn && SameSignature(tv.Type, t) && c.IsFuncName(e) {
 		return true // named functions have no environment to own
 	}
@@ -1380,6 +1383,9 @@ func (c *checker) assign(e ast.Expr, tv TV, t *Type, ctx string) bool {
 // is bound to, which must be known), a named function (no environment),
 // or a method value borrowing a thread-safe receiver shared.
 func (c *checker) syncConv(e ast.Expr, tv TV, t *Type, ctx string) bool {
+	if u := Under(tv.Type); u != nil && u.Kind == OwnFn && u.SyncMark {
+		return true // a thread-safe owning closure lent (0078 decision 3)
+	}
 	if tv.Type.Kind == OwnFn {
 		c.errorf(e.Pos(), diag.Send, "cannot use %s (type %s) as type %s in %s: an owning closure may update its environment on every call, so it cannot be called from several goroutines (pass a function literal, a named function or a thread-safe func)", exprStr(e), tv.Type, t, ctx)
 		return false
@@ -1442,6 +1448,49 @@ func (c *checker) isValue(e ast.Expr, tv TV) bool {
 	return false
 }
 
+// ownSyncConv handles an owning closure type t whose thread safety
+// differs from that of the value e (type from), either type possibly
+// defined (docs/design/0078-os-net-http-slog-coverage.md decision 3 (C),
+// the owning form of 0048 decision 3): a *func(sync, ...) value forgets
+// its thread safety as a *func(...); a *func(sync, ...) is made only
+// from an owning function literal &func(...) {...}, whose captures the
+// borrow checker checks as 0048 decision 3d's (MakeClosure.Sync), or a
+// named function (no environment). Any other value is rejected: its
+// captures are not known. conv: a conversion, which may change between
+// defined types. handled is false when the rule does not apply.
+func (c *checker) ownSyncConv(e ast.Expr, from, to *Type, ctx string, conv bool) (ok, handled bool) {
+	fu, tu := Under(from), Under(to)
+	if fu == nil || tu == nil || tu.Kind != OwnFn || fu.Kind != OwnFn && fu.Kind != Fn {
+		return false, false
+	}
+	if !SameSignature(fu, tu) || fu.Kind == OwnFn && fu.SyncMark == tu.SyncMark {
+		return false, false
+	}
+	if !conv && from.Kind == Named && to.Kind == Named {
+		return false, false
+	}
+	if !tu.SyncMark {
+		if fu.Kind == Fn {
+			return false, false // a named function as *func: the other rules
+		}
+		return true, true // forgets the thread safety (0048 decision 3c)
+	}
+	if fu.Kind == Fn && c.IsFuncName(e) {
+		return true, true // no environment
+	}
+	if u, isU := unparen(e).(*ast.UnaryExpr); isU && u.Op == token.AND && fu.Kind == OwnFn {
+		if lit, isLit := unparen(u.X).(*ast.FuncLit); isLit {
+			c.info.SyncConvs[lit] = true
+			return true, true
+		}
+	}
+	if fu.Kind == Fn && !fu.SyncMark {
+		return false, false // a borrowing func: the other rules report it
+	}
+	c.errorf(e.Pos(), diag.Send, "cannot use %s (type %s) as type %s in %s: its captures are not known here, so it may not be safe to call from several goroutines at once (pass an owning function literal &func(...) {...}, a named function or a thread-safe *func)", exprStr(e), from, to, ctx)
+	return false, true
+}
+
 // ownFnAssignable is Go's assignability between an unnamed owning
 // closure type *func(...) and a defined type with that underlying type
 // (type F *func(...), 0063 decision 7): identical underlying types, one
@@ -1474,11 +1523,13 @@ func ownFnAssignable(from, to *Type) bool {
 func Coercible(from, to *Type) bool {
 	switch {
 	case from.Kind == OwnFn && to.Kind == Fn:
-		return !to.SyncMark && SameSignature(from, to)
+		// a thread-safe owning closure lends a thread-safe func
+		// (0078 decision 3)
+		return (!to.SyncMark || from.SyncMark) && SameSignature(from, to)
 	case from.Kind == Named && Under(from) != nil && Under(from).Kind == OwnFn && to.Kind == Fn:
 		// a value of a defined owning closure type lent to a func
 		// parameter (0072 decision 7o)
-		return !to.SyncMark && SameSignature(Under(from), to)
+		return (!to.SyncMark || Under(from).SyncMark) && SameSignature(Under(from), to)
 	case from.Kind == Fn && to.Kind == Fn && from.SyncMark && !to.SyncMark:
 		return SameSignature(from, to) // forgets the thread-safety (0048 decision 3c)
 	case from.Kind == MutRef && to.Kind == Ref:

@@ -53,8 +53,19 @@ tasks:
       - "run fixture (gocompat): a HandlerFunc literal writing a captured counter is accepted and its calls serialized (the lock fallback); output equal to go run"
       - "make sanitize and make tsan on the run fixture"
       - "re-run julienschmidt/httprouter and gorilla/mux and record each one's next blocker in progress/M99 and docs/ecosystem.md"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent (lane b)
+    since: 2026-12-10
+    evidence:
+      - "0078 decision 3 (C): docs/limitations.md net/http paragraph (HandlerFunc/HandleFunc take *func(sync, ...); handlers that are not thread-safe wrapped in http.LockedHandlerFunc, requests serialized); -explain lists each as note[divergence] (internal/translate/diverge.go; seen on testdata/run/http_handlerfunc_locked.go, 3 notes)"
+      - "gbcsyntax: testdata/gbcsyntax/run/sync_owning_funcs.go (golden equal to go run of the recorded Go program), fail/sync_owning_funcs.go and fail/sync_owning_funcs_types.go; go test ./internal/driver -run 'TestGBCSyntax' ok (all GBC-syntax fixtures)"
+      - "run fixture testdata/run/http_handlerfunc.go (gocompat): middleware over ServeMux with 8 concurrent clients, HandlerFunc as Handler and called as f(w, r), StripPrefix, MaxBytesHandler, TimeoutHandler 503, AllowQuerySemicolons, ServeMux.Handler; TestRunFixtures (both runtimes) and TestGoCompat ok"
+      - "fail fixtures: testdata/translate/fail/http_handlerfunc.go (request kept in a global, goroutine capturing w; 0050's messages), testdata/gbcsyntax/fail/sync_owning_funcs.go (literal writing a captured counter: 'it changes n, which the goroutines calling it would share'); TestTranslateFail ok"
+      - "run fixture testdata/run/http_handlerfunc_locked.go (gocompat): handlers writing a captured counter/map/slice accepted through LockedHandlerFunc; output equal to go run"
+      - "GBC_SANITIZE=1 and GBC_SANITIZE=thread go test ./internal/driver -run 'TestRunFixtures/(http_handlerfunc|http_handlerfunc_locked)$|TestGBCSyntaxRunFixtures/sync_owning_funcs$' ok (narrowed per human 2026-12-10)"
+      - "corpus: julienschmidt/httprouter and gorilla/mux re-run (GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1); no HandlerFunc error left, statuses unchanged; next blockers in docs/ecosystem.md M99 re-runs T3 and progress/M99"
+      - "checks: make fmt-check, go vet ./..., genroadmap -check ok; go test ./internal/types ./internal/borrow ./internal/translate ./stdlib/lower ok (TestStdSummaries oracle taught type X *func); driver TestStdDifferentialHTTP*, TestRunFixtures/(http_*|net_*), TestGoCompat http fixtures, TestNoGCDependencies ok; scripts/stdcov refreshed docs/stdlib-coverage.md"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T4
     description: "0078 decision 4 (first half): os File.Readdir, Readdirnames, ReadFrom, WriteTo, Chdir, Chmod, Chown; Pipe; Expand, ExpandEnv, Clearenv, UserCacheDir, UserConfigDir, SameFile, IsPathSeparator, IsTimeout, NewSyscallError, SyscallError.Timeout"
     deps: []

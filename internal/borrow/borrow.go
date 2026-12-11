@@ -299,6 +299,11 @@ func (c *funcChecker) checkSyncConvs() {
 					c.errorf(mc.Pos, diag.Send, "cannot use this function literal as a thread-safe func (%s): %s", syncTypeOf(mc.Type), why)
 				}
 			}
+			if mc, ok := as.Src.(*ir.MakeClosure); ok && mc.Sync && mc.Owned {
+				if why := c.syncOwnEnvWhy(mc); why != "" {
+					c.errorf(mc.Pos, diag.Send, "cannot use this function literal as a thread-safe owning closure (%s): %s", syncTypeOf(mc.Type), why)
+				}
+			}
 		}
 	}
 	for _, sc := range c.fn.SyncChecks {
@@ -319,8 +324,46 @@ func (c *funcChecker) checkSyncConvs() {
 	}
 }
 
+// syncOwnEnvWhy explains why the owning closure env, converted to a
+// thread-safe *func(sync, ...) (0078 decision 3 (C), the owning form of
+// 0048 decision 3d), cannot be called from several goroutines at once,
+// or returns "". Its captures were moved or copied into its environment
+// (Ops); the body may only read them (Mut, from ir.captureWrites), and
+// each must be thread-safe: Sync, since every caller reads it, and Send,
+// since the closure is dropped by whichever goroutine owns it last. A
+// captured func value is an owning closure (a borrowing one cannot be
+// captured by an owning closure), which the body may call only if it is
+// itself thread-safe (otherwise the call is exclusive: Mut).
+func (c *funcChecker) syncOwnEnvWhy(env *ir.MakeClosure) string {
+	for i, o := range env.Ops {
+		name := "a captured value"
+		if o.Place.Local >= 0 && int(o.Place.Local) < len(c.fn.Locals) {
+			name = c.placeName(o.Place)
+		}
+		t := o.Type
+		if i < len(env.Mut) && env.Mut[i] {
+			if types.IsFunc(t) {
+				return fmt.Sprintf("it calls %s, which is not thread-safe (its calls may update what it captures)", name)
+			}
+			return fmt.Sprintf("it changes %s, which the goroutines calling it would share (use a mutex or an atomic)", name)
+		}
+		if !types.ThreadSafe(t) {
+			return fmt.Sprintf("it captures %s (type %s): %s", name, t, types.NotSyncWhy(t))
+		}
+	}
+	return ""
+}
+
 // syncTypeOf spells the thread-safe form of function type t.
 func syncTypeOf(t *types.Type) string {
+	if t != nil && t.Kind == types.OwnFn {
+		if t.SyncMark {
+			return t.String()
+		}
+		u := *t
+		u.SyncMark = true
+		return u.String()
+	}
 	if t == nil || t.Kind != types.Fn {
 		return "func(sync, ...)"
 	}

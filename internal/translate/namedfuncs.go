@@ -25,6 +25,23 @@ func (t *translator) namedFuncType(ty types.Type) bool {
 	return ok
 }
 
+// stdOwnFnTypes are the library's defined function types that GBC
+// declares as owning closures: a function literal converted to one, or
+// passed for a parameter of one, is an owning closure &func(...) {...}
+// (http.HandlerFunc: a thread-safe owning closure *func(sync, ...),
+// docs/design/0078-os-net-http-slog-coverage.md decision 3 (C)); its
+// parameter modes are namedSpec's and callbacks.go's stdOwnFnParams.
+var stdOwnFnTypes = map[string]bool{"net/http.HandlerFunc": true}
+
+// stdOwnFnType reports whether ty is one of stdOwnFnTypes.
+func stdOwnFnType(ty types.Type) bool {
+	n, ok := ty.(*types.Named)
+	if !ok || n.Obj().Pkg() == nil {
+		return false
+	}
+	return stdOwnFnTypes[n.Obj().Pkg().Path()+"."+n.Obj().Name()]
+}
+
 // contextType is the type Go converts expression e to where it is used:
 // the variable, field, element, parameter or result it is assigned to,
 // or the type of a conversion; nil where there is none.
@@ -148,7 +165,8 @@ func (t *translator) ownsCaptureOf(fl *ast.FuncLit, id *ast.Ident) bool {
 		}
 		break
 	}
-	return t.namedFuncType(t.contextType(n.(ast.Expr)))
+	ct := t.contextType(n.(ast.Expr))
+	return t.namedFuncType(ct) || stdOwnFnType(ct)
 }
 
 // namedSpec is the func spec of a defined function type of a translated
@@ -157,6 +175,11 @@ func (t *translator) ownsCaptureOf(fl *ast.FuncLit, id *ast.Ident) bool {
 // works on the caller's value; other parameters keep Go's modes. nil
 // for other types, and when every parameter keeps its mode.
 func (t *translator) namedSpec(ty types.Type) *fnSpec {
+	if stdOwnFnType(ty) {
+		// a library owning closure type: http.HandlerFunc lends the
+		// writer and the request mutably (0078 decision 3)
+		return &fnSpec{params: []mode{mMut, mMut}}
+	}
 	if !t.namedFuncType(ty) {
 		return nil
 	}

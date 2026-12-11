@@ -46,8 +46,8 @@ func (b *builder) bindFunc(dst Place, rv Rvalue) {
 // shared use: e names a variable bound once to a borrowing closure whose
 // captures are all shared.
 func (b *builder) sharedCall(e ast.Expr) bool {
-	if t := b.info.TypeOf(e); t != nil && t.Kind == types.Fn && t.SyncMark {
-		return true // a thread-safe function value (0048 decision 3a)
+	if t := types.Under(b.info.TypeOf(e)); t != nil && (t.Kind == types.Fn || t.Kind == types.OwnFn) && t.SyncMark {
+		return true // a thread-safe function value (0048 decision 3a), owning too (0078 decision 3)
 	}
 	if v := b.prog.fnPtrRoot(e, 0); v != nil {
 		return true // a function pointer read from a package-level variable (0013, M91)

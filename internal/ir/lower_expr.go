@@ -99,9 +99,11 @@ func (b *builder) exprTo(e ast.Expr, t *types.Type) Operand {
 		b.syncCheck(e)
 	}
 	if t != nil && t.Kind == types.Fn && (et.Kind == types.OwnFn || et.Kind == types.Named && types.Under(et).Kind == types.OwnFn) {
-		// borrow an owning closure as a func value
+		// borrow an owning closure as a func value; a thread-safe one
+		// only ever reads its environment, so the borrow is shared
+		// (0078 decision 3)
 		tmp := b.temp(t, e.Pos())
-		b.assign(Place{Local: tmp}, &FnBorrow{Place: b.placeOrTemp(e), Pos: e.Pos()}, true, e.Pos())
+		b.assign(Place{Local: tmp}, &FnBorrow{Place: b.placeOrTemp(e), Pos: e.Pos(), Shared: types.Under(et).SyncMark}, true, e.Pos())
 		return placeOp(Place{Local: tmp}, t)
 	}
 	if t != nil && t.Kind == types.OwnFn && et.Kind == types.Fn {
@@ -743,6 +745,8 @@ func (b *builder) call(e *ast.CallExpr) Rvalue {
 			op = b.argTo(a, types.NewMutRef(from.Elem))
 		} else if types.Identical(types.Under(from), types.Under(ci.Conv)) {
 			op = b.expr(a) // ownership transfers through the conversion
+		} else if fu, tu := types.Under(from), types.Under(ci.Conv); fu.Kind == types.OwnFn && tu.Kind == types.OwnFn {
+			op = b.expr(a) // to or from a thread-safe owning closure type: the closure moves (0078 decision 3)
 		} else if fu, tu := types.Under(from), types.Under(ci.Conv); fu.Kind == types.Box && tu.Kind == types.Box {
 			op = b.expr(a) // (*L)(p): the box moves and is retyped (0072 decision 7h)
 		} else if from.Kind == types.Ref || from.Kind == types.MutRef {

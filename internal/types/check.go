@@ -993,10 +993,9 @@ func (c *checker) typ(e ast.Expr) *Type {
 	case *ast.StarExpr:
 		elem := c.typ(e.X)
 		if elem.Kind == Fn {
-			if elem.SyncMark {
-				c.errorf(e.Pos(), diag.Unsupported, "*%s: an owning closure cannot be thread-safe yet (docs/design/0048-func-type-directives.md decision 3e); use a borrowing func(sync, ...) parameter", elem)
-				return TInvalid
-			}
+			// *func(sync, ...): a thread-safe owning closure
+			// (docs/design/0078-os-net-http-slog-coverage.md decision
+			// 3 (C), amending 0048 decision 3e)
 			return WithOwned(elem, true)
 		}
 		if IsIface(elem) {

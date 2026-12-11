@@ -333,6 +333,35 @@ returns (the handler borrows the request and response, so GBC waits
 for it rather than leaving it running as Go does): a handler that
 ignores its context delays the 503 (docs/limitations.md).
 
+**Implemented (M99 T3, 2026-12-10).** Checker: `*func(sync, ...)` is
+accepted (internal/types `ownSyncConv`): made from an owning literal
+`&func(...) {...}` (recorded in `SyncConvs`; the borrow checker's
+`syncOwnEnvWhy` rejects a capture the body writes, takes, mutably
+borrows, moves or calls exclusively, and one that is not thread-safe,
+with 0048 3d's messages) or a named function; any other `*func` value
+is rejected ("its captures are not known here"); it forgets to
+`*func(...)`, lends `func(sync, ...)` (a shared `FnBorrow`) and its
+calls are shared (`CallValue.Shared`, also through a `ref` of a defined
+type). `net/http`: `type HandlerFunc *func(sync, w mut[ResponseWriter],
+r mut[Request])` with a `ref` receiver `ServeHTTP`; `HandleFunc` takes
+a `HandlerFunc`; `LockedHandlerFunc(f *func(...)) HandlerFunc` (GBC) is
+the fallback, a thread-safe literal holding `mutex(f)`.
+`handlers_gbc.go`: `StripPrefix`, `MaxBytesHandler`,
+`AllowQuerySemicolons`, `TimeoutHandler`, `ErrHandlerTimeout`,
+`ServeMux.Handler`. Translator: `http.HandlerFunc` is a library owning
+closure type (`stdOwnFnTypes`: literals in its context are `&func`,
+calls lend `mut` writer and request); a checker rejection of a handler
+as not thread-safe is repaired by wrapping it in
+`http.LockedHandlerFunc` (lockedhandlers.go), listed by `-explain` as
+`note[divergence]`. Not done: a Go `func` parameter passed on to
+`HandleFunc`/`HandlerFunc` keeps Go's modes and does not translate
+(docs/limitations.md). Decision (default taken under the human's
+delegation of 2026-12-10, pending review): the wrappers lend the same
+request with the URL swapped (or the body replaced) for the inner call
+instead of a shallow copy, since a GBC `Request` owns its body and
+header; `TimeoutHandler` checks its context on each `Write` of the
+buffered writer.
+
 ### 4. `os` file, environment and process-free members — Decided (delegated)
 
 `File.Readdir`, `File.Readdirnames`, `File.ReadFrom`, `File.WriteTo`,

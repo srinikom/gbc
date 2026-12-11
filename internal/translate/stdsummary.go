@@ -53,6 +53,29 @@ func stdSummary(path string) *Summary {
 	at := map[string]int{}
 	recvDeps := map[string][]string{}
 	var hidden []FuncSummary // unexported methods (recvResult only)
+	// the package's defined owning closure types (type HandlerFunc
+	// *func(sync, ...)): a parameter of one owns its closure, as a
+	// *func(...) parameter does
+	ownTypes := map[string]bool{}
+	for _, n := range names {
+		f, err := parser.ParseFile(token.NewFileSet(), n, files[n], parser.SkipObjectResolution)
+		if err != nil {
+			continue
+		}
+		for _, d := range f.Decls {
+			if gd, ok := d.(*ast.GenDecl); ok {
+				for _, sp := range gd.Specs {
+					if ts, ok := sp.(*ast.TypeSpec); ok {
+						if se, ok := ts.Type.(*ast.StarExpr); ok {
+							if _, fn := se.X.(*ast.FuncType); fn {
+								ownTypes[ts.Name.Name] = true
+							}
+						}
+					}
+				}
+			}
+		}
+	}
 	for _, n := range names {
 		f, err := parser.ParseFile(fset, n, files[n], parser.SkipObjectResolution|parser.ParseComments) // comments: //gbc:shared arc (sharedArcDoc)
 		if err != nil {
@@ -77,6 +100,15 @@ func stdSummary(path string) *Summary {
 				key := funcKey(d)
 				fs := FuncSummary{Key: key, Sig: funcSig(d)}
 				fs.Params, fs.Recv = declModes(d)
+				i := 0
+				for _, fl := range d.Type.Params.List {
+					for range max(1, len(fl.Names)) {
+						if id, ok := fl.Type.(*ast.Ident); ok && ownTypes[id.Name] && i < len(fs.Params) {
+							fs.Params[i] = "ownfunc"
+						}
+						i++
+					}
+				}
 				fs.Unsupported = unsupportedDoc(d)
 				var rdeps []string
 				fs.RecvResult, fs.RecvBorrow, rdeps = gbcRecvResult(d)

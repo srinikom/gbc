@@ -129,6 +129,11 @@ func (t *translator) generate() []*rendered {
 			}
 			return true
 		})
+		for _, e := range sortedByPos(t.lockedHandlers) {
+			if t.fileIndex(e.Pos()) == t.fileIndex(f.Pos()) {
+				t.genLockedHandler(e)
+			}
+		}
 		for _, g := range sortedByPos(t.goClones) {
 			names := t.goClones[g]
 			if t.fileIndex(g.Pos()) == t.fileIndex(f.Pos()) {
@@ -1487,7 +1492,7 @@ func (t *translator) escapingLit(lit ast.Expr) bool {
 	if t.lentArg(e) {
 		return false // lent to a parameter that only calls it (0072 decision 7o)
 	}
-	if t.namedFuncType(t.contextType(e)) {
+	if ct := t.contextType(e); t.namedFuncType(ct) || stdOwnFnType(ct) {
 		return true // a value of a defined function type owns its closure (0063 decision 7)
 	}
 	switch p := t.parent[n].(type) {

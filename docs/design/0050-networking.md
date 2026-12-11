@@ -251,7 +251,8 @@ New packages only; no existing program changes meaning. Programs using
 the subset build with `gbc build` after `gbc translate` (or directly,
 in Go-source mode). Differences from Go, all in `docs/limitations.md`:
 no TLS/HTTP/2/compression; fully buffered request and response bodies;
-`HandleFunc` handlers of one route run one at a time; `Close` releases
+`HandleFunc` handlers of one route run one at a time (since M99 T3
+only those that are not thread-safe: 0078 decision 3 (C)); `Close` releases
 the descriptor at destruction; no DNS (numeric hosts and `localhost`);
 no deadlines; no network poller (a thread per blocked connection).
 
@@ -282,7 +283,9 @@ no deadlines; no network poller (a thread per blocked connection).
 * Streaming request and response bodies (`Request[a]` borrowing the
   connection's reader; `Flusher`).
 * Unlocked `HandleFunc` handlers once M58 marks function types
-  thread-safe.
+  thread-safe. Done in M99 T3: `HandlerFunc` is a thread-safe owning
+  closure `*func(sync, ...)` (0078 decision 3 (C)); a handler that is
+  not thread-safe keeps this lock through `LockedHandlerFunc`.
 * DNS resolution (libc's `getaddrinfo` blocks; it would run with the
   handoff).
 

@@ -67,7 +67,4 @@ func ifaceMethodValue(g ref[getter]) {
 	_ = k
 }
 
-// owning closures cannot be thread-safe yet
-var stored *func(sync, i int) // ERROR unsupported "*func(sync, int): an owning closure cannot be thread-safe yet"
-
 func main() {}

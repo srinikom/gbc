@@ -20,20 +20,38 @@ import (
 // read from the GBC diagnostic, so the literal matches the library
 // exactly; GBC checks the body against the borrowed parameters.
 
+// stdOwnFnRe matches a function value used or converted as one of the
+// library's defined owning closure types (stdOwnFnTypes), whose
+// parameter modes stdOwnFnParams gives.
+var stdOwnFnRe = regexp.MustCompile(`^cannot (?:use .* as|convert .* to) type ([A-Za-z_][A-Za-z_0-9.]*)(?: in |$)`)
+
+// stdOwnFnParams are the GBC parameter types of stdOwnFnTypes, as the
+// checker spells them (http.HandlerFunc is *func(sync, w
+// mut[ResponseWriter], r mut[Request]), 0078 decision 3).
+var stdOwnFnParams = map[string][]string{
+	"http.HandlerFunc": {"mut[http.ResponseWriter]", "mut[http.Request]"},
+}
+
 var funcArgRe = regexp.MustCompile(`^cannot use .* \(type \*?func\(.*\)(?: .*)?\) as type \*?func\((.*?)\)(?: .*)? in argument to `)
 
 // callbackRepair handles "cannot use F (type func(...)) as type
 // func(ref[T], ...) in argument to ..." for F a function literal or a
 // variable bound to one; it reports whether parameter modes changed.
 func (t *translator) callbackRepair(pos token.Pos, msg string) bool {
-	m := funcArgRe.FindStringSubmatch(msg)
-	if m == nil {
+	var want []string
+	if m := stdOwnFnRe.FindStringSubmatch(msg); m != nil && stdOwnFnParams[m[1]] != nil {
+		want = stdOwnFnParams[m[1]] // a library owning closure type (namedfuncs.go)
+	} else if m := funcArgRe.FindStringSubmatch(msg); m != nil {
+		want = splitTopLevel(m[1])
+	} else {
 		return false
 	}
-	want := splitTopLevel(m[1])
 	e := t.outermostExprAt(pos)
 	if e == nil {
 		return false
+	}
+	if c, ok := unparen(e).(*ast.CallExpr); ok && t.stdOwnFnConv(c) {
+		e = c.Args[0] // http.HandlerFunc(f): the converted value
 	}
 	lit := t.litOf(e)
 	if lit == nil {
@@ -216,6 +234,9 @@ func (t *translator) onlyLibraryArgs(fn *types.Func) bool {
 			if !isCall || call.Fun == e {
 				ok = false
 				return false
+			}
+			if t.stdOwnFnConv(call) {
+				return true // http.HandlerFunc(fn): the library's type
 			}
 			if callee := t.calleeFunc(call); callee == nil || t.funcs[callee] != nil {
 				ok = false
@@ -410,4 +431,14 @@ func (t *translator) litArgModes(call *ast.CallExpr) []mode {
 		return nil
 	}
 	return ms
+}
+
+// stdOwnFnConv reports whether call converts to one of the library's
+// defined owning closure types (stdOwnFnTypes: http.HandlerFunc(f)).
+func (t *translator) stdOwnFnConv(call *ast.CallExpr) bool {
+	if len(call.Args) != 1 {
+		return false
+	}
+	tv, ok := t.info.Types[call.Fun]
+	return ok && tv.IsType() && stdOwnFnType(tv.Type)
 }

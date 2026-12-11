@@ -34,6 +34,10 @@ func (t *translator) repair(outs []*rendered, ds []gbcDiag) bool {
 			changed = true // x = x[a:b] / x, y = f(x, y): owner and view (ownersplit.go)
 			continue
 		}
+		if t.lockedHandlerRepair(t.goPos(outs, d.file, d.off), d.msg) {
+			changed = true // http.LockedHandlerFunc (lockedhandlers.go)
+			continue
+		}
 		if t.callbackRepair(t.goPos(outs, d.file, d.off), d.msg) {
 			changed = true
 			continue

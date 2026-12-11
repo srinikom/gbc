@@ -496,6 +496,9 @@ type translator struct {
 
 	// repair decisions (persist across rounds)
 	clones map[ast.Expr]bool
+	// lockedHandlers: values for an http.HandlerFunc that are not
+	// thread-safe, wrapped in http.LockedHandlerFunc (lockedhandlers.go)
+	lockedHandlers map[ast.Expr]bool
 	// truncs: s = s[:hi] / return s[:hi] of an owned slice of owning
 	// elements, written slices.Delete(s, hi, len(s)) (sliceops.go)
 	truncs map[*ast.SliceExpr]bool

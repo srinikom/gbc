@@ -263,6 +263,37 @@ func (b *builder) finishLandings(pos token.Pos) {
 // the weakest reference type its uses allow: mut[T] if the body writes,
 // mutably borrows, takes from, calls or moves the variable, else ref[T].
 func inferCaptureModes(fn *Func) {
+	mut := captureWrites(fn)
+	for _, id := range fn.Captures {
+		if !mut[id] {
+			l := fn.Locals[id]
+			l.Type = types.NewRawRef(l.Type.Elem, false)
+		}
+	}
+	// self-calls pass the capture parameters with their final types
+	for _, bl := range fn.Blocks {
+		for _, s := range bl.Stmts {
+			var rv Rvalue
+			switch s := s.(type) {
+			case *Assign:
+				rv = s.Src
+			case *Eval:
+				rv = s.Src
+			}
+			if c, ok := rv.(*Call); ok {
+				for i := 0; i < c.Self; i++ {
+					c.Args[i].Type = fn.Locals[c.Args[i].Place.Local].Type
+				}
+			}
+		}
+	}
+}
+
+// captureWrites reports the locals of fn that its body writes, mutably
+// borrows, takes from, calls exclusively or moves (for the capture
+// parameters: those a borrowing closure captures mutably, and those that
+// keep an owning closure from being thread-safe, 0078 decision 3).
+func captureWrites(fn *Func) map[LocalID]bool {
 	mut := map[LocalID]bool{}
 	mark := func(p Place) { mut[p.Local] = true }
 	op := func(o Operand) {
@@ -363,29 +394,7 @@ func inferCaptureModes(fn *Func) {
 			}
 		}
 	}
-	for _, id := range fn.Captures {
-		if !mut[id] {
-			l := fn.Locals[id]
-			l.Type = types.NewRawRef(l.Type.Elem, false)
-		}
-	}
-	// self-calls pass the capture parameters with their final types
-	for _, bl := range fn.Blocks {
-		for _, s := range bl.Stmts {
-			var rv Rvalue
-			switch s := s.(type) {
-			case *Assign:
-				rv = s.Src
-			case *Eval:
-				rv = s.Src
-			}
-			if c, ok := rv.(*Call); ok {
-				for i := 0; i < c.Self; i++ {
-					c.Args[i].Type = fn.Locals[c.Args[i].Place.Local].Type
-				}
-			}
-		}
-	}
+	return mut
 }
 
 // liftLit lowers a function literal to its own IR function (once).
@@ -404,10 +413,17 @@ func (b *builder) makeClosure(e *ast.FuncLit, owned bool, t *types.Type) *MakeCl
 	lit := b.info.Lits[e]
 	fn := b.liftLit(lit)
 	mc := &MakeClosure{Fn: fn, Owned: owned, Type: t, Pos: e.Pos(), Sync: b.info.SyncConvs[e]}
+	var writes map[LocalID]bool
+	if owned && mc.Sync {
+		writes = captureWrites(fn) // a thread-safe owning closure (0078 decision 3)
+	}
 	for i, v := range lit.Captures {
 		p := b.varPlaceOf(v)
 		if owned {
 			mc.Ops = append(mc.Ops, placeOp(p, v.Type))
+			if mc.Sync {
+				mc.Mut = append(mc.Mut, writes[fn.Captures[i]])
+			}
 			continue
 		}
 		mc.Places = append(mc.Places, p)

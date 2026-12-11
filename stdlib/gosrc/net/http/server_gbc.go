@@ -33,16 +33,32 @@ type Handler interface {
 	ServeHTTP(w mut[ResponseWriter], r mut[Request])
 }
 
-// funcHandler is a function registered with HandleFunc. Calling an
-// owning closure is an exclusive use (0004), so the calls of one
-// route's function are serialized.
-type funcHandler struct {
-	f mutex[*func(w mut[ResponseWriter], r mut[Request])]
+// The HandlerFunc type is an adapter to allow the use of ordinary
+// functions as HTTP handlers. GBC: a thread-safe owning closure
+// (docs/design/0078-os-net-http-slog-coverage.md decision 3 (C)): its
+// captures are moved in and only read, all thread-safe, so one
+// HandlerFunc serves every connection at once. A function that is not
+// thread-safe (it changes what it captures, or its captures are not
+// known) becomes a HandlerFunc through LockedHandlerFunc, whose calls
+// are serialized.
+type HandlerFunc *func(sync, w mut[ResponseWriter], r mut[Request])
+
+// ServeHTTP calls f(w, r).
+func (f ref[HandlerFunc]) ServeHTTP(w mut[ResponseWriter], r mut[Request]) {
+	(*f)(w, r)
 }
 
-func (h ref[funcHandler]) ServeHTTP(w mut[ResponseWriter], r mut[Request]) {
-	g := h.f.Lock()
-	(*g)(w, r)
+// LockedHandlerFunc (GBC) makes a HandlerFunc of an owning closure that
+// is not thread-safe: each call holds the closure's own lock, so its
+// calls are serialized (0050 decision 8; 0078 decision 3 (C)'s
+// fallback, which gbc translate writes for such a Go handler and lists
+// in -explain). A handler that calls back into itself deadlocks.
+func LockedHandlerFunc(f *func(w mut[ResponseWriter], r mut[Request])) HandlerFunc {
+	m := mutex(f)
+	return HandlerFunc(&func(w mut[ResponseWriter], r mut[Request]) {
+		g := m.Lock()
+		(*g)(w, r)
+	})
 }
 
 // notFoundHandler replies 404.
@@ -161,8 +177,12 @@ func (mux ref[ServeMux]) Handle(pattern ref[string], handler Handler) {
 }
 
 // HandleFunc registers the handler function for the given pattern.
-func (mux ref[ServeMux]) HandleFunc(pattern ref[string], handler *func(w mut[ResponseWriter], r mut[Request])) {
-	var h Handler = new(funcHandler{f: mutex(handler)})
+// GBC: a HandlerFunc (thread-safe, or LockedHandlerFunc's).
+func (mux ref[ServeMux]) HandleFunc(pattern ref[string], handler HandlerFunc) {
+	if handler == nil {
+		panic("http: nil handler")
+	}
+	var h Handler = new(handler)
 	mux.register(pattern, arc(h))
 }
 
@@ -188,7 +208,7 @@ func Handle(pattern ref[string], handler Handler) {
 
 // HandleFunc registers the handler function for the given pattern in
 // DefaultServeMux.
-func HandleFunc(pattern ref[string], handler *func(w mut[ResponseWriter], r mut[Request])) {
+func HandleFunc(pattern ref[string], handler HandlerFunc) {
 	DefaultServeMux.HandleFunc(pattern, handler)
 }
 
@@ -202,6 +222,15 @@ func (mux ref[ServeMux]) ServeHTTP(w mut[ResponseWriter], r mut[Request]) {
 		w.WriteHeader(StatusBadRequest)
 		return
 	}
+	h, _ := mux.Handler(r)
+	h.ServeHTTP(w, r)
+}
+
+// Handler returns the handler to use for the given request, consulting
+// r.Method and r.URL.Path, and the pattern that matched it (empty for a
+// redirect, a 405 or a 404 handler). GBC: a route's handler is shared
+// with the mux, handed out behind a reference count.
+func (mux ref[ServeMux]) Handler(r ref[Request]) (Handler, string) {
 	path := clone(r.URL.Path)
 	g := mux.routes.RLock()
 	best := -1
@@ -231,8 +260,7 @@ func (mux ref[ServeMux]) ServeHTTP(w mut[ResponseWriter], r mut[Request]) {
 					u += "?" + r.URL.RawQuery
 				}
 				g.RUnlock()
-				Redirect(w, r, &u, StatusTemporaryRedirect)
-				return
+				return RedirectHandler(&u, StatusTemporaryRedirect), ""
 			}
 		}
 	}
@@ -240,17 +268,14 @@ func (mux ref[ServeMux]) ServeHTTP(w mut[ResponseWriter], r mut[Request]) {
 		g.RUnlock()
 		if methodMismatch {
 			sortStrings(mut(allow))
-			al := strings.Join(allow[:], &", ")
-			w.Header().Set(&"Allow", &al)
-			Error(w, &"Method Not Allowed", StatusMethodNotAllowed)
-			return
+			return new(methodNotAllowed{allow: strings.Join(allow[:], &", ")}), ""
 		}
-		NotFound(w, r)
-		return
+		return NotFoundHandler(), ""
 	}
 	h := clone((*g)[best].h)
+	pattern := clone((*g)[best].pattern)
 	g.RUnlock()
-	h.ServeHTTP(w, r)
+	return new(sharedHandler{h: h}), pattern
 }
 
 func moreSpecific(a ref[muxEntry], b ref[muxEntry]) bool {

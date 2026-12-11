@@ -433,6 +433,17 @@ resolve); the status is unchanged and the manifest is not edited.
 |---|---|---|---|---|
 | `google/uuid` | blocked:translate, tests blocked:reflect | unchanged | `node.go:12` cannot tell what `nodeMu` protects (package variables `ifname`, `nodeID`, `interfaces`, `clockSeq`, `rander` written in callees under `nodeMu`/`timeMu`); behind it, `node_net.go:29` returns `ifs.HardwareAddr` from the package-level cache ("cannot move out of ifs.HardwareAddr, which is behind a reference": GBC copies it with `//gbc:clone` where Go shares it; the named-to-unnamed `[]byte` result itself translates, maintenance 2026-12-10) | M98 |
 
+**T3 (thread-safe HandlerFunc, 2026-12-10).** `GBC_ECOSYSTEM=1
+GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run
+'TestEcosystem$/modules/github.com_(julienschmidt_httprouter|gorilla_mux)$'`:
+neither reports an `http.HandlerFunc` error any more; both statuses
+are unchanged and the manifest is not edited.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `julienschmidt/httprouter` | blocked:translate, tests blocked:reflect | unchanged | `router.go:121` `ParamsFromContext` returns a `Params` borrowed from the context as owned; `router.go:188` `Router.ServeHTTP` writes its receiver (not an `http.Handler`); `router.go:273` `req.WithContext(...)` assigned to the borrowed request; `router.go:296`/`301` `http.FileSystem`/`FileServer` (T8); `router.go:310` `recover()` called from a helper; `tree.go:125` the radix tree's `*node` children as borrowed `mut[node]`/`ref[node]` locals | no plan (translator: context values, request replacement, tree of pointers); T8 (`FileServer`) |
+| `gorilla/mux` | blocked:translate, tests blocked:reflect | unchanged | `middleware.go:25` a `MiddlewareFunc` (owning closure) copied out of a slice in a range; `middleware.go:51` a middleware closure capturing the borrowed `next` handler; `middleware.go:63`/`mux.go:198` `*http.Request` passed as `mut[*http.Request]`; `mux.go:117` `matcher` interface slice copied; `mux.go:200` `requestWithVars(...)` replacing the request; `mux.go:394` `Router.ServeHTTP` writes its receiver | no plan (translator: middleware chains of owned handlers, request replacement) |
+
 ## M76 re-runs (curve public-key crypto)
 
 **T2 (crypto/ed25519, 2026-12-10).** `GBC_ECOSYSTEM=1 go test

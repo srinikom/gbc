@@ -283,6 +283,9 @@ type MakeClosure struct {
 	// Sync marks a borrowing literal converted to a thread-safe function
 	// type func(sync, ...) (0048 decision 3d): the borrow checker checks
 	// that it captures nothing exclusively and only thread-safe places.
+	// An owning literal converted to *func(sync, ...) (Owned, 0078
+	// decision 3) has Mut[i] set for each capture (Ops[i]) its body
+	// writes, mutably borrows, takes, moves or calls exclusively.
 	Sync bool
 	// NilOK[i] (when set): Places[i] ends with a dereference that passes
 	// a nil pointer through (a borrowing method value of a nil-able
