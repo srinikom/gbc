@@ -52,8 +52,8 @@ func parsePattern(s ref[string]) (*pattern, string) {
 	off := 0 // offset into string
 	method, rest, found := clone(*s), "", false
 	if i := strings.IndexAny(s, &" \t"); i >= 0 {
-		_t12 := (*s)[i+1:]
-		method, rest, found = (*s)[:i], strings.TrimLeft(&_t12, &" \t"), true
+		_t19 := (*s)[i+1:]
+		method, rest, found = (*s)[:i], strings.TrimLeft(&_t19, &" \t"), true
 	}
 	if !found {
 		rest = clone(method)
@@ -133,13 +133,13 @@ func parsePattern(s ref[string]) (*pattern, string) {
 			return nil, atOffset(off, &"empty wildcard")
 		}
 		if !isValidWildcardName(&name) {
-			_t13 := "bad wildcard name " + strconv.Quote(&name)
-			return nil, atOffset(off, &_t13)
+			_t20 := "bad wildcard name " + strconv.Quote(&name)
+			return nil, atOffset(off, &_t20)
 		}
 		for k := range seenNames {
 			if seenNames[k] == name {
-				_t14 := "duplicate wildcard name " + strconv.Quote(&name)
-				return nil, atOffset(off, &_t14)
+				_t21 := "duplicate wildcard name " + strconv.Quote(&name)
+				return nil, atOffset(off, &_t21)
 			}
 		}
 		seenNames = append(seenNames, clone(name))
@@ -231,8 +231,8 @@ func (p1 ref[pattern]) comparePaths(p2 ref[pattern]) relationship {
 	rel := equivalent
 	i := 0
 	for ; i < n1 && i < n2; i++ {
-		_t15 := compareSegments(&p1.segments[i], &p2.segments[i])
-		rel = combineRelationships(&rel, &_t15)
+		_t22 := compareSegments(&p1.segments[i], &p2.segments[i])
+		rel = combineRelationships(&rel, &_t22)
 		if rel == disjoint {
 			return rel
 		}
@@ -301,8 +301,8 @@ func combineRelationships(r1 ref[relationship], r2 ref[relationship]) relationsh
 			return clone(*r2)
 		}
 	}
-	_t16 := string(clone(*r1))
-	panic("unknown relationship " + strconv.Quote(&_t16))
+	_t23 := string(clone(*r1))
+	panic("unknown relationship " + strconv.Quote(&_t23))
 }
 
 func inverseRelationship(r ref[relationship]) relationship {
@@ -327,15 +327,15 @@ func describeConflict(p1 ref[pattern], p2 ref[pattern]) string {
 		panic("describeConflict called with non-conflicting patterns")
 	}
 	if prel == overlaps {
-		_t17 := commonPath(p1, p2)
-		_t18 := strconv.Quote(&_t17)
-		_t19 := differencePath(p1, p2)
-		_t20 := strconv.Quote(&_t19)
-		_t21 := differencePath(p2, p1)
-		return p1.str + " and " + p2.str + " both match some paths, like " + _t18 + ".\n" +
+		_t24 := commonPath(p1, p2)
+		_t25 := strconv.Quote(&_t24)
+		_t26 := differencePath(p1, p2)
+		_t27 := strconv.Quote(&_t26)
+		_t28 := differencePath(p2, p1)
+		return p1.str + " and " + p2.str + " both match some paths, like " + _t25 + ".\n" +
 			"But neither is more specific than the other.\n" +
-			p1.str + " matches " + _t20 + ", but " + p2.str + " doesn't.\n" +
-			p2.str + " matches " + strconv.Quote(&_t21) + ", but " + p1.str + " doesn't."
+			p1.str + " matches " + _t27 + ", but " + p2.str + " doesn't.\n" +
+			p2.str + " matches " + strconv.Quote(&_t28) + ", but " + p1.str + " doesn't."
 	}
 	if mrel == moreGeneral && prel == moreSpecific {
 		return p1.str + " matches more methods than " + p2.str + ", but has a more specific path pattern"
@@ -409,8 +409,8 @@ func differencePath(p1 ref[pattern], p2 ref[pattern]) string {
 				writeSegment(mut(b), s1)
 			} else {
 				b.WriteByte('/')
-				_t22 := s2.s + "x"
-				b.WriteString(&_t22)
+				_t29 := s2.s + "x"
+				b.WriteString(&_t29)
 			}
 		} else if !s1.wild && s2.wild {
 			writeSegment(mut(b), s1)
@@ -442,8 +442,8 @@ func firstSegment(path string) (string, string) {
 	if i < 0 {
 		i = len(path)
 	}
-	_t23 := path[:i]
-	return pathUnescape(&_t23), path[i:]
+	_t30 := path[:i]
+	return pathUnescape(&_t30), path[i:]
 }
 
 // matchPath reports whether p's path matches path (escaped and clean)
@@ -464,8 +464,8 @@ func (p ref[pattern]) matchPath(path ref[string]) (bool, string, []string) {
 		}
 		if s.multi {
 			if s.s != "" {
-				_t24 := rest[1:]
-				matches = append(matches, pathUnescape(&_t24))
+				_t31 := rest[1:]
+				matches = append(matches, pathUnescape(&_t31))
 			}
 			rank = append(rank, '2')
 			return true, string(rank), matches

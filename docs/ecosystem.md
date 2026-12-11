@@ -701,6 +701,17 @@ line is edited by hand.
 |---|---|---|---|---|
 | `bmatcuk/doublestar/v4` | blocked:translate, tests blocked:stdlib:os.DirFS | blocked:translate, tests **blocked:nil-value** | package: `glob.go:176` `sortAndRemoveDups(...)` returns a view assigned to a `[]string`, `globwalk.go:221` `d` (`ref[fs.DirEntry]`) stored as an owned `fs.DirEntry`; tests: `doublestar_test.go:517`/`575`/`656` a `view[int]` compared with nil, `588` `%v` of a `[]GlobOption` (functions), `646`/`834` a non-copyable `MatchTest` copied out of a range | no plan (translator) |
 
+**T6 (file serving, 2026-12-11).** `GBC_ECOSYSTEM=1
+GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run
+'TestEcosystem$/modules/github.com_julienschmidt_httprouter$'`:
+`ServeFiles` (`router.go:296`/`301`, `http.FileSystem` and
+`http.FileServer`) no longer reports an error; the status is unchanged
+and the manifest is not edited.
+
+| Package | Before | After | Next blocker (first error) | Owner |
+|---|---|---|---|---|
+| `julienschmidt/httprouter` | blocked:translate, tests blocked:reflect | unchanged | `router.go:121` `ParamsFromContext` returns a `Params` borrowed from the context as owned; `router.go:188` `Router.ServeHTTP` writes its receiver (not an `http.Handler`); `router.go:273` `req.WithContext(...)` assigned to the borrowed request; `router.go:275`/`305` a `ref[http.ResponseWriter]` passed where a `mut` is needed; `router.go:310` `recover()` called from a helper; `router.go:380` `w`/`req` passed to the owned parameters of `recv`; `tree.go:125`+ the radix tree's `*node` children as borrowed `mut[node]`/`ref[node]` locals; tests: `reflect.DeepEqual` | no plan (translator: context values, request replacement, tree of pointers); M79 (`DeepEqual`) |
+
 ## M76 re-runs (curve public-key crypto)
 
 **T2 (crypto/ed25519, 2026-12-10).** `GBC_ECOSYSTEM=1 go test

@@ -1,0 +1,22 @@
+/other => HTTP/1.1 404 Not Found|Content-Type: text/plain; charset=utf-8|X-Content-Type-Options: nosniff|Content-Length: 19|Connection: close||404 page not found
+
+/src/README => HTTP/1.1 200 OK|Accept-Ranges: bytes|Content-Length: 8|Content-Type: text/plain; charset=utf-8|Last-Modified: Sat, 01 Jul 2023 12:00:00 GMT|Connection: close||read me
+
+/src/docs => HTTP/1.1 301 Moved Permanently|Location: docs/|Content-Length: 0|Connection: close||
+/src/docs/ => HTTP/1.1 200 OK|Accept-Ranges: bytes|Content-Length: 14|Content-Type: text/html; charset=utf-8|Last-Modified: Sat, 01 Jul 2023 12:00:00 GMT|Connection: close||<h1>docs</h1>
+
+/src/main.txt => HTTP/1.1 200 OK|Accept-Ranges: bytes|Content-Length: 13|Content-Type: text/plain; charset=utf-8|Last-Modified: Sat, 01 Jul 2023 12:00:00 GMT|Connection: close||package main
+
+/src/missing => HTTP/1.1 404 Not Found|Content-Type: text/plain; charset=utf-8|X-Content-Type-Options: nosniff|Content-Length: 19|Connection: close||404 page not found
+
+/src/pkg/ => HTTP/1.1 200 OK|Content-Type: text/html; charset=utf-8|Last-Modified: Sat, 01 Jul 2023 12:00:00 GMT|Content-Length: 133|Connection: close||<!doctype html>
+<meta name="viewport" content="width=device-width">
+<pre>
+<a href="a.txt">a.txt</a>
+<a href="b.txt">b.txt</a>
+</pre>
+
+/src/pkg/a.txt Range: bytes=0-6
+=> HTTP/1.1 206 Partial Content|Accept-Ranges: bytes|Content-Length: 7|Content-Range: bytes 0-6/10|Content-Type: text/plain; charset=utf-8|Last-Modified: Sat, 01 Jul 2023 12:00:00 GMT|Connection: close||package
+/src/pkg/b.txt If-Modified-Since: Sat, 01 Jul 2023 12:00:00 GMT
+=> HTTP/1.1 304 Not Modified|Last-Modified: Sat, 01 Jul 2023 12:00:00 GMT|Connection: close||

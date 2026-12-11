@@ -142,11 +142,11 @@ func sortStrings(s mutview[string]) { sort.Strings(s) }
 // hasToken reports whether token is one of the comma-separated values
 // of v, ignoring case.
 func hasToken(v ref[string], token ref[string]) bool {
-	_t10 := strings.Split(v, &",")
-	for _i8 := range _t10 {
-		t := &_t10[_i8]
-		_t11 := strings.TrimSpace(t)
-		if strings.EqualFold(&_t11, token) {
+	_t17 := strings.Split(v, &",")
+	for _i15 := range _t17 {
+		t := &_t17[_i15]
+		_t18 := strings.TrimSpace(t)
+		if strings.EqualFold(&_t18, token) {
 			return true
 		}
 	}

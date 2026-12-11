@@ -1039,6 +1039,15 @@ would hold thousands of threads, where Go's netpoller holds none. The
 runs vary by up to 2x with the machine's load; the ratio held in all
 three.
 
+### File serving (M99 T6)
+
+`http.FileServer`, `ServeFile` and `ServeContent` read the bytes they
+send into the buffered response (0050 decision 7), so serving a file
+costs its size in memory (once, plus the connection's write) for the
+duration of the request, and a multi-range response's multipart body is
+built whole before it is written; Go streams the file through a 32 KiB
+buffer. Serving many large files at once needs memory for all of them.
+
 ## compress/flate and gzip (M71 T8, 2026-12-06)
 
 Program: bench/compress/compress.go, an 8 MiB generated text corpus

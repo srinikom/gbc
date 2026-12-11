@@ -103,8 +103,8 @@ func (r ref[Request]) Cookie(name ref[string]) (*Cookie, error) {
 func (r mut[Request]) AddCookie(c ref[Cookie]) {
 	s := fmt.Sprintf("%s=%s", sanitizeCookieName(&c.Name), sanitizeCookieValue(clone(c.Value), c.Quoted))
 	if c := r.Header.Get(&"Cookie"); c != "" {
-		_t34 := c + "; " + s
-		r.Header.Set(&"Cookie", &_t34)
+		_t41 := c + "; " + s
+		r.Header.Set(&"Cookie", &_t41)
 	} else {
 		r.Header.Set(&"Cookie", &s)
 	}

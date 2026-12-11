@@ -60,6 +60,30 @@ type ReadWriteCloser interface {
 	Closer
 }
 
+// Seeker sets the offset for the next Read (or Write) to offset,
+// interpreted according to whence (SeekStart, SeekCurrent, SeekEnd),
+// and returns the new offset relative to the start. Seek takes a shared
+// receiver, as Read does (0015; M99 T6): an implementation keeps its
+// position behind a lock (strings.Reader, bytes.Reader) or in the
+// kernel (*os.File), so a type whose Seek changes its receiver does not
+// implement it.
+type Seeker interface {
+	Seek(offset int64, whence int) (int64, error)
+}
+
+// ReadSeeker groups Read and Seek (http.ServeContent's content).
+type ReadSeeker interface {
+	Reader
+	Seeker
+}
+
+// ReadSeekCloser groups Read, Seek and Close.
+type ReadSeekCloser interface {
+	Reader
+	Seeker
+	Closer
+}
+
 // ByteReader reads and returns the next byte (bufio.Reader,
 // bytes.Reader, strings.Reader); the method is mutating (M70).
 type ByteReader interface {

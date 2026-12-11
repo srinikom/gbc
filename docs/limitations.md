@@ -1834,7 +1834,19 @@ items: [ROADMAP.md](../ROADMAP.md).
   one route at a time (Go walks a tree indexed by host, method and
   segment: registration and matching cost grow with the number of
   routes); conflict panics say "registered at unknown location" (GBC
-  records no caller); `GODEBUG=httpmuxgo121` is not read. When
+  records no caller); `GODEBUG=httpmuxgo121` is not read.  File serving (M99 T6, 0078 decision 5) is Go's `fs.go`
+  (`FileServer`, `FileServerFS`, `ServeFile`, `ServeFileFS`,
+  `ServeContent`, `Dir`, `FS`, `ParseTime`), but each file is read into
+  the buffered response before it is sent (0050 decision 7): a large
+  file costs its size in memory for the request's lifetime (the 10 MiB
+  limit is for request bodies only), and a multi-range response's
+  multipart body is built in memory before its header (Go streams both;
+  a read error mid-file ends Go's body early, GBC's too). `ServeContent`
+  and `ServeFileFS` borrow their content and file system for the call.
+  `GODEBUG=httpservecontentkeepheaders` is not read (error responses
+  always drop `Cache-Control`, `Content-Encoding`, `Etag` and
+  `Last-Modified`, Go's default), and a directory that cannot be read
+  is answered 500 without Go's server log line. When
   `Serve`'s listener fails it closes the server's connections and
   waits for them (Go keeps serving them); `Close` closes them, as Go's
   does. The client opens one connection per request, follows no

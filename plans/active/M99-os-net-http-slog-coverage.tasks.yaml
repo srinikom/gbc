@@ -116,8 +116,18 @@ tasks:
       - "docs/limitations.md and docs/performance.md: files are read into memory before they are sent (0050 decision 7)"
       - "make sanitize and make tsan for the server tests"
       - "re-run julienschmidt/httprouter and record its next blocker in progress/M99 and docs/ecosystem.md"
-    status: todo
-    evidence: []
+    status: done
+    owner: agent (lane b)
+    since: 2026-12-11
+    evidence:
+      - "stdlib/gosrc/net/http/fs.go: Go 1.26's fs.go lowered (Dir, Dir.Open, FileSystem, File, FS and its ioFS/ioFile adapters, mapOpenError, dirListing, scanETag, the check* conditions, parseRange, httpRange, toHTTPError, containsDotDot); the edits listed in its header comment; the response-writing half (ServeContent, ServeFile, ServeFileFS, FileServer, FileServerFS, serveFile, serveContent, checkPreconditions, dirList, serveError) in fs_gbc.go, GBC syntax as the server is; ParseTime and TimeFormat in header.go; io.Seeker, io.ReadSeeker, io.ReadSeekCloser added (shared Seek receiver as Read's; *os.File, bytes.Reader, strings.Reader implement them; 0015 updated); go test ./stdlib/lower ok (TestLoweredCurrent)"
+      - "TestStdDifferentialHTTPFiles (internal/driver/stdlib_godiff_httpfs_test.go) PASS: loopback server, raw responses equal Go's for files, content types by extension and by sniffing, listings (escaped names), directories with and without index.html and their redirects, path traversal attempts, single/multiple/suffix/invalid/non-overlapping ranges and an empty file, If-Modified-Since, If-Unmodified-Since, If-None-Match, If-Match, If-Range (ETag and date), HEAD, FileServerFS over os.DirFS, StripPrefix in front of FileServer, ServeFile, ServeFileFS, ServeContent (strings.Reader, bytes.Reader, error dropping Etag/Cache-Control), ParseTime's three formats"
+      - "run fixture testdata/run/http_fileserver_router.go (gocompat): httprouter's ServeFiles shape (a router rewriting r.URL.Path to its *filepath parameter before http.FileServer(http.Dir(...)).ServeHTTP), concurrent loopback clients; TestRunFixtures/http_fileserver_router and TestGoCompat/http_fileserver_router ok"
+      - "docs/limitations.md (net/http: files read into the buffered response, multipart bodies built in memory, GODEBUG httpservecontentkeepheaders not read), docs/performance.md 'File serving (M99 T6)', 0050 amendment (M99 T6), docs/testing.md"
+      - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/http_fileserver_router$|TestStdDifferentialHTTPFiles$' ok; GBC_SANITIZE=thread setarch -R go test (same -run) ok (make sanitize / make tsan narrowed)"
+      - "httprouter re-run (GBC_ECOSYSTEM=1 ... -run 'TestEcosystem$/modules/github.com_julienschmidt_httprouter$'): router.go:296/301 (FileSystem, FileServer) resolved; status unchanged (blocked:translate, tests blocked:reflect), next blocker router.go:121 (Params borrowed from the context returned owned); docs/ecosystem.md M99 T6 section"
+      - "checks: make fmt-check, go vet ./..., genroadmap -check ok; go test ./stdlib/lower ./internal/gotest ./internal/translate ok; go test ./internal/driver -run 'TestRunFixtures/http_.*$|TestGoCompat/http_.*$|TestStdDifferentialHTTP.*|TestNoGCDependencies' ok; go run ./scripts/stdcov"
+      - "full make check: batched (human 2026-12-10), see coordinator batch run"
   - id: T7
     description: "0078 decision 14 (mux): Go 1.22 ServeMux patterns lowered from pattern.go, routing_tree.go and routing_index.go (methods, hosts, {name}, {name...}, {$}, precedence, conflict panics, 405 with Allow, path cleaning redirects); Request.PathValue and SetPathValue; the translator's misleading 'Go pointers into a value's storage' hint on an undefined library method removed"
     deps: []

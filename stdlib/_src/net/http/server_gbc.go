@@ -746,10 +746,6 @@ func (w mut[response]) finish(reqClose bool, major int, minor int) []byte {
 	return b
 }
 
-// TimeFormat is the time format to use when generating times in HTTP
-// headers (time.RFC1123 with GMT).
-const TimeFormat = "Mon, 02 Jan 2006 15:04:05 GMT"
-
 // remove deletes element i of s.
 func remove(s []connEntry, i int) []connEntry {
 	var out []connEntry

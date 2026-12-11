@@ -408,3 +408,18 @@ Accepted under the human's delegation with docs/design/0069-net-extras.md
 Not added: connection reuse, request cancellation and timeouts (0069
 decision 9), `Transport`'s fields, `Request.Response`, declared
 trailers (`Trailer` header keys before the body).
+
+## Amendment (M99 T6, 2026-12-11): file serving
+
+Go's `fs.go` (0078 decision 5): `FileSystem`, `File`, `Dir`, `FS`,
+`FileServer`, `FileServerFS`, `ServeFile`, `ServeFileFS`, `ServeContent`
+(single and multipart byte ranges, `If-Match`, `If-Unmodified-Since`,
+`If-None-Match`, `If-Modified-Since`, `If-Range`, directory listings,
+`index.html` and trailing-slash redirects) and `ParseTime`. Decision 7
+holds: the file's bytes are read into the buffered response, and a
+multi-range body is built before it is sent (Go streams it from a
+goroutine through an `io.Pipe`), so its `Content-Length` is its
+length. `ServeContent` borrows its `io.ReadSeeker` (GBC's `io.Seeker`
+is new with this amendment: a shared receiver, as `Read`'s) and
+`ServeFileFS` its `fs.FS` for the call; a `FileServer` owns its
+`FileSystem` and calls its `Open` from every connection at once.

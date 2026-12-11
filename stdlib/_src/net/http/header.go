@@ -9,7 +9,36 @@ package http
 import (
 	"sort"
 	"strings"
+	"time"
 )
+
+// TimeFormat is the time format to use when generating times in HTTP
+// headers. It is like [time.RFC1123] but hard-codes GMT as the time
+// zone. The time being formatted must be in UTC for Format to
+// generate the correct format.
+//
+// For parsing this time format, see [ParseTime].
+const TimeFormat = "Mon, 02 Jan 2006 15:04:05 GMT"
+
+var timeFormats = []string{
+	TimeFormat,
+	time.RFC850,
+	time.ANSIC,
+}
+
+// ParseTime parses a time header (such as the Date: header),
+// trying each of the three formats allowed by HTTP/1.1:
+// [TimeFormat], [time.RFC850], and [time.ANSIC].
+func ParseTime(text ref[string]) (t time.Time, err error) {
+	for _i10 := range timeFormats {
+		layout := &timeFormats[_i10]
+		t, err = time.Parse(layout, text)
+		if err == nil {
+			return
+		}
+	}
+	return
+}
 
 // A Header represents the key-value pairs in an HTTP header. The keys
 // should be in canonical form, as returned by CanonicalHeaderKey.
@@ -52,8 +81,8 @@ func (h ref[Header] /*gbc:value*/) Values(key ref[string]) []string {
 		return nil
 	}
 	out := make([]string, 0, len(v))
-	for _i4 := range *v {
-		s := clone((*v)[_i4])
+	for _i11 := range *v {
+		s := clone((*v)[_i11])
 		out = append(out, s)
 	}
 	return out
@@ -83,8 +112,8 @@ func (h ref[Header] /*gbc:value*/) Clone() Header {
 	h2 := make(Header, len(h))
 	for k, vv := range *h {
 		vv2 := make([]string, 0, len(vv))
-		for _i5 := range *vv {
-			s := clone((*vv)[_i5])
+		for _i12 := range *vv {
+			s := clone((*vv)[_i12])
 			vv2 = append(vv2, s)
 		}
 		h2[clone(*k)] = vv2
@@ -107,14 +136,14 @@ func (h ref[Header] /*gbc:value*/) sortedKeys() []string {
 // removed (Go's Header.Write), skipping the keys in skip.
 func appendHeader(b []byte, h ref[Header], skip view[string]) []byte {
 	keys := h.sortedKeys()
-	for _i6 := range keys {
-		k := &keys[_i6]
+	for _i13 := range keys {
+		k := &keys[_i13]
 		if contains(skip, k) {
 			continue
 		}
 		vv := &h[(*k)]
-		for _i7 := range *vv {
-			v := &(*vv)[_i7]
+		for _i14 := range *vv {
+			v := &(*vv)[_i14]
 			s := strings.ReplaceAll(v, &"\r", &" ")
 			s = strings.ReplaceAll(&s, &"\n", &" ")
 			s = strings.TrimSpace(&s)

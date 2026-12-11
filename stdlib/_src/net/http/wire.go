@@ -200,8 +200,8 @@ func (r mut[Response]) Write(w ref[io.Writer]) error {
 			text = "status code " + strconv.Itoa(r.StatusCode)
 		}
 	} else {
-		_t35 := strconv.Itoa(r.StatusCode) + " "
-		text = strings.TrimPrefix(&text, &_t35)
+		_t42 := strconv.Itoa(r.StatusCode) + " "
+		text = strings.TrimPrefix(&text, &_t42)
 	}
 	b := []byte(fmt.Sprintf("HTTP/%d.%d %03d %s\r\n", r.ProtoMajor, r.ProtoMinor, r.StatusCode, text))
 	var body []byte
@@ -223,9 +223,9 @@ func (r mut[Response]) Write(w ref[io.Writer]) error {
 	}
 	_c2 := closing
 	if _c2 {
-		_t37 := r.Header.Get(&"Connection")
-		_t36 := strings.ToLower(&_t37)
-		_c2 = !strings.Contains(&_t36, &"close")
+		_t44 := r.Header.Get(&"Connection")
+		_t43 := strings.ToLower(&_t44)
+		_c2 = !strings.Contains(&_t43, &"close")
 	}
 	if _c2 {
 		b = append(b, "Connection: close\r\n"...)
@@ -335,11 +335,11 @@ func cloneURL(u ref[*url.URL]) *url.URL {
 	if u.User != nil {
 		p, ok := u.User.Password()
 		if ok {
-			_t38 := u.User.Username()
-			u2.User = url.UserPassword(&_t38, &p)
+			_t45 := u.User.Username()
+			u2.User = url.UserPassword(&_t45, &p)
 		} else {
-			_t39 := u.User.Username()
-			u2.User = url.User(&_t39)
+			_t46 := u.User.Username()
+			u2.User = url.User(&_t46)
 		}
 	}
 	return u2
@@ -394,8 +394,8 @@ func (r mut[Request]) ParseMultipartForm(maxMemory int64) error {
 	for k := range f.Value {
 		keys = append(keys, clone(*k))
 	}
-	for _i12 := range keys {
-		k := &keys[_i12]
+	for _i19 := range keys {
+		k := &keys[_i19]
 		for i := range f.Value[(*k)] {
 			r.Form.Add(k, &f.Value[(*k)][i])
 			r.PostForm.Add(k, &f.Value[(*k)][i])
