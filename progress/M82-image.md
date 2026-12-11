@@ -1,7 +1,9 @@
 # Progress: M82-image
 
 ## Current State  (rewritten each session)
-T1-T6 done; T7 in_progress (2026-12-11, lane d): wrap-up landed (image_thumbnail gocompat run fixture, bench/image with docs/performance.md, docs/gbc_vs_go.md section 10, docs/testing.md counts, sanitized runs of every M82 run fixture and differential test). Waiting only for the coordinator's full make check on main; when it is green, set T7 done and close the plan out in a planning session.
+**Closed 2026-12-11** (close-out under the human's delegation, for the coordinator by lane e): T1-T7 done (lane d; commits in the plan's retrospective); full make check green at 7aa9938b (coordinator batch run, EXIT=0), cited in the evidence of T6 and T7 (T1-T5 cite the check at 7189c5cf); plan in plans/done/ with a retrospective; 0081 implemented. Counts (docs/stdlib-coverage.md): image 181 of 181 names, color 20 of 20, draw 8 of 8, gif 5 of 5, jpeg 5 of 5, png 8 of 8; 131 of 176 packages.
+
+Open for the human: the defaults taken under the delegation of 2026-12-10 (Decisions, "pending review"). Follow-ups in M108: the library-callback translator gap (Blockers) and PNG/JPEG decoding speed (~0.53x/~0.67x of Go's, docs/performance.md).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (the human, soundness): 0081 decision 1 (A): `SubImage` returns an owned copy of the bytes Go would share, typed `Image[_]` so it keeps the parent shared-borrowed while it lives; drawing into a sub-image is a translate error; `//gbc:clone` gives an independent copy.
@@ -41,7 +43,7 @@ T1-T6 done; T7 in_progress (2026-12-11, lane d): wrap-up landed (image_thumbnail
 - 2026-12-10 (T6): jpeg's encoder buffers every writer in 4096 bytes like gif's (T5) and keeps a copy of a writer's error with the same text for later writes; the visible image is the full-MCU image with `Rect` set (0081 d6 as written).
 
 ## Blockers
-- (open translator gap, not M82 scope) A named function with an interface parameter that is passed to a library callback parameter that lends it (e.g. `image.RegisterFormat`'s decode) and also used as a value elsewhere (stored in a map of a program func type, bound to a local) is reported "cannot dereference interface reference" in funcAdapterRepair's adapter. A draft fix and fixture are on branch lane-d-wip (wip/maint-callbacks.patch, wip/lib_callback_value_func.go); not landed: it changes the modes of such functions and needs a planning look at programs that store them (http handlers).
+- (open translator gap, not M82 scope) A named function with an interface parameter that is passed to a library callback parameter that lends it (e.g. `image.RegisterFormat`'s decode) and also used as a value elsewhere (stored in a map of a program func type, bound to a local) is reported "cannot dereference interface reference" in funcAdapterRepair's adapter. A draft fix and fixture are on branch lane-d-wip (wip/maint-callbacks.patch, wip/lib_callback_value_func.go); not landed: it changes the modes of such functions and needs a planning look at programs that store them (http handlers). Owned by queued M108 (row added at M82's close-out, 2026-12-11).
 
 ## Log
 - 2026-12-09: approved; design 0081 accepted, tasks written.
@@ -54,6 +56,7 @@ T1-T6 done; T7 in_progress (2026-12-11, lane d): wrap-up landed (image_thumbnail
 - 2026-12-10 (lane d): T6 done: image/jpeg lowered; TestStdDifferentialJPEG, FuzzJPEG (200 s, and 240 s under GBC_SANITIZE=1).
 - 2026-12-11 (lane d): T6 work (left uncommitted by an earlier session) reviewed, rebased onto main 09837221 and landed: lowering unchanged by the rebase, differential test, sanitized test and FuzzJPEG re-run. The earlier session's draft maintenance patch for library callbacks also used as values (branch lane-d-wip, wip/maint-callbacks.patch) was not landed: it widens which program functions take the library's parameter modes and is not needed by M82; it is recorded under Blockers as an open translator gap.
 - 2026-12-11 (lane d): T7 wrap-up: image_thumbnail (gocompat), bench/image re-measured (png decode ~0.53x Go, jpeg decode ~0.67x, encode and draw at or above Go's), docs updated; GBC_SANITIZE=1 over every M82 run fixture and differential test ok. T7 stays in_progress for the coordinator's full make check.
+- 2026-12-11 (lane e): close-out (planning, delegated): the coordinator's full check at 7aa9938b (EXIT=0) cited in T6 and T7; T7 done; retrospective; plan moved to plans/done/; 0081 implemented; follow-ups added to M108.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

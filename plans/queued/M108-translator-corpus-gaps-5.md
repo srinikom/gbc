@@ -10,7 +10,7 @@ summary: The corpus blockers no plan owns after M94 and M97 (the blocked:transla
 
 Queued 2026-12-11 from the close-out of M94 and M97 (planning,
 delegated to the coordinator); rows added at the close-outs of M92,
-M98, M99 and M81 (2026-12-11). Not planned or approved yet.
+M98, M99, M81 and M82 (2026-12-11). Not planned or approved yet.
 
 ## Goal
 Move the first blockers that no plan owns in the corpus packages still
@@ -65,6 +65,7 @@ measured before later fixes, e.g. d049cc32's comma-ok repair).
 | translator (no corpus package yet; M81 T1) | a returned view compared with nil (`idx.Bytes() == nil`) is rejected | none (M81 T1's finding) |
 | translator (no corpus package yet; M81 T3) | `reflect.Value.Interface()`'s result passed to a `ref[any]` parameter is borrowed again ("references to references"); html/template uses a gbc-tagged `marshalValue` | none (M81 T3's finding) |
 | translator (no corpus package yet; M81 T4) | `return c` of a value not used afterwards still needs `//gbc:clone` (html/template's `escapeText`) | none (M81 T4's finding) |
+| translator (no corpus package yet; M82 T6) | a named function with an interface parameter, passed to a library callback parameter that lends it (e.g. `image.RegisterFormat`'s decode) and also used as a value elsewhere (stored in a map of a program func type, bound to a local), fails with "cannot dereference interface reference" in funcAdapterRepair's adapter; related to M99's "also used as a function value" row above. An unlanded draft fix (branch `lane-d-wip`, `wip/maint-callbacks.patch`, fixture `wip/lib_callback_value_func.go`) changes the parameter modes of stored and passed functions and may break programs that translate today (e.g. http handlers in maps), so it needs a design | none (M82's finding; progress/M82-image.md Blockers) |
 
 **Other unowned blockers:**
 - **reflect (M92's close-out):** the reflect API gaps the decoders
@@ -109,6 +110,12 @@ measured before later fixes, e.g. d049cc32's comma-ok repair).
   `Tree` field wait for M104's `text/template/parse`; a
   `strings.Builder` cannot be a template's writer (`&sb` rejected as
   an `io.Writer`; docs/limitations.md).
+- **stdlib follow-ups found by M82 (not translator work; listed so
+  they are not lost):** PNG decoding runs at ~0.53x Go's and JPEG
+  decoding at ~0.67x (bench/image, docs/performance.md "image codecs
+  and draw"; not profiled: inflating for PNG, the bit buffer read
+  through a separate byte buffer and per-block copies for progressive
+  JPEG); a performance task, not translator work.
 - blackfriday/go-md2man (needs-hints): `*string` locals
   (`block.go:654`), named functions used as values, `Node` pointer
   identity in a shared tree (hints plus M97 T4).

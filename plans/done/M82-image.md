@@ -1,9 +1,10 @@
 ---
 id: M82-image
 title: image, color, draw and the gif, jpeg and png codecs
-status: active
+status: done
 priority: 71
 approved: 2026-12-09
+shipped: 2026-12-11
 approval: delegated by the human (2026-12-09); soundness decisions of design 0081 by the human (2026-12-09): 1 (A), 4 (a) (static function parameters, amending 0013 and 0048)
 summary: The image packages: Image interfaces over owned pixel buffers, draw, and the three codecs
 ---
@@ -28,6 +29,70 @@ pkg-member: a missing function of a GBC package; translate: other
 translator rejections).
 
 **Tier:** 2
+
+## Retrospective
+Closed 2026-12-11 (close-out under the human's delegation, for the
+coordinator by lane e).
+- **Shipped:** `image`, `image/color` and `image/color/palette`
+  lowered from Go 1.26.2 with owned pixel buffers, `SubImage` an owned
+  copy typed `image.Image[_]` that keeps its parent shared-borrowed,
+  drawing into a sub-image a translate error, `//gbc:clone` through
+  the GBC-only `image.Owned`; predefined color models as concrete
+  types, palette globals by the element-wise interface-global rule
+  (T1, dc369d0e, corpus re-run 5bdd6292; d1 (A), the human; d2, d3);
+  `image/internal/imageutil` and `image/draw` with `dst` lent mutably
+  and `src`/`mask` shared (T2, 50a774df; d2); the format table of
+  owned codecs behind a mutex and `image/png` (T3, 02681a04; d4, d6);
+  static function parameters `func(static, ...)` (named functions or
+  capture-free literals; Copy, Send, Sync, storable), turning on
+  `image.RegisterFormat` and `color.ModelFunc` (T4, 393ebac0; 0081
+  4 (a), the human, amending 0013 and 0048; also used by M81's
+  `expvar.Func`); `image/gif` with per-frame palette copies and a
+  gif-local LZW (T5, af4bdf8b; d5); `image/jpeg` with the visible
+  image built directly and a buffered encoder (T6, f4c06810; d6);
+  wrap-up: `image_thumbnail` gocompat fixture, bench/image, docs,
+  sanitizer runs (T7, 7aa9938b). Design 0081 implemented.
+- **Results:** docs/stdlib-coverage.md: image 181 of 181 names, color
+  20 of 20, draw 8 of 8, gif 5 of 5, jpeg 5 of 5, png 8 of 8, palette
+  (no functions); 131 of 176 packages. Differential tests
+  TestStdDifferentialImage, TestStdDifferentialDraw,
+  TestStdDifferentialPNG, TestStdDifferentialGIF,
+  TestStdDifferentialJPEG; fuzz targets FuzzPNG, FuzzGIF, FuzzJPEG
+  (each also under GBC_SANITIZE=1). bench/image (docs/performance.md):
+  encoding and drawing at or above Go's, PNG decoding ~0.53x Go's,
+  JPEG decoding ~0.67x.
+- **Decisions:** defaults under the delegation of 2026-12-10, pending
+  review (progress/M82 Decisions), among them: `color.Color` and
+  `color.Model` cloneable; unnamed-to-defined slice assignability
+  (`[]color.Color` as `color.Palette`); a use of a library function
+  marked `//gbc:unsupported` a translate error (also for four existing
+  library functions); an interface declaring Go's `SubImage` a
+  translate error; `image.Codec`/`RegisterCodec` and
+  `color.SameModel` as GBC-only API; `image.Decode` through its own
+  4 KiB buffer; an empty palette or `GIF.Disposal` the same as nil;
+  borrowing structs lent to interface parameters the callee only
+  lends; the `func(static, ...)` spelling, static values only the
+  function or literal itself (not a local bound to one), nil allowed;
+  `color.ModelFunc(f)` as a package-level interface initializer; gif's
+  and jpeg's encoders buffering every writer in 4096 bytes. None
+  accepts more than the design states.
+- **Surprises:** a nil-able library parameter (`ref[T, nil]`) lent a
+  box as `&*p`, a nil dereference (fixed in T5, also for math/big's
+  nil-able parameters); png's sticky inflater error lost its type
+  (FuzzPNG; maintenance ec432608); `*q = v` through a pointer to a
+  library value type (maintenance 1ef3b5cd, with T2); a named function with
+  an interface parameter passed to a library callback and also used as
+  a value fails to translate (the open translator gap below; a draft
+  fix was not landed).
+- **Follow-ups:** in M108: the library-callback gap above (the draft
+  on branch lane-d-wip changes the parameter modes of stored and
+  passed functions and needs design); PNG and JPEG decoding speed
+  (not profiled). Still open from 0081: moving instead of copying a
+  sub-image of a value not used again; parallel drawing into disjoint
+  bands.
+- Full check green at 7aa9938b (coordinator batch run 2026-12-11,
+  EXIT=0); T1-T5 also cite the earlier one at 7189c5cf.
+- Commits: `git log --grep '^M82'`.
 
 ## Goal
 `image` types own their pixel slices (`RGBA.Pix`). Go's `SubImage`

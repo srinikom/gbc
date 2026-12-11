@@ -124,6 +124,7 @@ tasks:
       - "after the rebase onto main 09837221 (2026-12-11): go test -count=1 ./internal/driver -run 'TestStdDifferentialJPEG$' ok (9.3 s); GBC_SANITIZE=1 the same: ok (34.5 s)"
       - "after the rebase: go test ./stdlib/lower ./internal/translate ./internal/gotest ok; make fmt-check, go vet ./..., genroadmap -check ok; go run ./scripts/stdcov refreshed (image/jpeg 5/5, 131 of 176 packages); go run ./stdlib/lower left stdlib/_src unchanged"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
+      - "full make check: green at 7aa9938b (coordinator batch run 2026-12-11: make fmt-check vet roadmap-check && go test -count=1 -timeout 180m ./..., EXIT=0, every package ok, internal/driver 3513s; log gbc_lanes/coordcheck-7aa9938b.log)"
   - id: T7
     description: "Milestone wrap-up: gocompat run fixtures (decode, draw, encode a thumbnail), bench program (png/jpeg decode and encode, draw.Draw) with docs/performance.md, stdcov, docs/limitations.md, docs/gbc_vs_go.md §10, docs/testing.md counts, full make check"
     deps: [T1, T2, T3, T4, T5, T6]
@@ -132,7 +133,7 @@ tasks:
       - "bench program run under GBC (gbc build -release) and Go, three runs each; times in docs/performance.md"
       - "make stdcov refreshed; docs/limitations.md, docs/gbc_vs_go.md §10, docs/testing.md counts and docs/stdlib-coverage.md updated"
       - "make sanitize over the new run fixtures and differential tests; full make check green, cited in every task's evidence"
-    status: in_progress
+    status: done
     owner: "agent (lane d)"
     since: 2026-12-11
     evidence:
@@ -142,3 +143,4 @@ tasks:
       - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/image_|TestStdDifferential(Image|Draw|PNG|GIF|JPEG)$': ok (241 s); no goroutines in the new fixtures or tests, so no TSan run"
       - "make fmt-check, go vet ./..., genroadmap -check: ok"
       - "full make check: batched (human 2026-12-10), see coordinator batch run; pending: the coordinator's full make check on main after this task lands (then T7 can be set done)"
+      - "full make check: green at 7aa9938b (coordinator batch run 2026-12-11: make fmt-check vet roadmap-check && go test -count=1 -timeout 180m ./..., EXIT=0, every package ok, internal/driver 3513s; log gbc_lanes/coordcheck-7aa9938b.log)"

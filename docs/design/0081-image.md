@@ -1,6 +1,6 @@
 # 0081 — `image`: owned pixel buffers, sub-images, format registries
 
-Status: accepted (delegated, 2026-12-09). The human decided the
+Status: implemented (M82, 2026-12-11; accepted under the human's delegation, 2026-12-09). The human decided the
 soundness questions on 2026-12-09: 1 (A), a sub-image is an owned copy
 that keeps its parent shared-borrowed while it lives, drawing into a
 sub-image is rejected and `//gbc:clone` gives an independent copy; 4
