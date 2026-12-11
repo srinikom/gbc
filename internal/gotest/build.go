@@ -326,10 +326,13 @@ func (l *Layout) runner(p *Package) (goSrc, gbcSrc []byte) {
 		fmt.Fprintf(&g, "\t\t{Name: %q, F: %s, Output: %q, Unordered: %v},\n", e.Name, qual(e), e.Output, e.Unordered)
 	}
 	g.WriteString("\t}\n")
-	if tm := p.TestMain; tm != nil {
-		fmt.Fprintf(&g, "\tvar m *testing.M\n\t%s(m)\n", qual(*tm))
-	}
 	g.WriteString("\ttesting.Main(func(string, string) (bool, error) { return true, nil }, tests, benchmarks, examples)\n}\n")
+	if tm := p.TestMain; tm != nil {
+		// TestMain's use: a call with a parameter, not with a local
+		// declared without a value (a nil *testing.M, which the
+		// translator rejects since GBC's testing.M is a value).
+		fmt.Fprintf(&g, "\nfunc gbcTestMain(m *testing.M) { %s(m) }\n", qual(*tm))
+	}
 
 	fuzz, usesMath := l.fuzzTable(qual)
 	b.WriteString("//go:build gbc\n\n" + header + "import (\n")

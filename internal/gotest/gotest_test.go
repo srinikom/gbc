@@ -313,3 +313,21 @@ func TestGbcTestLeakCheck(t *testing.T) {
 		}
 	}
 }
+
+// TestRunnerTestMainUse (maintenance fix of 2026-12-10): the runner's Go
+// twin gives the translator TestMain's use through a function with an
+// m *testing.M parameter. It once passed a local declared without a
+// value (var m *testing.M), a nil library pointer that the translator
+// rejects ("m may be nil here"), which broke every package with a
+// TestMain (TestGbcTest).
+func TestRunnerTestMainUse(t *testing.T) {
+	l := &Layout{Import: "example.com/m/p"}
+	goSrc, _ := l.runner(&Package{Name: "p", TestMain: &Func{Name: "TestMain"}})
+	src := string(goSrc)
+	if !strings.Contains(src, "func gbcTestMain(m *testing.M) { p.TestMain(m) }") {
+		t.Errorf("the Go twin does not call TestMain with a parameter:\n%s", src)
+	}
+	if strings.Contains(src, "var m ") {
+		t.Errorf("the Go twin declares m without a value:\n%s", src)
+	}
+}
