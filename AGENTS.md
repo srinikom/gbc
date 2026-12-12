@@ -56,7 +56,8 @@ Every session is an **implementation** session unless the human says it is a
 - `make check` is green (gofmt, `go vet ./...`, `go test ./...`, roadmap check).
   Changes to codegen, `runtime/`, the stdlib or the driver need it per task.
   Other changes (e.g. translator-only) may batch it: per task, gofmt,
-  `go vet ./...`, the roadmap check and the tests of the affected packages;
+  `go vet ./...`, the roadmap check and the tests of the affected packages
+  (plus `make check-translator` for translator, checker or stdlib changes);
   a full `make check` once per milestone, before it closes, cited in the
   evidence of every task it covers.
 - Changes to codegen, `runtime/` or the stdlib: `make sanitize` is green for the affected fixtures (`make tsan` for concurrency).

@@ -3,12 +3,15 @@ GO       ?= go
 FUZZTIME ?= 60s
 RUN      ?= TestRunFixtures
 
-.PHONY: help check fmt-check vet test roadmap roadmap-check stdcov sanitize tsan fuzz bench gobyexample ecosystem scale
+.PHONY: help check check-translator fmt-check vet test roadmap roadmap-check stdcov sanitize tsan fuzz bench gobyexample ecosystem scale
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
 
 check: fmt-check vet roadmap-check test ## gofmt, go vet, roadmap check, go test ./... (must be green)
+
+check-translator: ## go test ./stdlib/lower ./internal/gotest (per task for translator, checker or stdlib changes when make check is batched)
+	$(GO) test -timeout 60m ./stdlib/lower ./internal/gotest
 
 fmt-check: ## fail if any Go file outside testdata/ needs gofmt (fixtures are GBC inputs, kept as written)
 	@out=$$(gofmt -l $$(git ls-files -co --exclude-standard '*.go' ':(exclude)testdata')); \
