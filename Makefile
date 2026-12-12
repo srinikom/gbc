@@ -5,14 +5,20 @@ RUN      ?= TestRunFixtures
 # Sanitizer links need the system linker: a toolchain earlier in PATH
 # (Homebrew binutils) fails every ASan link (M35). go keeps its own path.
 SANITIZE_PATH ?= /usr/bin:/bin:$(PATH)
+# internal/driver's slow tests, left to make check-driver: the run fixtures,
+# the std differentials, the line-deletion mutations and the fuzz seeds.
+DRIVER_SLOW ?= ^(TestMutations|TestRunFixtures|TestStdDifferential|Fuzz)
 GO_ABS    = $(or $(shell command -v $(GO)),$(GO))
 
-.PHONY: help check check-translator fmt-check vet test roadmap roadmap-check stdcov sanitize tsan fuzz bench gobyexample ecosystem scale
+.PHONY: help check check-driver check-translator fmt-check vet test roadmap roadmap-check stdcov sanitize tsan fuzz bench gobyexample ecosystem scale
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
 
-check: fmt-check vet roadmap-check test ## gofmt, go vet, roadmap check, go test ./... (must be green)
+check: fmt-check vet roadmap-check test ## gofmt, go vet, roadmap check, make test (must be green; about 15 minutes on 8 cores)
+
+check-driver: ## all of internal/driver: run fixtures, std differentials, mutations, fuzz seeds (about 80 minutes; required once before each plan's close-out, otherwise by hand as needed)
+	$(GO) test -count=1 -timeout 180m ./internal/driver
 
 check-translator: ## go test ./stdlib/lower ./internal/gotest (per task for translator, checker or stdlib changes when make check is batched)
 	$(GO) test -timeout 60m ./stdlib/lower ./internal/gotest
@@ -24,8 +30,9 @@ fmt-check: ## fail if any Go file outside testdata/ needs gofmt (fixtures are GB
 vet: ## go vet ./...
 	$(GO) vet ./...
 
-test: ## go test ./... (needs a C compiler; about 40 minutes, internal/driver alone about 35)
-	$(GO) test -timeout 60m ./...
+test: ## go test ./... with internal/driver's slow tests skipped (see check-driver; needs a C compiler)
+	$(GO) test -timeout 60m $$($(GO) list ./... | grep -vx 'gbc/internal/driver')
+	$(GO) test -timeout 60m ./internal/driver -skip '$(DRIVER_SLOW)'
 
 roadmap: ## regenerate ROADMAP.md from plans/
 	$(GO) run ./scripts/genroadmap

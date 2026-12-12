@@ -5,6 +5,14 @@ are as of M21 plus the 2026-11-15 fixes. How to run the suites:
 README.md §Testing and `make help`. Fixture conventions:
 [testdata/AGENTS.md](../testdata/AGENTS.md).
 
+`make check` runs `go test ./...` with internal/driver's slow tests
+skipped (`-skip '^(TestMutations|TestRunFixtures|TestStdDifferential|Fuzz)'`:
+the run fixtures, the std differentials, the mutations and the fuzz
+seed corpora, about 4000 of the package's 4700 s on 8 cores); the fail,
+GBC-syntax, scheduler, C-tree and NoGC tests stay in it. `make
+check-driver` runs all of internal/driver (once before each plan's
+close-out, AGENTS.md "Definition of done").
+
 * The fixture harness (`internal/driver/fixture_test.go`, an external
   test package since M53 T6 because it compiles through
   `internal/gosrc`) compiles every run, fail, sched and pkgs fixture as
@@ -1785,7 +1793,8 @@ README.md §Testing and `make help`. Fixture conventions:
   M37 T7: 1.8M executions; the crashes it found in M7, M21 and M37 (a
   promoted method on a named interface type, bf3c97d) are kept as a corpus regression in
   `internal/driver/testdata/fuzz`), `TestMutations`
-  (every single-line deletion of every fixture). `FuzzTimeParse` (M39
+  (every single-line deletion of every fixture; one parallel subtest per
+  fixture; in `make check-driver`, not `make check`). `FuzzTimeParse` (M39
   T3) compares `time.Parse`/`ParseInLocation` results and errors with
   Go's for arbitrary layouts and values through one long-running GBC
   program per worker (`go test ./internal/driver -run '^$' -fuzz

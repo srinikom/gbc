@@ -926,7 +926,8 @@ scripts/stdcov/     generates docs/stdlib-coverage.md (stdlib vs Go's API)
 
 | Command | What it does |
 |---------|--------------|
-| `make check` | gofmt, `go vet`, roadmap check, `go test ./...` (must be green) |
+| `make check` | gofmt, `go vet`, roadmap check, `go test ./...` minus internal/driver's slow tests (must be green) |
+| `make check-driver` | all of internal/driver: run fixtures, std differentials, mutations, fuzz seeds (before each plan's close-out) |
 | `make sanitize` / `make tsan` | run fixtures under ASan/UBSan / ThreadSanitizer |
 | `make fuzz` | fuzz the compiler (`FUZZTIME=60s`) |
 | `make bench` | benchmarks vs Go; results go in [docs/performance.md](docs/performance.md) |
@@ -944,7 +945,8 @@ See [ROADMAP.md](ROADMAP.md).
 ## Testing
 
 ```console
-$ go test ./...                                   # all tests (needs a C compiler)
+$ go test ./...                                   # all tests (needs a C compiler; make check skips
+                                                  # internal/driver's slow ones, make check-driver runs them)
 $ go test ./internal/driver -run TestRunFixtures -update   # refresh goldens
 $ GBC_SANITIZE=1 go test ./internal/driver -run TestRunFixtures
 $ go test ./internal/driver -fuzz FuzzCompile
