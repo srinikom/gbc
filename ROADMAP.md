@@ -14,6 +14,7 @@ Plans live in `plans/<status>/`, agent working state in `progress/`; see AGENTS.
 
 ## Queued
 
+- [M109-test-suite-speed](plans/queued/M109-test-suite-speed.md): Test suite speed. Make make check-driver (the full internal/driver suite) several times faster without checking less - parallel std differentials and fuzz seeds, the cost of the slowest run fixtures, scoped driver runs for lanes, and sleep-ordered fixtures made deterministic
 - [M100-application-corpus](plans/queued/M100-application-corpus.md): A real application in the corpus. Add one or two multi-package Go applications (a cobra/pflag CLI) to the ecosystem corpus to measure whole programs, not just libraries
 - [M102-rsa-ecdsa-x509](plans/queued/M102-rsa-ecdsa-x509.md): RSA, ECDSA, DSA, elliptic, asn1 and X.509. crypto/rsa, ecdsa, dsa, elliptic, encoding/asn1, crypto/x509 and pkix over math/big and the M76 curves; split from M76
 - [M103-crypto-tls](plans/queued/M103-crypto-tls.md): crypto/tls. crypto/tls (connections, Config sharing, session caches) and HTTPS in net/http; split from M76
