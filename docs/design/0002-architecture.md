@@ -1,12 +1,61 @@
 # 0002 — Compiler architecture and phase invariants
 
 ```
-Go source (.go) ──gosrc/translate──▶ GBC source (in memory, overlay) ──┐
-GBC source (//go:build gbc, -lang gbc) ───────────────────────────────┤
-stdlib/gosrc (Go) ──stdlib/lower──▶ stdlib/_src (GBC, embedded) ───────┤  + hidden prelude
-                                                                      ▼    (gbc/prelude)
-           frontend ──▶ go/ast ──types──▶ Info ──ir──▶ CFG IR ──borrow──▶ (diagnostics)
-                                                         └──codegen──▶ C tree ──cc──▶ executable
+ INPUTS
+ +----------------------+  +----------------------+  +----------------------+
+ | Go source (.go)      |  | GBC source           |  | stdlib/gosrc (Go)    |
+ | ordinary Go programs |  | //go:build gbc files,|  | the standard library |
+ |                      |  | -lang gbc            |  | written in Go        |
+ +----------------------+  +----------------------+  +----------------------+
+            |                         |                         |
+            | internal/gosrc          |                         | stdlib/lower
+            | internal/translate      |                         | (go run, ahead of
+            | (each build, cached)    |                         |  time; checked in)
+            v                         |                         v
+ +----------------------+             |              +----------------------+
+ | GBC source           |             |              | stdlib/_src (GBC)    |
+ | (in memory, overlay) |             |              | embedded in gbc      |
+ +----------------------+             |              +----------------------+
+            |                         |                         |
+            +-------------------------+-------------------------+
+                                      |
+                                      |   + hidden prelude package (gbc/prelude)
+                                      v
+                          +-----------------------+
+                          | Parse / load          |  internal/frontend
+                          +-----------------------+
+                                      |  go/ast
+                                      v
+                          +-----------------------+
+                          | Type check            |  internal/types
+                          +-----------------------+
+                                      |  types.Info
+                                      v
+                          +-----------------------+
+                          | Lower to IR           |  internal/ir
+                          +-----------------------+
+                                      |  CFG IR
+                                      v
+                          +-----------------------+
+                          | Borrow check          |  internal/borrow
+                          +-----------------------+
+                                      |  checked IR (unchanged)
+                                      v
+                          +-----------------------+
+                          | Codegen               |  internal/codegen
+                          +-----------------------+
+                                      |  C tree: one .c per Go file + runtime
+                                      v
+                          +-----------------------+
+                          | Build: cc, link       |  internal/driver
+                          | (object cache, jobs)  |
+                          +-----------------------+
+                                      |
+                                      v
+                                 executable
+
+ Any phase may stop with diagnostics; later phases then do not run.
+ For Go input, diagnostics are mapped back to the Go source positions.
 ```
 
 | Phase | Package | Input | Output / invariant |
