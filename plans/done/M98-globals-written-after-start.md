@@ -45,7 +45,9 @@ coordinator).
   (`freshGlobals`) plus a GBC-only `rand.NewReader`; hooks are not
   inferred in package `main` (M105's territory) and always use
   `mutex[T]`; function hooks are whole-function-typed variables with
-  three use forms, checked by internal/types for user globals.
+  three use forms, checked by internal/types for user globals. The human
+  accepted the hook defaults (`main` excluded, `mutex[T]`, the three
+  use forms) on 2026-12-11; the others stay pending review.
 - **Surprises:** T4 ran out of context mid-task and landed from a WIP
   patch; excluding package `main` forced its fixtures into library
   packages. TestBottomUp found guard names differing between

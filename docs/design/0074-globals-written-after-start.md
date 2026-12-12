@@ -375,8 +375,9 @@ and a hook that blocks on another goroutine needing the same variable
 deadlocks (class 2, `-explain`, docs/limitations.md).
 
 **Implementation (M98 T4, 2026-12-11; internal/translate/hooks.go).**
-Defaults taken under the human's delegation of 2026-12-10 (pending
-review): hooks are inferred only outside package `main` (a command's
+Defaults taken under the human's delegation of 2026-12-10;
+accepted by the human 2026-12-11: hooks are inferred only outside
+package `main` (a command's
 state written from `main` is decision 6's S3, M105; 0055 decision 6
 keeps `main`'s writes rejected), not for variables written in `init`
 functions (0055's rules), and always as `mutex[T]`: the implicit

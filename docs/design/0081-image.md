@@ -452,7 +452,8 @@ no gate.
     in `color/iface_gbc.go`): `Palette.Convert`, `Paletted.At`,
     `Uniform.At`/`Convert` and the `ColorModel` methods return copies,
     which owned interface results need. Every color and model type
-    must be cloneable (stricter than Go; no unsafety). The translator
+    must be cloneable (stricter than Go; no unsafety; accepted by the
+    human 2026-12-11). The translator
     treats a `color.Color` copy as exact (the library's colors are
     values; `Color` has only a read method), and moving a
     package-level variable of `image/color` or `image/color/palette`
@@ -473,7 +474,7 @@ no gate.
     run-time panic. This also applies to the library's other
     unsupported functions (`tabwriter.Writer.Init`,
     `httptrace.ContextClientTrace`, `godebugs.Lookup`,
-    `saferio.SliceCap`).
+    `saferio.SliceCap`; accepted by the human 2026-12-11).
 * Not in T1: `format.go` (`Decode`, `DecodeConfig`, `RegisterFormat`,
   `ErrFormat`) comes with T3 (below).
 

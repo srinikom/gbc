@@ -41,7 +41,9 @@ coordinator).
   errors; one field directive per qualifying field; library borrowing
   types limited to single-lifetime standard structs; only a pointer
   receiver stored in a `*T` field borrows; inferred callback specs;
-  shared locals rewritten to Go's heap form.
+  shared locals rewritten to Go's heap form. The human accepted the
+  library borrowing types default on 2026-12-11; the others stay pending
+  review.
 - **Surprises:** T7's receiver rule also caught assignments and
   regressed two needs-hints packages; only T8's full corpus run found
   it (fixed as maintenance 49416a0d). The expected next blocker for

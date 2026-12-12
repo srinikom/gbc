@@ -504,7 +504,9 @@ per record under its lock. The translator pins the parameter modes of a
 program's `Handler` implementations to the interface's (as for
 database/sql/driver), so `Handle` owns its `Record` as Go's. Defaults
 taken under the human's delegation of 2026-12-10 (pending review):
-(1) the borrowing form is `BorrowingHandler[a]`
+(1, accepted by the human 2026-12-11; widening to any borrowed
+`io.Writer` is an M108 follow-up) the borrowing form is
+`BorrowingHandler[a]`
 (`NewBorrowingTextHandler`, `NewBorrowingJSONHandler`; the name
 `TextHandler` is the owning handle Go code names as `*slog.TextHandler`),
 and it borrows a **`bytes.Buffer`** (`ref[bytes.Buffer, a]`, as
@@ -567,7 +569,8 @@ its value as an `arc[any]` (field `p`) beside the scalar fields: for
 `KindAny`/`KindLogValuer` the value given to `AnyValue`, for groups the
 `[]Attr`, for the other kinds what Go's `Any` returns (so `Any` can
 return a borrow for every kind). Defaults taken under the human's
-delegation of 2026-12-10 (pending review): (1) copies of a `Value` share
+delegation of 2026-12-10 (pending review): (1, accepted by the human
+2026-12-11) copies of a `Value` share
 the `any` through the arc instead of cloning it with 0039's interface
 clone, so any dynamic type, cloneable or not, can be held and copied
 (nothing writes through the arc; pointer identity is Go's); the 0039
@@ -584,7 +587,9 @@ uncomparable type panics with Go's message. (4) Resolve's panic value
 has no call stack. Level and LevelVar are Go's `level.go`; `*LevelVar`
 is `//gbc:shared arc` (decision 8), and an arc handle now implements an
 interface whose methods its value declares with shared receivers
-(`types.Implements`; the method table dereferences the handle), and
+(`types.Implements`; the method table dereferences the handle;
+default taken under the human's delegation of 2026-12-10; accepted by
+the human 2026-12-11), and
 prints through its value's `String`/`Error` method, so a `*LevelVar`
 is a `Leveler` and prints as Go's. `Leveler` is cloneable (0039), so a
 handler keeps its own copy of `HandlerOptions.Level` and reads it per
@@ -653,7 +658,8 @@ enclosing function's Go name, the file's absolute path and the line, as
 in runtime's call-site table when an enabled record is made, which sets
 `Record.PC`; `Record.Source` reads it back (`FuncForPC`). Method
 values, interface calls, GBC-syntax code and the standard library give
-`PC` 0 (no source, as Go's zero PC). (3) `SetDefault[a](l
+`PC` 0 (no source, as Go's zero PC). (3, accepted by
+the human 2026-12-11) `SetDefault[a](l
 ref[Logger[a]])` stores a clone of the logger's `arc[Handler]`, which
 holds no borrow; since one `Logger` type has both forms (decision 6's
 default (1)), the rejection of a borrowing logger is a checker rule

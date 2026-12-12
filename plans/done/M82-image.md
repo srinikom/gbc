@@ -62,7 +62,9 @@ coordinator by lane e).
   encoding and drawing at or above Go's, PNG decoding ~0.53x Go's,
   JPEG decoding ~0.67x.
 - **Decisions:** defaults under the delegation of 2026-12-10, pending
-  review (progress/M82 Decisions), among them: `color.Color` and
+  review (progress/M82 Decisions; the human accepted the cloneable
+  colors and models and the `//gbc:unsupported` translate error on
+  2026-12-11), among them: `color.Color` and
   `color.Model` cloneable; unnamed-to-defined slice assignability
   (`[]color.Color` as `color.Palette`); a use of a library function
   marked `//gbc:unsupported` a translate error (also for four existing

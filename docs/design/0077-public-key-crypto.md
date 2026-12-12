@@ -227,7 +227,8 @@ gcc promises constant time, and GBC adds no barrier.
   identity); the borrow is chosen because it costs nothing and the
   corpus has no case that outlives the key.
   *Shared result directive (2026-12-10; default taken under the human's
-  delegation of 2026-12-10, pending review).* The translator makes an
+  delegation of 2026-12-10; accepted by the human 2026-12-11).* The
+  translator makes an
   exported method's pointer result a mutable borrow, so this decision
   needs a way to declare the borrow shared: `//gbc:result ref
   borrows(k)` (the existing directive with the mode word `ref` of

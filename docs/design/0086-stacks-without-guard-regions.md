@@ -281,7 +281,8 @@ change of the GBC/Go ratio, per round, median):
 | | | | fanin | +6.0% |
 
 **Decision 4's outcome (default taken under the human's delegation of
-2026-12-10, pending review): checks only with `gbc build -stackcheck`.**
+2026-12-10; accepted by the human 2026-12-11): checks only with
+`gbc build -stackcheck`.**
 The call-heavy bar (3%) fails on sorting (+14%, two of three rounds
 above 14%) and fib (+4.6%), the M25 bar (5%) on pingpong (+8.2%) and
 fanin (+6.0%). The machine was noisy, but sorting's increase is

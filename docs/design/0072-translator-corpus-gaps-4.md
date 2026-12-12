@@ -912,8 +912,9 @@ adapter is generated.
   (a `*strings.Builder`, a borrowed `io.Writer`) are still rejected:
   an interface value cannot hold a borrowed interface (it may be sent
   to another goroutine), and a generic lending box is not supported yet.
-  (Default taken under the human's delegation of 2026-12-10, pending
-  review: lifetime-carrying interface fields instead of a new maybe
+  (Default taken under the human's delegation of 2026-12-10;
+  accepted by the human 2026-12-11: lifetime-carrying interface fields
+  instead of a new maybe
   interface type.)
 * m: the translator writes Go's `copy(dst, s)` of a string as
   `copy(dst, []byte(s))` (one more copy, into a temporary); GBC syntax

@@ -59,7 +59,11 @@ coordinator by lane e).
   parameters; `StartProcess` owning its `ProcAttr` (`os.DupFile` for
   files used again); pid-based processes; `Root`'s descriptor closed
   with its last handle; `//gbc:static` rejecting `SetDefault` of a
-  borrowing logger; the `log.Sink` bridge. None accepts more than the
+  borrowing logger; the `log.Sink` bridge. Accepted by the
+  human 2026-12-11: slog `Value`
+  sharing an `arc[any]` (and arc handles implementing interfaces), the
+  borrowing handler over a `bytes.Buffer` only, `//gbc:static` for
+  `SetDefault`; the others stay pending review. None accepts more than the
   design states; several reject more.
 - **Surprises:** the 0078 split (d0) moved the network I/O half to M101
   on the day of approval; maintenance fixes found by M99 tasks (nil

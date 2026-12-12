@@ -27,7 +27,7 @@ measured before later fixes, e.g. d049cc32's comma-ok repair).
 | Package | First blocker | Owner |
 |---|---|---|
 | `google/uuid` (needs-hints after M98) | `null.go:86`/`107` `return jsonNull, nil`: "cannot move out of package-level variable jsonNull" in a two-value return (`//gbc:clone` on the statement does not help); then `net.Interfaces` (M99) | none (M98's close-out) |
-| `google/uuid` tests | function hooks storing capturing closures (`timeNow` replaced by a literal capturing `monTime`): M98 T4 accepts only named functions and capture-free literals | none: needs the human's decision on capturing closures in globals (M98's close-out) |
+| `google/uuid` tests | function hooks storing capturing closures (`timeNow` replaced by a literal capturing `monTime`): M98 T4 accepts only named functions and capture-free literals | decided: "Human decisions of 2026-12-11" (A) |
 | `pkg/errors` | `errors.go:127`+ `fmt.State` in `Format` methods; `go113.go:37` `Unwrap` of a borrow returned as an owned `error` | none |
 | `julienschmidt/httprouter` | `router.go:121` `Params` from the context returned owned; `:188` `ServeHTTP` writes its receiver; `:273` `req.WithContext` replacing the borrowed request; `tree.go:125` the radix tree's `*node` children | none (`FileServer`: M99 T8) |
 | `sergi/go-diff/diffmatchpatch` | `diff.go:386`/`387`, `602`-`605` sub-slices as owned `[]rune`; `patch.go:162` | none |
@@ -65,7 +65,7 @@ measured before later fixes, e.g. d049cc32's comma-ok repair).
 | translator (no corpus package yet; M81 T1) | a returned view compared with nil (`idx.Bytes() == nil`) is rejected | none (M81 T1's finding) |
 | translator (no corpus package yet; M81 T3) | `reflect.Value.Interface()`'s result passed to a `ref[any]` parameter is borrowed again ("references to references"); html/template uses a gbc-tagged `marshalValue` | none (M81 T3's finding) |
 | translator (no corpus package yet; M81 T4) | `return c` of a value not used afterwards still needs `//gbc:clone` (html/template's `escapeText`) | none (M81 T4's finding) |
-| translator (no corpus package yet; M82 T6) | a named function with an interface parameter, passed to a library callback parameter that lends it (e.g. `image.RegisterFormat`'s decode) and also used as a value elsewhere (stored in a map of a program func type, bound to a local), fails with "cannot dereference interface reference" in funcAdapterRepair's adapter; related to M99's "also used as a function value" row above. An unlanded draft fix (branch `lane-d-wip`, `wip/maint-callbacks.patch`, fixture `wip/lib_callback_value_func.go`) changes the parameter modes of stored and passed functions and may break programs that translate today (e.g. http handlers in maps), so it needs a design | none (M82's finding; progress/M82-image.md Blockers) |
+| translator (no corpus package yet; M82 T6) | a named function with an interface parameter, passed to a library callback parameter that lends it (e.g. `image.RegisterFormat`'s decode) and also used as a value elsewhere (stored in a map of a program func type, bound to a local), fails with "cannot dereference interface reference" in funcAdapterRepair's adapter; related to M99's "also used as a function value" row above. An unlanded draft fix (branch `lane-d-wip`, `wip/maint-callbacks.patch`, fixture `wip/lib_callback_value_func.go`) changes the parameter modes of stored and passed functions and may break programs that translate today (e.g. http handlers in maps), so it needs a design | decided: "Human decisions of 2026-12-11" (C) (M82's finding; progress/M82-image.md Blockers) |
 
 **Other unowned blockers:**
 - **reflect (M92's close-out):** the reflect API gaps the decoders
@@ -74,10 +74,9 @@ measured before later fixes, e.g. d049cc32's comma-ok repair).
 - **x/mod/modfile `print.go:98`** (and 222 more): the syntax-tree types
   do not implement `Expr`, because `(*Comments).Comment()` returns its
   receiver (inferred `mut[Comments]`) and modfile writes through the
-  result; `//gbc:result ref` (0077) gives only a shared borrow. Needs a
-  design decision: a `mut` form of interface-method results (a mutable
-  borrow of the receiver), possibly a soundness question for the human.
-  modfile and zip are needs-hints; this is what keeps them from ok.
+  result; `//gbc:result ref` (0077) gives only a shared borrow.
+  **Decided, won't do** ("Human decisions of 2026-12-11" (B)): no `mut`
+  form of interface-method results; modfile and zip stay needs-hints.
 - **x/mod/zip's own errors** after modfile's (and `go/version`, M77
   T4): range copies of `File`/`*File` elements (`zip.go:280`, 449,
   563, 692), `io.LimitedReader{R: rc, N: ...}` over an owned
@@ -119,6 +118,41 @@ measured before later fixes, e.g. d049cc32's comma-ok repair).
 - blackfriday/go-md2man (needs-hints): `*string` locals
   (`block.go:654`), named functions used as values, `Node` pointer
   identity in a shared tree (hints plus M97 T4).
+
+## Human decisions of 2026-12-11
+The human's review of the delegated defaults
+(gbc_lanes/review-answers.md). Each becomes a design amendment or task
+when M108 is planned; none is implemented yet.
+
+- **(A) Capturing closures as hooks** (the `google/uuid` tests row,
+  `timeNow` with `monTime`): a function hook (0074 decision 4, M98 T4)
+  may hold a function literal whose captures are moved in and are
+  thread-safe to transfer; a literal with borrowed captures stays
+  rejected. To become an amendment to 0074 and a task.
+- **(B) No `mut` result form for interface methods** (the modfile
+  `print.go:98` entry under "Other unowned blockers"): interface methods
+  keep `//gbc:result ref` (read-only) only. Decided, won't do: modfile
+  and zip stay needs-hints.
+- **(C) Functions passed to a library callback and also used as a
+  value** (the M82 T6 row, and M99's "also used as a function value"
+  row): design an adapter approach instead of changing the function's
+  parameter modes. The `lane-d-wip` draft is dropped.
+- **(D) Not asked:** M105's state in `main` and older M52/M41 items;
+  re-check them when M108 is planned.
+
+Follow-ups from the review (accepted defaults with work attached):
+- **Nil library pointers held as values (0016, maintenance of
+  2026-12-10):** a struct field or package-level variable of a library
+  pointer type GBC holds as a value (`stdPtr`, e.g. `*strings.Builder`)
+  left nil and then used should behave as Go: box it, or panic on its
+  first use. Today GBC prints 0 where Go panics (memory-safe;
+  docs/limitations.md).
+- **Borrowed writers beyond `bytes.Buffer` (0072 decision 7l, 0078
+  decision 6 default (1)):** widen `exec.Lend` and slog's borrowing
+  handlers to any borrowed `io.Writer`. Needs a design (a struct holding
+  `ref[io.Writer, a]` cannot be given to another goroutine, 0051); also
+  covers M81's `strings.Builder` as a template writer (stdlib follow-ups
+  above).
 
 ## Open questions
 - Which entries are translator-only (no new semantics) and which need
