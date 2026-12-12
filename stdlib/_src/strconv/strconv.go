@@ -308,21 +308,18 @@ func FormatBool(b bool) string {
 	return "false"
 }
 
-// FormatFloat converts f to a string in format 'b', 'e', 'E', 'f', 'g' or
-// 'G' with precision prec (-1: the fewest digits that represent f
-// exactly) for bitSize 32 or 64. The hexadecimal formats 'x' and 'X' are
-// not supported (they panic).
+// FormatFloat converts f to a string in format 'b', 'e', 'E', 'f', 'g',
+// 'G', 'x' or 'X' with precision prec (-1: the fewest digits that
+// represent f exactly) for bitSize 32 or 64.
 func FormatFloat(f float64, fmt byte, prec, bitSize int) string {
 	if bitSize != 32 && bitSize != 64 {
 		panic("strconv: illegal AppendFloat/FormatFloat bitSize")
 	}
 	switch fmt {
-	case 'e', 'E', 'f', 'g', 'G':
+	case 'e', 'E', 'f', 'g', 'G', 'x', 'X':
 		return formatFloat(f, fmt, prec, bitSize)
 	case 'b':
 		return formatB(f, bitSize)
-	case 'x', 'X':
-		panic("strconv: FormatFloat: the 'x' and 'X' formats are not supported by GBC")
 	}
 	return "%" + string(rune(fmt))
 }

@@ -1030,12 +1030,80 @@ static int gbc_float_shortest(char *out, size_t size, double a, int bits) {
 	return n;
 }
 
-/* Go's fmt.fmtFloat for %v %g %f %e %E %G at bits 64 or 32 (a float32
- * value held in v: shortest digits read back as float32) */
+/* strconv's fmtB ('b': mantissa p exponent, decimal) and fmtX ('x' and
+ * 'X': -0x1.yyyp+dd, prec hex digits after the point, -1 for as many as
+ * needed) of |a| for a finite a at bits 64 or 32 (a float32 value held
+ * in a double converts back exactly) */
+static int gbc_float_bin(char *out, size_t size, double a, int bits, char verb, int prec) {
+	int mantbits = bits == 32 ? 23 : 52;
+	uint64_t mant;
+	int exp;
+	if (bits == 32) {
+		float fa = (float)a;
+		uint32_t u;
+		memcpy(&u, &fa, sizeof u);
+		exp = (int)((u >> 23) & 0xFF);
+		mant = u & 0x7FFFFF;
+	} else {
+		uint64_t u;
+		memcpy(&u, &a, sizeof u);
+		exp = (int)((u >> 52) & 0x7FF);
+		mant = u & 0xFFFFFFFFFFFFFull;
+	}
+	if (exp == 0) exp++; /* denormal */
+	else mant |= (uint64_t)1 << mantbits;
+	exp += bits == 32 ? -127 : -1023;
+	if (verb == 'b') return snprintf(out, size, "%llup%+d", (unsigned long long)mant, exp - mantbits);
+	if (mant == 0) exp = 0;
+	/* the leading 1 (if any) at bit 60 */
+	mant <<= 60 - mantbits;
+	while (mant != 0 && (mant & ((uint64_t)1 << 60)) == 0) {
+		mant <<= 1;
+		exp--;
+	}
+	if (prec >= 0 && prec < 15) {
+		unsigned shift = (unsigned)prec * 4;
+		uint64_t extra = (mant << shift) & (((uint64_t)1 << 60) - 1);
+		mant >>= 60 - shift;
+		if ((extra | (mant & 1)) > ((uint64_t)1 << 59)) mant++;
+		mant <<= 60 - shift;
+		if (mant & ((uint64_t)1 << 61)) { /* wrapped around */
+			mant >>= 1;
+			exp++;
+		}
+	}
+	const char *hex = verb == 'X' ? "0123456789ABCDEF" : "0123456789abcdef";
+	int n = 0;
+	out[n++] = '0';
+	out[n++] = verb;
+	out[n++] = (char)('0' + ((mant >> 60) & 1));
+	mant <<= 4; /* the leading 0 or 1 */
+	if (prec < 0 && mant != 0) {
+		out[n++] = '.';
+		while (mant != 0) {
+			out[n++] = hex[(mant >> 60) & 15];
+			mant <<= 4;
+		}
+	} else if (prec > 0) {
+		out[n++] = '.';
+		for (int i = 0; i < prec && n < (int)size - 16; i++) {
+			out[n++] = hex[(mant >> 60) & 15];
+			mant <<= 4;
+		}
+	}
+	out[n++] = verb == 'X' ? 'P' : 'p';
+	out[n++] = exp < 0 ? '-' : '+';
+	if (exp < 0) exp = -exp;
+	return n + snprintf(out + n, size - (size_t)n, "%02d", exp);
+}
+
+/* Go's fmt.fmtFloat for %v %g %f %e %E %G %b %x %X at bits 64 or 32 (a
+ * float32 value held in v: shortest digits read back as float32) */
 static void gbc_fmt_floatn(gbc_buf *b, double v, const gbc_fmt *f, int bits) {
-	char verb = f->verb == 'f' || f->verb == 'e' ? f->verb : f->verb == 'E' ? 'e' : f->verb == 'F' ? 'f' : 'g';
+	bool bin = f->verb == 'b' || f->verb == 'x' || f->verb == 'X';
+	char verb = bin ? f->verb : f->verb == 'f' || f->verb == 'e' ? f->verb : f->verb == 'E' ? 'e' : f->verb == 'F' ? 'f' : 'g';
 	bool upper = f->verb == 'E' || f->verb == 'G';
-	int prec = verb == 'g' ? -1 : 6;
+	int prec = verb == 'g' || bin ? -1 : 6;
 	if (f->prec >= 0) prec = f->prec > 1000 ? 1000 : f->prec;
 	bool plus = f->plus && f->verb != 'v';
 	bool sharp = f->sharp && f->verb != 'v';
@@ -1044,6 +1112,7 @@ static void gbc_fmt_floatn(gbc_buf *b, double v, const gbc_fmt *f, int bits) {
 	num[0] = signbit(v) && !isnan(v) ? '-' : '+';
 	if (isnan(v)) n = 1 + snprintf(num + 1, sizeof num - 1, "NaN");
 	else if (isinf(v)) n = 1 + snprintf(num + 1, sizeof num - 1, "Inf");
+	else if (bin) n = 1 + gbc_float_bin(num + 1, sizeof num - 1, fabs(v), bits, verb, prec);
 	else if (prec < 0) n = 1 + gbc_float_shortest(num + 1, sizeof num - 1, fabs(v), bits);
 	else {
 		char spec[8];
@@ -1061,14 +1130,17 @@ static void gbc_fmt_floatn(gbc_buf *b, double v, const gbc_fmt *f, int bits) {
 		gbc_pad_sp(b, s, m, f);
 		return;
 	}
-	if (sharp) {
-		int digits = verb == 'g' ? (prec < 0 ? 6 : prec) : 0;
+	if (sharp && verb != 'b') {
+		/* Go counts digits for %#x but not %#X; for both the 'x' of 0x
+		 * counts as a significant digit and e/E are hex digits */
+		bool hexv = verb == 'x' || verb == 'X';
+		int digits = verb == 'g' || verb == 'x' ? (prec < 0 ? 6 : prec) : 0;
 		char tail[16];
 		int nt = 0;
 		bool dot = false, nonzero = false;
 		for (int i = 1; i < n; i++) {
 			if (num[i] == '.') { dot = true; continue; }
-			if (num[i] == 'e' || num[i] == 'E') {
+			if (hexv ? num[i] == 'p' || num[i] == 'P' : num[i] == 'e' || num[i] == 'E') {
 				nt = n - i;
 				memcpy(tail, num + i, (size_t)nt);
 				n = i;

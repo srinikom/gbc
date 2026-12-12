@@ -121,14 +121,20 @@ static int gbc_std_shortest(double v, int bits, char *d, int *nd) {
 	return atoi(p + 1);
 }
 
-/* strconv.FormatFloat for the formats b, e, E, f, g, G (x and X panic in
- * the GBC caller). */
+/* strconv.FormatFloat for the formats e, E, f, g, G, x and X ('b' is
+ * the GBC caller's formatB). */
 static gbc_string gbc_std_strconv_formatFloat(double v, uint8_t fmt, int64_t prec, int64_t bits) {
 	gbc_buf b = {0};
 	if (bits == 32) v = (double)(float)v;
 	if (isnan(v)) { gbc_buf_cstr(&b, "NaN"); return gbc_buf_to_string(&b); }
 	if (isinf(v)) { gbc_buf_cstr(&b, v > 0 ? "+Inf" : "-Inf"); return gbc_buf_to_string(&b); }
 	char out[1100];
+	if (fmt == 'x' || fmt == 'X') {
+		if (signbit(v)) gbc_buf_byte(&b, '-');
+		gbc_float_bin(out, sizeof out, fabs(v), bits == 32 ? 32 : 64, (char)fmt, prec > 1000 ? 1000 : (int)prec);
+		gbc_buf_cstr(&b, out);
+		return gbc_buf_to_string(&b);
+	}
 	if (prec >= 0) {
 		if (prec > 1000) prec = 1000;
 		char spec[8] = {'%', '.', '*', (char)fmt, 0};
