@@ -730,8 +730,9 @@ main.go:28:14: error[translate]: cannot translate: st.hits is guarded by mu (//g
 ```
 
 The typed atomics (`atomic.Int64` and so on) work as in Go.
-`sync.Once`, `sync.Cond`, `sync.Map`, `sync.Pool`, `TryLock` and atomic
-pointers aren't provided.
+`sync.Once` and `sync.Map` are provided with restrictions (M94, see
+`docs/limitations.md`). `sync.Cond`, `sync.Pool`, `TryLock` and atomic
+pointers aren't.
 
 ### Package-level variables
 
@@ -988,7 +989,8 @@ read is lent, a result is owned).
 * `fmt` follows Go's formatting, including sorted map keys, `%v` floats
   such as `1e+21`, flags, `*` widths and precisions, `%T` and `%#v`
   (`0024-go-compat-gaps.md`). `%#v` prints nested boxes as
-  `&main.P{...}` where Go prints an address. `%p` is not supported.
+  `&main.P{...}` where Go prints an address. `%p` of a function value
+  is not supported (of other operands it is, M41 T11).
 
 ## 11. Directives, `gbc translate` and the escape hatch
 
