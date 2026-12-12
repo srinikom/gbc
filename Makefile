@@ -17,7 +17,7 @@ help: ## list targets
 
 check: fmt-check vet roadmap-check test ## gofmt, go vet, roadmap check, make test (must be green; about 15 minutes on 8 cores)
 
-check-driver: ## all of internal/driver: run fixtures, std differentials, mutations, fuzz seeds (about 80 minutes; required once before each plan's close-out, otherwise by hand as needed)
+check-driver: ## all of internal/driver: run fixtures, std differentials, mutations, fuzz seeds (about 30-60 minutes; required once before each plan's close-out, otherwise by hand as needed)
 	$(GO) test -count=1 -timeout 180m ./internal/driver
 
 check-translator: ## go test ./stdlib/lower ./internal/gotest (per task for translator, checker or stdlib changes when make check is batched)
