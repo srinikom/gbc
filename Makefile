@@ -2,6 +2,10 @@
 GO       ?= go
 FUZZTIME ?= 60s
 RUN      ?= TestRunFixtures
+# Sanitizer links need the system linker: a toolchain earlier in PATH
+# (Homebrew binutils) fails every ASan link (M35). go keeps its own path.
+SANITIZE_PATH ?= /usr/bin:/bin:$(PATH)
+GO_ABS    = $(or $(shell command -v $(GO)),$(GO))
 
 .PHONY: help check check-translator fmt-check vet test roadmap roadmap-check stdcov sanitize tsan fuzz bench gobyexample ecosystem scale
 
@@ -32,11 +36,11 @@ roadmap-check: ## fail if ROADMAP.md is stale or a plan/tasks file is malformed
 stdcov: ## regenerate docs/stdlib-coverage.md (stdlib vs Go's API; go test checks it)
 	$(GO) run ./scripts/stdcov
 
-sanitize: ## run fixtures under ASan/UBSan (RUN=TestRunFixtures/name to narrow)
-	GBC_SANITIZE=1 $(GO) test -timeout 30m ./internal/driver -run '$(value RUN)'
+sanitize: ## run fixtures under ASan/UBSan (RUN=TestRunFixtures/name to narrow; system linker first in PATH)
+	PATH='$(SANITIZE_PATH)' GBC_SANITIZE=1 $(GO_ABS) test -timeout 30m ./internal/driver -run '$(value RUN)'
 
-tsan: ## run fixtures under ThreadSanitizer (ASLR disabled; TestSchedExitPark alone takes ~30 min)
-	GBC_SANITIZE=thread setarch -R $(GO) test -timeout 90m ./internal/driver -run '$(value RUN)'
+tsan: ## run fixtures under ThreadSanitizer (ASLR disabled; system linker first in PATH; TestSchedExitPark alone takes ~30 min)
+	PATH='$(SANITIZE_PATH)' GBC_SANITIZE=thread setarch -R $(GO_ABS) test -timeout 90m ./internal/driver -run '$(value RUN)'
 
 gobyexample: ## compile (as Go source), build and run every Go by Example program against testdata/gobyexample/manifest.txt
 	GBC_GOBYEXAMPLE=all $(GO) test ./internal/gosrc -run TestGoByExample -count=1 -timeout 60m
