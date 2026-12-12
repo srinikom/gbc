@@ -5,6 +5,48 @@ Benchmark results (moved from PROGRESS.md on 2026-11-16). `make bench` runs
 machine, and keep earlier rows when they show a trend. Benchmarks are
 performance evidence only, not evidence of memory safety.
 
+## Re-run on a quiet machine (2026-12-11, c67fa0be)
+
+The November tables below were re-measured on main at c67fa0be, x86-64
+Linux, 8 CPUs, gcc 11.4, go1.26.2, with nothing else running (load
+average 0.2-1.0). `bench/run.sh` was run once (every output matches Go;
+its single runs vary, e.g. mutexcount 0.16-0.40 s), then the programs
+below were run 5 times each, alternating GBC and Go, built as
+`bench/run.sh` builds them (`gbc build -lang=gbc -gbc-syntax -release`,
+Go twins from `bench/go/`). Median wall time in seconds:
+
+| benchmark | GBC | Go | GBC / Go | GBC range | Go range |
+|---|---|---|---|---|---|
+| binarytrees | 2.074 | 3.993 | 0.52 | 2.060-2.091 | 3.776-4.226 |
+| tokenize | 0.365 | 0.484 | 0.75 | 0.360-0.366 | 0.459-0.498 |
+| maps | 0.385 | 0.569 | 0.68 | 0.383-0.420 | 0.564-0.592 |
+| fib | 0.029 | 0.053 | 0.56 | 0.029-0.033 | 0.052-0.053 |
+| textproc | 0.179 | 0.122 | 1.46 | 0.172-0.181 | 0.121-0.133 |
+| pingpong | 0.046 | 0.161 | 0.29 | 0.044-0.061 | 0.142-0.184 |
+| fanin | 0.195 | 0.403 | 0.48 | 0.190-0.199 | 0.244-0.540 |
+| mutexcount | 0.232 | 0.510 | 0.46 | 0.223-0.303 | 0.453-0.534 |
+| spawn | 0.583 | 0.992 | 0.59 | 0.538-0.878 | 0.768-1.093 |
+| workerpool | 0.072 | 0.084 | 0.86 | 0.072-0.078 | 0.081-0.090 |
+| daisy | 0.199 | 0.105 | 1.91 | 0.195-0.213 | 0.100-0.110 |
+| goexit | 0.498 | 0.119 | 4.19 | 0.493-0.499 | 0.118-0.121 |
+
+Max RSS (KB, `bench/run.sh`): binarytrees 34 048 vs 35 944, tokenize
+34 152 vs 101 976, maps 58 604 vs 31 872, daisy 90 240 vs 58 240,
+goexit 130 956 vs 87 680. Within run-to-run noise of the November
+numbers except goexit (now 4.2x Go on this host, Linux 6.8 with
+`mprotect` guards; see "Goroutine stack reuse" for the guest numbers).
+
+Same day and machine:
+- `bench/http/httphello.go` (4 keep-alive clients, 80 000 requests),
+  `gbc build -release` vs `go build`, 3 alternating runs: GBC 0.92-0.93 s
+  (about 87 000 requests/s, max RSS 2 176-2 304 KB), Go 1.03 s (about
+  78 000 requests/s, 14 436-15 212 KB). The 2026-12-05 run (60 000 vs
+  30 000) was on a loaded machine; quiet, GBC is about 12% ahead.
+- Hello world (`fmt.Println`, `-release`), 400 interleaved runs, median
+  wall time including process creation: GBC 0.66 ms, Go 1.63 ms.
+- `gbc build` of a program importing `html` (debug build, library
+  cached): 12.0 s the first time, 0.37-0.41 s when rebuilt (object cache).
+
 ## Benchmarks vs Go (2026-11-13, x86-64 Linux, gcc 11 -O2, go1.26.2)
 
 `bench/run.sh` — same source compiled by GBC and by Go; GBC binaries run with
