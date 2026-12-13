@@ -1,4 +1,12 @@
-# GBC — Go, borrow-checked, no GC
+# GBC: Go compiler with borrow-checking
+
+[![GitHub stars](https://img.shields.io/github/stars/srinikom/gbc?style=social)](https://github.com/srinikom/gbc/stargazers)
+[![GitHub issues](https://img.shields.io/github/issues/srinikom/gbc)](https://github.com/srinikom/gbc/issues)
+[![Follow on X](https://img.shields.io/badge/follow-%40srinikom-black?logo=x)](https://x.com/srinikom)
+![Go 1.26+](https://img.shields.io/badge/go-1.26%2B-00ADD8?logo=go)
+![Platform: Linux](https://img.shields.io/badge/platform-linux-lightgrey?logo=linux)
+![Status: experimental](https://img.shields.io/badge/status-experimental-orange)
+[![License: BSD-3-Clause](https://img.shields.io/badge/license-BSD--3--Clause-blue)](LICENSE)
 
 GBC is an experimental compiler for Go with Rust-style ownership: every
 value has one owner, borrows are checked at compile time with
@@ -18,6 +26,35 @@ with Rust; [`docs/directives.md`](docs/directives.md) and
 escape-hatch references), [`docs/design/0001-ownership-model.md`](docs/design/0001-ownership-model.md)
 the rules, and [`docs/design/0040-go-source-mode.md`](docs/design/0040-go-source-mode.md)
 how Go is compiled.
+
+### DX and AX
+
+A lot of attention is given for gradual progression of Go projects - [`Design Docs`](https://github.com/srinikom/gbc/tree/main/docs/design). Any specific change done to the code would work for both native go compiler and gbc.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/three-ways-dark.svg">
+  <img alt="Three ways to say what you mean: say nothing (gbc infers it), say a little (a //gbc: comment that go ignores), say it in GBC (a //go:build gbc twin file); every file still builds with go" src="docs/images/three-ways-light.svg">
+</picture>
+
+There are two ways to adopt it:
+
+1. **As a checker.** Run `gbc check` to find ownership and borrowing
+   bugs, and keep shipping with the usual Go tools.
+2. **As a compiler.** When this project is ready and stable, both 
+   the `go` and the `gbc` binaries are options to ship . A skill is planned so that your coding agent can make the needed changes.
+
+### Try it
+
+You need Linux, Go 1.26 or later, and gcc or clang:
+
+```console
+$ git clone https://github.com/srinikom/gbc.git && cd gbc
+$ go build -o gbc ./cmd/gbc
+$ ./gbc run ./path/to/your/package
+$ ./gbc translate ./path/to/your/package   # what gbc inferred, and the //gbc: comments it needs
+```
+
+More commands are under [Commands](#commands).
 
 ### Compiling Go
 
@@ -956,5 +993,19 @@ $ bench/translate.sh                              # translated vs hand-written G
 $ make ecosystem                                  # Go-module corpus vs ecosystem/manifest.txt (network)
 ```
 
-Requirements: Go ≥ 1.22 to build the compiler; gcc or clang (GNU C
-statement expressions) for generated code.
+Requirements: Linux; Go 1.26 or later to build the compiler; gcc or
+clang (GNU C statement expressions) for generated code.
+
+## License
+
+BSD 3-Clause, the same license as Go: see [LICENSE](LICENSE). The
+standard library adapted from Go keeps Go's copyright notice, and the
+Go by Example programs in `testdata/gobyexample` are CC BY 3.0: see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## Help
+
+If you like the idea and the direction,
+[star the repo](https://github.com/srinikom/gbc/stargazers), file a
+[GitHub issue](https://github.com/srinikom/gbc/issues), or reach out on
+[X (@srinikom)](https://x.com/srinikom). If you can donate CPU/Token resources, appreciate your help - please get in touch.

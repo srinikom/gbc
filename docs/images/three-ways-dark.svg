@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 400" width="100%" role="img" aria-label="Three ways to say what you mean: say nothing (GBC infers it), say a little (a //gbc: comment that go ignores), say it in GBC (a //go:build gbc twin file)" style="max-width:900px;height:auto;display:block;margin:0 auto;color:#e6edf3">
+<title>Three ways to say what you mean: say nothing (GBC infers it), say a little (a //gbc: comment that go ignores), say it in GBC (a //go:build gbc twin file)</title>
+<text x="155" y="38" font-size="20" fill="#e6edf3" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, &#x27;Segoe UI&#x27;, Roboto, &#x27;Helvetica Neue&#x27;, Arial, sans-serif" font-weight="bold"><tspan x="155" dy="0em">1. say nothing</tspan></text>
+<text x="450" y="38" font-size="20" fill="#e6edf3" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, &#x27;Segoe UI&#x27;, Roboto, &#x27;Helvetica Neue&#x27;, Arial, sans-serif" font-weight="bold"><tspan x="450" dy="0em">2. say a little</tspan></text>
+<text x="745" y="38" font-size="20" fill="#e6edf3" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, &#x27;Segoe UI&#x27;, Roboto, &#x27;Helvetica Neue&#x27;, Arial, sans-serif" font-weight="bold"><tspan x="745" dy="0em">3. say it in GBC</tspan></text>
+<path d="M23.2,60.8 L283.6,59.9 L285.7,211.2 L24.8,210.0 Z" fill="#e6edf3" fill-opacity="0.08" stroke="none"/>
+<path d="M25.6,59.8 Q156.0,59.3 285.5,60.8" fill="none" stroke="#e6edf3" stroke-width="1.8" stroke-linecap="round" opacity="0.95"/>
+<path d="M25.0,60.0 Q155.5,61.4 287.0,60.2" fill="none" stroke="#e6edf3" stroke-width="1.26" stroke-linecap="round" opacity="0.5"/>
+<path d="M286.1,59.3 Q285.1,134.6 284.5,212.7" fill="none" stroke="#e6edf3" stroke-width="1.8" stroke-linecap="round" opacity="0.95"/>
+<path d="M285.2,59.5 Q284.4,135.5 285.4,210.8" fill="none" stroke="#e6edf3" stroke-width="1.26" stroke-linecap="round" opacity="0.5"/>
+<path d="M287.4,209.2 Q154.6,207.6 23.5,210.7" fill="none" stroke="#e6edf3" stroke-width="1.8" stroke-linecap="round" opacity="0.95"/>
+<path d="M286.1,210.3 Q154.9,212.5 23.8,210.1" fill="none" stroke="#e6edf3" stroke-width="1.26" stroke-linecap="round" opacity="0.5"/>
+<path d="M23.9,211.5 Q27.1,134.7 25.2,57.5" fill="none" stroke="#e6edf3" stroke-width="1.8" stroke-linecap="round" opacity="0.95"/>
+<path d="M24.2,211.1 Q22.4,134.6 24.1,58.6" fill="none" stroke="#e6edf3" stroke-width="1.26" stroke-linecap="round" opacity="0.5"/>
+<text x="37" y="84" font-size="14" fill="#e6edf3" text-anchor="start" font-family="&#x27;Cascadia Code&#x27;, &#x27;JetBrains Mono&#x27;, Menlo, Consolas, monospace" opacity="0.7"><tspan x="37" dy="0em">main.go</tspan></text>
+<text x="37" y="120" font-size="14" fill="#e6edf3" text-anchor="start" font-family="&#x27;Cascadia Code&#x27;, &#x27;JetBrains Mono&#x27;, Menlo, Consolas, monospace"><tspan x="37" dy="0em">func shout(</tspan><tspan x="37" dy="1.25em">  words []string)</tspan></text>
+<text x="155" y="190" font-size="15" fill="#e6edf3" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, &#x27;Segoe UI&#x27;, Roboto, &#x27;Helvetica Neue&#x27;, Arial, sans-serif" opacity="0.85"><tspan x="155" dy="0em">plain Go</tspan></text>
+<text x="155" y="245" font-size="15" fill="#e6edf3" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, &#x27;Segoe UI&#x27;, Roboto, &#x27;Helvetica Neue&#x27;, Arial, sans-serif"><tspan x="155" dy="0em">gbc works out that it</tspan><tspan x="155" dy="1.25em">changes words in place</tspan></text>
+<path d="M319.8,58.2 L578.0,61.6 L581.9,208.5 L320.9,212.0 Z" fill="#e6edf3" fill-opacity="0.08" stroke="none"/>
+<path d="M318.3,60.5 Q450.2,59.0 583.5,60.9" fill="none" stroke="#e6edf3" stroke-width="1.8" stroke-linecap="round" opacity="0.95"/>
+<path d="M316.6,61.0 Q450.2,58.8 582.4,60.4" fill="none" stroke="#e6edf3" stroke-width="1.26" stroke-linecap="round" opacity="0.5"/>
+<path d="M579.6,57.5 Q580.0,134.3 579.2,211.6" fill="none" stroke="#e6edf3" stroke-width="1.8" stroke-linecap="round" opacity="0.95"/>
+<path d="M581.1,57.6 Q579.4,134.7 579.3,210.1" fill="none" stroke="#e6edf3" stroke-width="1.26" stroke-linecap="round" opacity="0.5"/>
+<path d="M580.0,210.1 Q449.0,211.1 317.3,210.0" fill="none" stroke="#e6edf3" stroke-width="1.8" stroke-linecap="round" opacity="0.95"/>
+<path d="M581.3,209.4 Q449.5,208.1 316.1,210.6" fill="none" stroke="#e6edf3" stroke-width="1.26" stroke-linecap="round" opacity="0.5"/>
+<path d="M319.3,210.3 Q320.6,135.4 318.8,59.7" fill="none" stroke="#e6edf3" stroke-width="1.8" stroke-linecap="round" opacity="0.95"/>
+<path d="M320.2,210.9 Q318.8,134.8 319.3,58.9" fill="none" stroke="#e6edf3" stroke-width="1.26" stroke-linecap="round" opacity="0.5"/>
+<text x="332" y="84" font-size="14" fill="#e6edf3" text-anchor="start" font-family="&#x27;Cascadia Code&#x27;, &#x27;JetBrains Mono&#x27;, Menlo, Consolas, monospace" opacity="0.7"><tspan x="332" dy="0em">main.go</tspan></text>
+<text x="332" y="120" font-size="14" fill="#e6edf3" text-anchor="start" font-family="&#x27;Cascadia Code&#x27;, &#x27;JetBrains Mono&#x27;, Menlo, Consolas, monospace"><tspan x="332" dy="0em">//gbc:borrows</tspan><tspan x="332" dy="1.25em">type Tokenizer struct</tspan></text>
+<text x="450" y="190" font-size="15" fill="#e6edf3" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, &#x27;Segoe UI&#x27;, Roboto, &#x27;Helvetica Neue&#x27;, Arial, sans-serif" opacity="0.85"><tspan x="450" dy="0em">go skips the comment</tspan></text>
+<text x="450" y="245" font-size="15" fill="#e6edf3" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, &#x27;Segoe UI&#x27;, Roboto, &#x27;Helvetica Neue&#x27;, Arial, sans-serif"><tspan x="450" dy="0em">gbc reads it: the struct</tspan><tspan x="450" dy="1.25em">borrows its input</tspan></text>
+<path d="M614.1,60.8 L874.1,60.6 L873.3,128.8 L613.6,126.9 Z" fill="#e6edf3" fill-opacity="0.08" stroke="none"/>
+<path d="M612.3,60.0 Q744.4,61.0 876.3,61.0" fill="none" stroke="#e6edf3" stroke-width="1.8" stroke-linecap="round" opacity="0.95"/>
+<path d="M613.1,60.5 Q744.7,61.9 876.5,60.2" fill="none" stroke="#e6edf3" stroke-width="1.26" stroke-linecap="round" opacity="0.5"/>
+<path d="M873.9,58.4 Q874.9,95.2 875.9,131.3" fill="none" stroke="#e6edf3" stroke-width="1.8" stroke-linecap="round" opacity="0.95"/>
+<path d="M876.2,59.6 Q874.2,94.8 875.6,130.8" fill="none" stroke="#e6edf3" stroke-width="1.26" stroke-linecap="round" opacity="0.5"/>
+<path d="M875.6,127.4 Q744.4,128.0 612.7,128.7" fill="none" stroke="#e6edf3" stroke-width="1.8" stroke-linecap="round" opacity="0.95"/>
+<path d="M876.2,127.9 Q744.5,129.2 613.1,128.7" fill="none" stroke="#e6edf3" stroke-width="1.26" stroke-linecap="round" opacity="0.5"/>
+<path d="M615.2,128.8 Q615.2,93.3 613.9,57.8" fill="none" stroke="#e6edf3" stroke-width="1.8" stroke-linecap="round" opacity="0.95"/>
+<path d="M614.2,129.8 Q616.6,93.3 615.2,59.1" fill="none" stroke="#e6edf3" stroke-width="1.26" stroke-linecap="round" opacity="0.5"/>
+<text x="627" y="84" font-size="14" fill="#e6edf3" text-anchor="start" font-family="&#x27;Cascadia Code&#x27;, &#x27;JetBrains Mono&#x27;, Menlo, Consolas, monospace" opacity="0.7"><tspan x="627" dy="0em">restock_go.go</tspan></text>
+<text x="627" y="110" font-size="14" fill="#e6edf3" text-anchor="start" font-family="&#x27;Cascadia Code&#x27;, &#x27;JetBrains Mono&#x27;, Menlo, Consolas, monospace"><tspan x="627" dy="0em">//go:build !gbc</tspan></text>
+<path d="M616.6,141.0 L875.0,143.7 L873.7,209.0 L616.5,211.4 Z" fill="#e6edf3" fill-opacity="0.08" stroke="none"/>
+<path d="M612.9,141.2 Q744.2,144.3 875.9,141.7" fill="none" stroke="#e6edf3" stroke-width="1.8" stroke-linecap="round" opacity="0.95"/>
+<path d="M613.4,142.4 Q744.4,141.2 874.5,142.4" fill="none" stroke="#e6edf3" stroke-width="1.26" stroke-linecap="round" opacity="0.5"/>
+<path d="M875.5,141.0 Q875.9,176.1 875.1,212.4" fill="none" stroke="#e6edf3" stroke-width="1.8" stroke-linecap="round" opacity="0.95"/>
+<path d="M874.6,139.4 Q873.4,176.0 875.9,213.3" fill="none" stroke="#e6edf3" stroke-width="1.26" stroke-linecap="round" opacity="0.5"/>
+<path d="M874.5,210.3 Q744.8,211.7 612.1,210.9" fill="none" stroke="#e6edf3" stroke-width="1.8" stroke-linecap="round" opacity="0.95"/>
+<path d="M876.2,208.9 Q744.5,207.1 612.2,209.5" fill="none" stroke="#e6edf3" stroke-width="1.26" stroke-linecap="round" opacity="0.5"/>
+<path d="M614.3,209.7 Q615.9,175.0 615.3,140.1" fill="none" stroke="#e6edf3" stroke-width="1.8" stroke-linecap="round" opacity="0.95"/>
+<path d="M614.8,210.5 Q615.2,175.2 615.8,139.8" fill="none" stroke="#e6edf3" stroke-width="1.26" stroke-linecap="round" opacity="0.5"/>
+<text x="627" y="166" font-size="14" fill="#e6edf3" text-anchor="start" font-family="&#x27;Cascadia Code&#x27;, &#x27;JetBrains Mono&#x27;, Menlo, Consolas, monospace" opacity="0.7"><tspan x="627" dy="0em">restock_gbc.go</tspan></text>
+<text x="627" y="192" font-size="14" fill="#e6edf3" text-anchor="start" font-family="&#x27;Cascadia Code&#x27;, &#x27;JetBrains Mono&#x27;, Menlo, Consolas, monospace"><tspan x="627" dy="0em">//go:build gbc</tspan></text>
+<text x="745" y="245" font-size="15" fill="#e6edf3" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, &#x27;Segoe UI&#x27;, Roboto, &#x27;Helvetica Neue&#x27;, Arial, sans-serif"><tspan x="745" dy="0em">go builds the first,</tspan><tspan x="745" dy="1.25em">gbc the second</tspan></text>
+<path d="M24.8,300.8 Q450.1,299.4 875.0,298.8" fill="none" stroke="#e6edf3" stroke-width="1.2" stroke-linecap="round" opacity="0.95" stroke-dasharray="7 6"/>
+<text x="450" y="328" font-size="16" fill="#e6edf3" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, &#x27;Segoe UI&#x27;, Roboto, &#x27;Helvetica Neue&#x27;, Arial, sans-serif" opacity="0.85"><tspan x="450" dy="0em">every file still builds with go</tspan></text>
+<path d="M60.2,370.6 Q449.6,371.3 839.1,369.9" fill="none" stroke="#e6edf3" stroke-width="1.6" stroke-linecap="round" opacity="0.95"/>
+<path d="M59.4,370.5 Q449.5,369.9 840.0,370.1" fill="none" stroke="#e6edf3" stroke-width="1.1199999999999999" stroke-linecap="round" opacity="0.5"/>
+<path d="M839.6,369.0 Q835.1,372.4 828.2,374.0" fill="none" stroke="#e6edf3" stroke-width="1.6" stroke-linecap="round" opacity="0.95"/>
+<path d="M839.8,370.4 Q834.1,372.1 828.5,375.6" fill="none" stroke="#e6edf3" stroke-width="1.1199999999999999" stroke-linecap="round" opacity="0.5"/>
+<path d="M841.2,369.7 Q835.1,367.7 830.1,364.4" fill="none" stroke="#e6edf3" stroke-width="1.6" stroke-linecap="round" opacity="0.95"/>
+<path d="M840.5,369.0 Q834.4,367.1 829.5,363.7" fill="none" stroke="#e6edf3" stroke-width="1.1199999999999999" stroke-linecap="round" opacity="0.5"/>
+<text x="120" y="360" font-size="15" fill="#e6edf3" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, &#x27;Segoe UI&#x27;, Roboto, &#x27;Helvetica Neue&#x27;, Arial, sans-serif" opacity="0.85"><tspan x="120" dy="0em">most code</tspan></text>
+<text x="790" y="360" font-size="15" fill="#e6edf3" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, &#x27;Segoe UI&#x27;, Roboto, &#x27;Helvetica Neue&#x27;, Arial, sans-serif" opacity="0.85"><tspan x="790" dy="0em">rare</tspan></text>
+</svg>
