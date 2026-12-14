@@ -446,3 +446,8 @@ M76 T4 (crypto/ecdh) landed without re-running `go run ./scripts/stdcov`; the ba
 - LICENSE: BSD 3-Clause, Go's text with the copyright holder's name in place of Google LLC. THIRD_PARTY_NOTICES.md: Go's license for the standard library adapted under stdlib/gosrc and stdlib/_src; CC BY 3.0 for testdata/gobyexample.
 - Regression: none (documentation and license files only).
 - Evidence: `make fmt-check`, `go run ./scripts/genroadmap -check` ok; both SVGs rendered in headless Chrome on light and dark backgrounds.
+
+### 2026-12-14: README AI Usage section with workflow diagrams (the human)
+- README: the human's "AI Usage" section (workflow, simple fixes, testing and perf) with three ASCII diagrams: the plan lifecycle (plan and design, queued, active, review, done; the simple-fix path), one implementation session, and the checks from fast to slow (make check, sanitize/tsan, check-driver, bench), as AGENTS.md describes them.
+- Regression: none (documentation only).
+- Evidence: `make fmt-check`, `go run ./scripts/genroadmap -check` ok; every diagram line fits in 80 columns.

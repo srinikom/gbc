@@ -1003,6 +1003,54 @@ standard library adapted from Go keeps Go's copyright notice, and the
 Go by Example programs in `testdata/gobyexample` are CC BY 3.0: see
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
+## AI Usage
+
+* This repo is using following workflows and series of tests.
+* Primarily been using Opus 5.5 and Astra 6.1.
+
+```text
+Workflow 1:
+===========
+                         human                        human
+                         approves                     asks
+┌──────────┐   ┌────────┐       ┌────────┐   ┌────────┐       ┌──────┐
+│  plan &  │──►│ queued │──────►│ active │──►│ review │──────►│ done │
+│  design  │   └────────┘       └───┬────┘   └────────┘       └──────┘
+└──────────┘                        │
+docs/design/   plans/queued/   plans/active/ close-out:       plans/done/
+proposal                       + tasks.yaml  retrospective,
+                                    │        docs
+                                    ▼
+                    ┌────────────────────────────────┐
+                    │   one task per session/agent   │
+                    │   todo → in_progress → done    │
+                    └────────────────────────────────┘
+
+Design Docs: docs/design/####-<design-name>.md
+Each Plan is a milestone: plans/queue|active|done/M##-<milestone>.md
+Tasks: T# inside plans/queue/M##-<milestone>.tasks.yaml
+
+Workflow 2:
+===========
+
+simple fix ──► fix + regression test ──► fix: commit
+or tweak                                 + progress/maintenance.md
+(no plan, no design doc: only when no user-visible semantics change)
+```
+
+```text
+Tests, checks, fast to slow
+
+make check            ███            every task                       ~15 min
+                                     gofmt, vet, tests, roadmap
+make sanitize / tsan  ██████         runtime, codegen, stdlib changes
+                                     ASan, UBSan, ThreadSanitizer
+make check-driver     ████████████   once per plan, before close-out  ~30-60 min
+                                     fixtures, differentials vs Go,
+                                     mutations, fuzz seeds
+make bench            ████████       performance work  →  docs/performance.md
+```
+
 ## Help
 
 If you like the idea and the direction,
