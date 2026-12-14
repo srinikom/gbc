@@ -26,7 +26,7 @@
 - (none open)
 
 ## Blockers
-- (resolved) the intermittent 96-byte LeakSanitizer report in `conc_abort/user` and `conc_goroutine_panic/user` under the full `make sanitize` run: fixed in M25 T1 (a7e6044), the main goroutine's stack was not yet an LSan root when another thread ended the program mid-switch.
+- (resolved) the intermittent 96-byte LeakSanitizer report in `conc_abort/user` and `conc_goroutine_panic/user` under the full `make sanitize` run: fixed in M25 T1 (d4bd349), the main goroutine's stack was not yet an LSan root when another thread ended the program mid-switch.
 
 ## Log  (compacted at close-out, 2026-11-16)
 - 6 sessions on 2026-11-16: one planning session (design and plan approved), one implementation session per task, close-out. Per-task details: the evidence in `plans/done/M24-borrowing-generics.tasks.yaml` and the commits listed in the plan's retrospective.

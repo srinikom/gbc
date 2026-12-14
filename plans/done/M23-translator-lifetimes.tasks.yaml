@@ -15,7 +15,7 @@ tasks:
       - "TestTranslateCorpus/bench/tokenize.go now expects a translation: PASS"
       - "testdata/translate/lexer.go -> lexer.gbc.golden (Lexer[a] with view[byte, a], peek/word/rest/reset; Cursor[a] with mutview[int, a] written through set/at); golden reviewed; TestTranslateRun/lexer PASS (matches go run), also with GBC_SANITIZE=1"
       - "TestTranslateRun translates each fixture twice and compares the outputs: PASS for all 21 fixtures"
-      - "make check green; commit 45a2faf"
+      - "make check green; commit d27abc6"
   - id: T2
     description: "Pointer fields to values owned elsewhere: ref[T, a] / mut[T, a] fields (0025 decision 1)"
     deps: [T1]
@@ -28,7 +28,7 @@ tasks:
     evidence:
       - "testdata/translate/server.go -> server.gbc.golden: Server[a] with cfg ref[Config, a] (s := Server{cfg: &cfg}), Counter[a] with stats mut[Stats, a] (stats: mut(st)); golden reviewed; TestTranslateRun/server PASS (matches go run), also with GBC_SANITIZE=1; gbc run -leakcheck exit 0"
       - "testdata/translate/fail/mutfield_copy.go: b := a for a Counter with a mut[Stats, a] field -> CANNOT \"Counter holds a mutable reference (field stats) and cannot be copied\"; TestTranslateFail PASS"
-      - "make check green; commit fba5d34"
+      - "make check green; commit c4bf788"
   - id: T3
     description: "Rejections for struct types that cannot borrow (0025 decision 5)"
     deps: [T1, T2]
@@ -42,7 +42,7 @@ tasks:
       - "testdata/translate/fail/borrowing.go: 13 CANNOT annotations, one per case (mixed stores Buf.data, nil comparison Node.cfg, unset field Pair.b, zero value var c Cur, slice, map, box, interface, owning closure, channel, goroutine, generic Gen[T], Parser.lx to borrowing Lexer); TestTranslateFail/borrowing PASS"
       - "-clone hints checked: the fixture without the Node, Parser and interface cases translates with -clone, runs with -leakcheck and matches go run; the interface case still fails with -clone (owned struct to an any parameter), so its diagnostic has no hint; the pointer cases have none (-rc does not translate &local stores, probed)"
       - "existing fixtures unaffected (basics Stack self re-slice and calc &Parser{toks: toks} are owning): go test ./internal/translate PASS"
-      - "make check green; commit 5d847e0"
+      - "make check green; commit c35280b"
   - id: T4
     description: "Functions returning pointers or sub-slices into reference parameters: elided signatures, repair-loop narrowing to named lifetimes (0025 decision 3)"
     deps: []
@@ -55,7 +55,7 @@ tasks:
     evidence:
       - "testdata/translate/refs.go -> refs.gbc.golden: last(xs mutview[int]) mut[int] written through (*last(...) = 40, *p += 5); tail(xs view[int]) view[int]; pick narrowed to func pick[c lifetime](a view[int, c], b view[int], first bool) view[int, c] after b[0] = 99 failed the elided signature; TestTranslateRun/refs PASS (matches go run), also with GBC_SANITIZE=1 -count=1"
       - "TestNarrow (internal/translate/refresults_test.go): elided tail stays elided; pick(a, b, c) returning parts of a and c narrows to exactly a and c; pt(n, p) returning &p.x/&p.y narrows to exactly p with p ref[P, a]: PASS"
-      - "make check green; commit 33d9862"
+      - "make check green; commit ae00e2a"
   - id: T5
     description: "Index rewrite for nil-able element-pointer results (0025 decision 4)"
     deps: [T4]
@@ -68,7 +68,7 @@ tasks:
     evidence:
       - "testdata/translate/search.go -> search.gbc.golden: find (Item) and firstNeg (int) return (int, bool); call sites with if r := f(...); r != nil / else, r := f(...); if r == nil { return / break }, reads (p.name), writes (it.qty += 10, p.qty--, *n = -*n * 10) and a pointer-receiver call (p.bump in restock, whose items parameter becomes mutview); TestTranslateRun/search PASS (matches go run), also with GBC_SANITIZE=1 -count=1"
       - "testdata/translate/fail/search.go (replaces fail/pointers.go, whose find case now translates): 8 CANNOT annotations: stored, passed on, compared with another pointer, items = append(...) while the result is used, result in a struct literal, sub-slice argument, captured by a closure, function value; TestTranslateFail/search PASS"
-      - "make check green; commit ce2f548"
+      - "make check green; commit 408297e"
   - id: T6
     description: "Corpus, precision measurement, docs, fuzzing"
     deps: [T1, T2, T3, T4, T5]
@@ -85,4 +85,4 @@ tasks:
       - "bench/translate.sh: | tokenize |  | 0.07 | 0.35 | 0.35 | 0.48 | yes | (translated 0.35 s vs hand-written 0.35 s, within 10%); row recorded in docs/performance.md"
       - "imprecision count (one loan set per local, 0008) over the corpus and the M23 fixtures: 1 rejection (server.go's fmt.Println(a.label, st.total, st.max) while a holds mut(st)); 0 in the corpus; recorded with the example in progress"
       - "0016 (Not translated, Still rejected, Unresolved questions), 0025 (Status: implemented, Tests section, unresolved questions), docs/limitations.md, gbc_vs_go.md section 11, docs/testing.md updated; go test ./internal/translate -run '^$' -fuzz FuzzTranslate -fuzztime 120s: PASS (295288 execs)"
-      - "make check green; commit ca0fbff"
+      - "make check green; commit 668c5b2"

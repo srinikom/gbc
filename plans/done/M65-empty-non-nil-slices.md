@@ -21,7 +21,7 @@ human's delegation.
 Closed 2026-12-05 (close-out under the human's delegation; the human chose the non-nil empty sentinel).
 - **Shipped (0054, 0024 amendment):** one shared read-only sentinel for empty non-nil slices, never freed (`gbc_free` skips it) and never written (its page is read-only) (T1); json, xml and bytes follow Go for empty slices and maps (T2); whole-corpus sanitize, tsan on 41 concurrent fixtures, benchmark cost, docs (T3).
 - **Results:** `make([]T, 0)`, `[]T{}` and `[]byte("")` are non-nil as in Go; json writes `[]`/`{}`; cost within 4% on nine slice-heavy benchmarks (noise level on this machine).
-- **Surprises:** the translator passed `[]T{}` for an empty owned variadic call (fixed: nil, as Go). The full check caught a fixture `go vet` rejects (`append(s)`): fixed in 8408acb.
+- **Surprises:** the translator passed `[]T{}` for an empty owned variadic call (fixed: nil, as Go). The full check caught a fixture `go vet` rejects (`append(s)`): fixed in f7f1791.
 - **Follow-ups:** views cannot be compared with nil (Go input comparing a read-only slice parameter with nil fails to translate); C externs returning `[]byte` return nil for empty results.
 - Commits: `git log --grep '^M65'`.
 

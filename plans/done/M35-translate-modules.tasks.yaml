@@ -12,7 +12,7 @@ tasks:
     owner: agent
     since: 2026-11-19
     evidence:
-      - "driver.CheckPaths (Loader.Library: a non-main root is loaded with Main false; check, lower, borrow, no codegen); gbc check uses it; commit b3ab243"
+      - "driver.CheckPaths (Loader.Library: a non-main root is loaded with Main false; check, lower, borrow, no codegen); gbc check uses it; commit 29789f5"
       - "testdata/pkgs/lib/shapes (library with a local import units, generics, mut/ref methods, no func main): gbc check exit 0; TestPkgLibFixtures/shapes PASS (CheckPaths OK, no C generated)"
       - "testdata/pkgs/libfail/borrow: 2 annotations (use of moved value in the library and in its sub-package store), reported at the library positions; TestPkgLibFixtures/fail/borrow PASS"
       - "TestPkgLibFixtures/shapes: CompilePaths (gbc build/run) on the library still fails with \"the program's package must be package main\"; manual gbc build -o /dev/null testdata/pkgs/lib/shapes: exit 1, same error"
@@ -30,13 +30,13 @@ tasks:
     owner: agent
     since: 2026-11-19
     evidence:
-      - "internal/translate/module.go (go.mod discovery, local package graph in dependency order, modImporter), translate.go (whole-module go/types check, module-aware gbcCheck through driver.CheckPaths, per-file qualifier), stdsig.go/qualifiedName keyed by import path, helpers per file (boxing.go addHelper); cmd/gbc writes the module tree; commit cdb6811"
+      - "internal/translate/module.go (go.mod discovery, local package graph in dependency order, modImporter), translate.go (whole-module go/types check, module-aware gbcCheck through driver.CheckPaths, per-file qualifier), stdsig.go/qualifiedName keyed by import path, helpers per file (boxing.go addHelper); cmd/gbc writes the module tree; commit cf42fb5"
       - "TestTranslateModules harness (testdata/translate/mod/NAME/ + NAME.gbc.golden/ tree; translated twice, identical; built with gbc, leak check, compared with go run): TestTranslateModules/notes PASS"
       - "testdata/translate/mod/notes: main -> notes -> notes/format; Book with mut methods (Add) and ref methods (Len, Find, Tagged), Note struct, Render/Bullet/Indent called across packages with borrowed arguments; golden reviewed; output equals go run"
       - "testdata/translate/mod/fail/thirdparty: import \"github.com/google/uuid\" in package util -> CANNOT \"import ... not a standard or local package\"; TestTranslateModulesFail/thirdparty PASS"
       - "gbc translate . on a three-package module without -o: exit 1, \"gbc translate: translating several packages needs -o DIR\" (manual, scratch module); with -o the tree and go.mod are written and gbc run on it prints what go run prints"
       - "existing goldens unchanged: TestTranslateRun (27 fixtures), TestTranslateCorpus, TestTranslateFail PASS without -update"
-      - "make check green (driver 391.9 s, translate 22.3 s) on the tree containing T2, T3 and fix 2acf051"
+      - "make check green (driver 391.9 s, translate 22.3 s) on the tree containing T2, T3 and fix 4ca3fd5"
   - id: T3
     description: "Cross-package couplings (0031 decisions 1, 6, 7): -rc across packages, interface mut methods implemented in another package, function values, generics and borrowing structs across packages, library package-level state, renamed imports; generated helpers in the using package; cross-package CANNOT fixtures"
     deps: [T2]
@@ -48,11 +48,11 @@ tasks:
     owner: agent
     since: 2026-11-19
     evidence:
-      - "testdata/translate/mod fixtures, one per coupling, each matching go run leak-free (TestTranslateModules PASS): rcshare (-rc: main aliases *bank.Account in a map and a slice; Account becomes rc[cell[Account]] in package bank, Deposit/Open rewritten there), ifacemut (sh.Scaler.Scale becomes Scale(mut, k int) in package shapes because main's Rect/Square implement it with mut receivers; renamed import sh printed as sh.Scaler in main's signatures), funcvals (text.Shout/Whisper used as values keep owned parameters, text.Twice borrows), generic (coll.Sum/Map/Stack/Top/Counter), borrowstruct (lex.Lexer becomes Lexer[a] with Src view[byte, a]; main builds lex.Lexer{Src: buf[:]}), globals (stats: atomic counter and mutex(map) state used from wg.Go goroutines in main); goldens reviewed; commit 13d49e2"
-      - "fixed on the way: lifetimes.go rejected a qualified composite literal of a borrowing struct (pkg.S{...}: 'S borrows and cannot be used as a type here'), now treated like S{...} (13d49e2); the GBC checker could not infer type parameters of a generic declared in another package (coll.Top(&s)): maintenance fix 2acf051"
+      - "testdata/translate/mod fixtures, one per coupling, each matching go run leak-free (TestTranslateModules PASS): rcshare (-rc: main aliases *bank.Account in a map and a slice; Account becomes rc[cell[Account]] in package bank, Deposit/Open rewritten there), ifacemut (sh.Scaler.Scale becomes Scale(mut, k int) in package shapes because main's Rect/Square implement it with mut receivers; renamed import sh printed as sh.Scaler in main's signatures), funcvals (text.Shout/Whisper used as values keep owned parameters, text.Twice borrows), generic (coll.Sum/Map/Stack/Top/Counter), borrowstruct (lex.Lexer becomes Lexer[a] with Src view[byte, a]; main builds lex.Lexer{Src: buf[:]}), globals (stats: atomic counter and mutex(map) state used from wg.Go goroutines in main); goldens reviewed; commit 0b07e0c"
+      - "fixed on the way: lifetimes.go rejected a qualified composite literal of a borrowing struct (pkg.S{...}: 'S borrows and cannot be used as a type here'), now treated like S{...} (0b07e0c); the GBC checker could not infer type parameters of a generic declared in another package (coll.Top(&s)): maintenance fix 4ca3fd5"
       - "testdata/translate/mod/fail/crosspkg: 2 annotations in two packages (main: names is used after it was moved; store: a is used after it was moved), reported at the Go positions in each package; TestTranslateModulesFail/crosspkg PASS"
       - "TestTranslateModules checks that each output package's exported names (functions, types, values, methods as T.M) equal its Go input's: PASS for all 7 modules"
-      - "make check green on the tree of 13d49e2 (driver 391.9 s, translate 22.3 s)"
+      - "make check green on the tree of 0b07e0c (driver 391.9 s, translate 22.3 s)"
   - id: T4
     description: "Library roots (0031 decision 2): gbc translate -o out ./lib translates a non-main package and its local imports, verified with T1's library check"
     deps: [T2]
@@ -63,7 +63,7 @@ tasks:
     owner: agent
     since: 2026-11-19
     evidence:
-      - "testdata/translate/lib/textkit (package textkit with a local sub-package fold, no main) translated with the library directory as root: 2 packages, module tree + go.mod; golden tree textkit.gbc.golden reviewed (Counter Add mut, Count/Top ref, Wrap/Key borrow strings); commit 2f9dfc3"
+      - "testdata/translate/lib/textkit (package textkit with a local sub-package fold, no main) translated with the library directory as root: 2 packages, module tree + go.mod; golden tree textkit.gbc.golden reviewed (Counter Add mut, Count/Top ref, Wrap/Key borrow strings); commit a73b5b6"
       - "TestTranslateLibrary/textkit PASS: driver.CheckPaths (gbc check, T1) accepts the translated library without a main; textkit.gbcmain (hand-written GBC) placed in cmd/demo builds against it, runs leak-free and prints what its Go twin textkit.gomain prints with the original library (3 2 0 / the cat dog / 5 wrapped lines; also checked by hand with gbc run and go run)"
       - "translating the library root twice gives identical trees (checked in TestTranslateLibrary)"
       - "make check green (driver 383.8 s, translate 23.1 s)"
@@ -79,8 +79,8 @@ tasks:
     owner: agent
     since: 2026-11-19
     evidence:
-      - "testdata/translate/mod/bank (-rc; packages bank, report, main) and mod/inventory (-clone; shop, catalog, main): go run output equals the original single-file programs; TestTranslateModules/bank and /inventory PASS: module translation built with gbc, leak check, equals go run, and equals the single-package translation of testdata/translate/bank.go / inventory.go (// single: directive); -rc rewrites Account in package bank, -clone warnings at main's cat[...] sites; commit 97de9c7"
+      - "testdata/translate/mod/bank (-rc; packages bank, report, main) and mod/inventory (-clone; shop, catalog, main): go run output equals the original single-file programs; TestTranslateModules/bank and /inventory PASS: module translation built with gbc, leak check, equals go run, and equals the single-package translation of testdata/translate/bank.go / inventory.go (// single: directive); -rc rewrites Account in package bank, -clone warnings at main's cat[...] sites; commit f7d8106"
       - "GBC_SANITIZE=1 go test ./internal/translate -run 'TestTranslateModules|TestTranslateLibrary|TestTranslateRun': PASS (all 9 modules, textkit, 27 fixtures). Run with PATH=/usr/bin:/bin:/home/linuxbrew/.linuxbrew/bin: with this shell's default PATH Homebrew's ld comes first and every sanitized link fails (also for existing driver fixtures, e.g. TestPkgRunFixtures/basic), an environment issue recorded in progress"
-      - "go test ./internal/translate -run '^$' -fuzz FuzzTranslate -fuzztime 120s: PASS, 130952 execs; make fuzz FUZZTIME=120s (FuzzCompile, after the inference fix 2acf051): PASS, 2342860 execs"
+      - "go test ./internal/translate -run '^$' -fuzz FuzzTranslate -fuzztime 120s: PASS, 130952 execs; make fuzz FUZZTIME=120s (FuzzCompile, after the inference fix 4ca3fd5): PASS, 2342860 execs"
       - "0031 Status implemented (M35) with implementation notes; 0016 Command and Unresolved questions, gbc_vs_go.md section 11, docs/limitations.md and docs/testing.md updated"
       - "make check green (driver 386.7 s, translate 30.6 s)"

@@ -13,18 +13,18 @@ summary: Close daisy's remaining gap to Go on guard regions and make ending many
 
 Queued 2026-12-05 as M33's follow-up (M33 T2 plan change, approved under
 the human's delegation). Approved 2026-12-09 under the human's
-delegation (design 0085), on main 3ac64a40.
+delegation (design 0085), on main 897265f8.
 
 ## Retrospective
 Closed 2026-12-11 (close-out under the human's delegation, by the
 coordinator).
 - **Shipped:** the `goexit` benchmark, the `GBC_STATS` stacks line and
-  host and guest baselines (T1, 8eefdc1e); surplus stacks kept mapped
+  host and guest baselines (T1, 55e54d91); surplus stacks kept mapped
   with their guard on a cold list, memory released by batched
   `MADV_DONTNEED`, LSan roots for live stacks only, overflow fixtures
-  on recycled stacks (T2, 2f7e6b44); on Linux 6.13+ a vectored
+  on recycled stacks (T2, 3fb03cf4); on Linux 6.13+ a vectored
   `process_madvise` guard install per chunk behind a probe, and the
-  top-page prefault (T3, a1ffd3f7). Design 0085.
+  top-page prefault (T3, a37f3e3c). Design 0085.
 - **Results:** goexit 9.90x -> 2.69x Go in the 6.15 guest, manyg
   100000 4.91x -> 1.32x; `munmap` per run 86 600 -> 13 on the host;
   daisy 0.89x Go in the guest (2 vCPUs). The 1.25x bars for goexit
@@ -42,7 +42,7 @@ coordinator).
   the fix (first-touch faults of released stacks) were known.
 - **Follow-ups (not queued):** a larger warm tier with a resident-memory
   budget, `MADV_FREE`, re-measuring goexit on a quiet host.
-- Full check green at 7189c5cf (coordinator batch run 2026-12-11);
+- Full check green at b6ffe0a4 (coordinator batch run 2026-12-11);
   per-task sanitize/tsan of the scheduler fixtures in the tasks'
   evidence.
 - Commits: `git log --grep '^M66'`.

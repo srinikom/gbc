@@ -17,7 +17,7 @@ tasks:
       - "fail fixtures testdata/gbcsyntax/fail/maps_rest_types.go (Clone of map[string]Res and map[string]mutex[int], Copy/insertRef of Drop values, Clone of a slice, a by-ref callback where the copy variant takes values, a user generic still unable to clone a cloneable T) and maps_rest.go (Copy(mut(m), &m), DeleteFunc callbacks deleting from or reading m, an entry borrow and a slice-value borrow held across DeleteFunc, Insert(mut(s), maps.All(&s))); go test ./internal/driver -run 'TestGBCSyntaxFailFixtures/maps' ok"
       - "sanitize: GBC_SANITIZE=1 go test ./internal/driver -run 'TestGBCSyntaxRunFixtures/maps_rest' ok (PATH without /home/linuxbrew: the linuxbrew gcc's libstdc++ fails to link ASan binaries against this glibc, an environment issue)"
       - "full check: gofmt check, go vet ./..., roadmap check and go test -timeout 90m ./... all ok (driver 2206s); plain make check's 30m package timeout is exceeded on this thermally throttled machine (baseline main also timed out, see progress Blockers)"
-      - "commit bca6b35c"
+      - "commit 7fdbe6d6"
   - id: T2
     description: "Go programs over the new maps functions (0071): the translator maps Go callbacks func(K, V) bool / func(V1, V2) bool to the borrowed or copy variants (0058); maps.Clone and maps.Copy of pointer values reported by -explain as class 2; differential test against Go; gocompat run fixture; Go-syntax fail fixtures; docs/design/0014-stdlib.md (maps complete, M41 pointer removed), docs/limitations.md, stdcov"
     deps: [T1]

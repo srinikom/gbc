@@ -7,7 +7,7 @@
 - T3 done: //gbc:param f=sync, func(...)+sync, and inference of func(sync, ...) for parameters a wg.Go literal captures; -pin writes it.
 - T4 done: borrowed results in func specs (func(ref)ref, func(mut)mut, func(ref)view); literal returns lent; named callbacks adopted.
 - T5 done: ref[I, sync] in GBC and Go input (//gbc:param w=sync, inference for wg.Go-captured interface parameters).
-- Rebased onto main f645639 (coordinator); T6 done: the comparison-function sorts of sort and slices are Go with func specs.
+- Rebased onto main 9731df4 (coordinator); T6 done: the comparison-function sorts of sort and slices are Go with func specs.
 - T7 done (plan change 2026-12-05): //gbc:result borrows(s) on iter.Seq[*T] / iter.Seq2[K, *T] results lowers to iter.Seq[ref[T]] (mut[T] for mutview sources); slices.All/Values/Backward are Go; maps stays GBC (reasons in the 0048 T7 notes).
 - All seven tasks done. Close-out is a planning session.
 
@@ -64,7 +64,7 @@
 - T5: ref[I, sync] (types: refType, Identical, String, sendSync, Coercible, syncIfaceLend), translator syncIfaces + inference + hint; gbcsyntax/fail/sync_ifaces, run/sync_ifaces (tsan, sanitize), fail/sync_ifaces; iface_borrow_send updated. types/borrow/directive/translate, driver suites, vet, gofmt green.
 
 ### Session: 2026-12-05, rebase + T6 (delegated)
-- Rebased the six M58 commits onto main f645639; conflicts only in ROADMAP.md (regenerated) and docs/testing.md / limitations.md (main's text kept, M58's added, counts recounted in the T6 commit). Coordinator accepted the three moved fail fixtures.
+- Rebased the six M58 commits onto main 9731df4; conflicts only in ROADMAP.md (regenerated) and docs/testing.md / limitations.md (main's text kept, M58's added, counts recounted in the T6 commit). Coordinator accepted the three moved fail fixtures.
 - T6: sort and slices comparison sorts moved to Go with func specs; lowered output unchanged in signature. Verification: package tests, driver (467 PASS), sanitize, tsan green.
 
 ### Session: 2026-12-05, T7 (delegated)

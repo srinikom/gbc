@@ -7,10 +7,10 @@ tasks:
       - "list reviewed by the human"
     status: done
     evidence:
-      - "50b86c3: 0040 'Summary contents (M49 T1)': 12 downward facts (modes, value funcs, iface mut, result borrows, lifetime structs, shared/sync/weak, mutex grouping, globals, closers, relock graph, unsupported, generated names) and 8 upward facts with mechanism and example, plus 3 proposed rules"
+      - "aef27a3: 0040 'Summary contents (M49 T1)': 12 downward facts (modes, value funcs, iface mut, result borrows, lifetime structs, shared/sync/weak, mutex grouping, globals, closers, relock graph, unsupported, generated names) and 8 upward facts with mechanism and example, plus 3 proposed rules"
       - "blocked: acceptance is 'list reviewed by the human'; the proposed rules weaken today's results (open question 1), a decision for the human"
       - "list reviewed by the human: 2026-12-04, the human accepted the inventory and 0040's three rules for upward facts (progress/M49 Decisions)"
-      - "make check (milestone-wide, AGENTS.md batching): green at d6b2aad, 2026-12-04 (gofmt, go vet ./..., roadmap check, go test ./... including internal/driver 1529s, internal/gosrc, internal/translate)"
+      - "make check (milestone-wide, AGENTS.md batching): green at 18b537e, 2026-12-04 (gofmt, go vet ./..., roadmap check, go test ./... including internal/driver 1529s, internal/gosrc, internal/translate)"
   - id: T2
     description: "Summary format. Serializable, versioned, deterministic (sorted), with a content hash."
     deps: [T1]
@@ -20,10 +20,10 @@ tasks:
     owner: agent
     since: 2026-12-04
     evidence:
-      - "edeac8b: translate.Summary (internal/translate/summary.go), Result.Summaries; versioned (SummaryVersion, 2 since T3 added Modes), lists sorted, sha256 content hash; DecodeSummary rejects another version or a hash mismatch"
+      - "f596772: translate.Summary (internal/translate/summary.go), Result.Summaries; versioned (SummaryVersion, 2 since T3 added Modes), lists sorted, sha256 content hash; DecodeSummary rejects another version or a hash mismatch"
       - "round-trip tests: go test ./internal/translate -run 'TestSummary' -count=1: ok (TestSummaryRoundTrip: every module fixture translated twice encodes to identical bytes, decode+re-encode identical, a changed signature fails the hash, version 0 refused; TestSummaryContents)"
       - "gofmt -l clean, go vet ./... ok, go test ./internal/translate ./internal/gosrc ok (2026-12-04); full make check: milestone-wide, before close-out"
-      - "make check (milestone-wide, AGENTS.md batching): green at d6b2aad, 2026-12-04 (gofmt, go vet ./..., roadmap check, go test ./... including internal/driver 1529s, internal/gosrc, internal/translate)"
+      - "make check (milestone-wide, AGENTS.md batching): green at 18b537e, 2026-12-04 (gofmt, go vet ./..., roadmap check, go test ./... including internal/driver 1529s, internal/gosrc, internal/translate)"
   - id: T3
     description: "Bottom-up driver. Analyse packages in topological import order; each reads its imports' summaries."
     deps: [T2]
@@ -33,11 +33,11 @@ tasks:
     owner: agent
     since: 2026-12-04
     evidence:
-      - "51d2351: translate.BottomUp (internal/translate/bottomup.go) analyses packages in dependency order, pinning imports' modes from their summaries and reporting an analysis that changes an import's summary; the accepted rules implemented for function values, -rc, borrowing structs and pointer results (0040 'Bottom-up driver and the rules (T3)')"
+      - "343a000: translate.BottomUp (internal/translate/bottomup.go) analyses packages in dependency order, pinning imports' modes from their summaries and reporting an analysis that changes an import's summary; the accepted rules implemented for function values, -rc, borrowing structs and pointer results (0040 'Bottom-up driver and the rules (T3)')"
       - "go test ./internal/translate -run 'TestBottomUp' -count=1: ok (TestBottomUp: all 13 run and fail module fixtures under testdata/translate/mod translate to identical lowered bytes, summaries and errors bottom-up and whole-program; TestBottomUpReadsSummaries: a summary's mode is read, a non-reproduced summary reported)"
       - "fixtures changed by the rules (directive added): funcvals, rcshare, borrowstruct; new: ptrresult, fail/funcvalue, fail/rcforeign"
       - "gofmt -l clean, go vet ./... ok, go test ./internal/translate ./internal/gosrc ./cmd/... ./internal/directive ok (2026-12-04); full make check: milestone-wide, before close-out"
-      - "make check (milestone-wide, AGENTS.md batching): green at d6b2aad, 2026-12-04 (gofmt, go vet ./..., roadmap check, go test ./... including internal/driver 1529s, internal/gosrc, internal/translate)"
+      - "make check (milestone-wide, AGENTS.md batching): green at 18b537e, 2026-12-04 (gofmt, go vet ./..., roadmap check, go test ./... including internal/driver 1529s, internal/gosrc, internal/translate)"
   - id: T4
     description: "Cross-package interface mutability. An interface in A, a mutating implementation in B: B's analysis would change A's summary. Rule from 0040 Q5 (require `//gbc:mut` / infer at link time / error). Needs first: decision."
     deps: [T3]
@@ -48,10 +48,10 @@ tasks:
     since: 2026-12-04
     evidence:
       - "decision: the human's 2026-12-04 answer to T1 (0040 rule 1: interface modes unify only within the interface's package; another package's implementation must fit, an error otherwise; receiver mutability via //gbc:mut since M48 T12)"
-      - "a8c131e: unifyMethods joins parameter modes from the interface's package only, pins other packages' implementations; reportForeignParams error with a //gbc:param suggestion; //gbc:param accepted on interface methods (0040 'Cross-package interfaces (T4)', docs/directives.md)"
+      - "332714e: unifyMethods joins parameter modes from the interface's package only, pins other packages' implementations; reportForeignParams error with a //gbc:param suggestion; //gbc:param accepted on interface methods (0040 'Cross-package interfaces (T4)', docs/directives.md)"
       - "fixtures for each case, go test ./internal/translate -run 'TestTranslateModules|TestBottomUp' -count=1: ok. Mutating receiver needs //gbc:mut: mod/ifacemut (run) and internal/gosrc TestIfaceMutDirective (error without it). Parameter fits a pinned mode: mod/ifaceparams (run, prints Go's output). Parameter needs more than the interface: mod/fail/ifaceparam. No implementation in the interface's package: mod/fail/ifaceowned (owned, caller's buffer moves), and mod/ifaceparams' Filler with //gbc:param. Bad pin on a method: testdata/translate/fail/directives_bad.go"
       - "gofmt -l clean, go vet ./... ok, go test ./internal/translate ./internal/directive ./internal/gosrc ./cmd/... ok (2026-12-04); full make check: milestone-wide, before close-out"
-      - "make check (milestone-wide, AGENTS.md batching): green at d6b2aad, 2026-12-04 (gofmt, go vet ./..., roadmap check, go test ./... including internal/driver 1529s, internal/gosrc, internal/translate)"
+      - "make check (milestone-wide, AGENTS.md batching): green at 18b537e, 2026-12-04 (gofmt, go vet ./..., roadmap check, go test ./... including internal/driver 1529s, internal/gosrc, internal/translate)"
   - id: T5
     description: "Exported API stability. A body change that changes an exported mode changes the summary; downstream packages re-analyse. Report it (`-x`)."
     deps: [T3]
@@ -59,9 +59,9 @@ tasks:
       - "test: body-only change → no downstream re-analysis"
     status: done
     evidence:
-      - "b7bd1aa: pkgcache.go per-package analysis entries keyed by inputs and the direct imports' summary hashes; an exported API change is traced (-x) as 'exported API of P changed (diff): its importers are analysed again'; Result.Analysed"
+      - "32bff9a: pkgcache.go per-package analysis entries keyed by inputs and the direct imports' summary hashes; an exported API change is traced (-x) as 'exported API of P changed (diff): its importers are analysed again'; Result.Analysed"
       - "test: body-only change -> no downstream re-analysis: TestAPIStability (internal/translate/apistable_test.go) PASS: a body edit re-analyses only its package, an exported mode change re-analyses the importers and is reported"
-      - "make check (milestone-wide, AGENTS.md batching): green at d6b2aad, 2026-12-04 (gofmt, go vet ./..., roadmap check, go test ./... including internal/driver 1529s, internal/gosrc, internal/translate)"
+      - "make check (milestone-wide, AGENTS.md batching): green at 18b537e, 2026-12-04 (gofmt, go vet ./..., roadmap check, go test ./... including internal/driver 1529s, internal/gosrc, internal/translate)"
   - id: T6
     description: "Summary cache. Key: package Go sources, directive set, imports' summary hashes, tool version, flags."
     deps: [T2, T3]
@@ -70,9 +70,9 @@ tasks:
       - "warm skips analysis"
     status: done
     evidence:
-      - "1db910d: Options.Cache (MemCache; gosrc/summarycache.go disk cache in <cache>/summaries), key covering flags, tool ID, files, gbc-only files, go.mod, gbc.hints, program reachability and imports' summary hashes; a cold run seeds every package from one whole-program analysis; gbc build uses BottomUp when a cache directory exists"
+      - "dabb90a: Options.Cache (MemCache; gosrc/summarycache.go disk cache in <cache>/summaries), key covering flags, tool ID, files, gbc-only files, go.mod, gbc.hints, program reachability and imports' summary hashes; a cold run seeds every package from one whole-program analysis; gbc build uses BottomUp when a cache directory exists"
       - "cold/warm identical, warm skips analysis: TestSummaryCache (internal/gosrc) PASS (identical lowered output; warm build analyses no package); TestBottomUp also over testdata/gosrc fixtures PASS"
-      - "make check (milestone-wide, AGENTS.md batching): green at d6b2aad, 2026-12-04 (gofmt, go vet ./..., roadmap check, go test ./... including internal/driver 1529s, internal/gosrc, internal/translate)"
+      - "make check (milestone-wide, AGENTS.md batching): green at 18b537e, 2026-12-04 (gofmt, go vet ./..., roadmap check, go test ./... including internal/driver 1529s, internal/gosrc, internal/translate)"
   - id: T7
     description: "Standard library summaries. Generate summaries for GBC's stdlib from its GBC sources (today `stdsig.go` reads them ad hoc)."
     deps: [T2]
@@ -81,10 +81,10 @@ tasks:
       - "translate goldens unchanged"
     status: done
     evidence:
-      - "2ffdc94: stdsummary.go: StdSummaries()/stdSummary(path) read the GBC standard library's sources into summaries; loadStdSigs (stdsig.go) is built from them"
+      - "971f633: stdsummary.go: StdSummaries()/stdSummary(path) read the GBC standard library's sources into summaries; loadStdSigs (stdsig.go) is built from them"
       - "stdsig.go backed by summaries: TestStdSummaries (internal/translate) PASS: deterministic, round-trip, entry-for-entry equal to the previous ad hoc reader (kept as the oracle)"
-      - "translate goldens unchanged: no .golden file changed in 2ffdc94; go test ./internal/translate (TestTranslate goldens) PASS"
-      - "make check (milestone-wide, AGENTS.md batching): green at d6b2aad, 2026-12-04 (gofmt, go vet ./..., roadmap check, go test ./... including internal/driver 1529s, internal/gosrc, internal/translate)"
+      - "translate goldens unchanged: no .golden file changed in 971f633; go test ./internal/translate (TestTranslate goldens) PASS"
+      - "make check (milestone-wide, AGENTS.md batching): green at 18b537e, 2026-12-04 (gofmt, go vet ./..., roadmap check, go test ./... including internal/driver 1529s, internal/gosrc, internal/translate)"
   - id: T8
     description: "Parallel analysis. Independent packages analyse concurrently; deterministic output."
     deps: [T3]
@@ -92,9 +92,9 @@ tasks:
       - "`-jobs 1` and `-jobs 8` identical"
     status: done
     evidence:
-      - "542e7be: Options.Jobs (0: $GBC_JOBS or NumCPU); packages start when their imports' summaries are ready, a semaphore bounds the analyses, the cache is locked, results are assembled in dependency order"
+      - "fa81c2b: Options.Jobs (0: $GBC_JOBS or NumCPU); packages start when their imports' summaries are ready, a semaphore bounds the analyses, the cache is locked, results are assembled in dependency order"
       - "-jobs 1 and -jobs 8 identical: TestBottomUpJobs (internal/translate) PASS, also under -race"
-      - "make check (milestone-wide, AGENTS.md batching): green at d6b2aad, 2026-12-04 (gofmt, go vet ./..., roadmap check, go test ./... including internal/driver 1529s, internal/gosrc, internal/translate)"
+      - "make check (milestone-wide, AGENTS.md batching): green at 18b537e, 2026-12-04 (gofmt, go vet ./..., roadmap check, go test ./... including internal/driver 1529s, internal/gosrc, internal/translate)"
   - id: T9
     description: "Scale benchmark. A generated module of 200 packages: cold and warm times recorded in docs/performance.md."
     deps: [T6, T8]
@@ -102,9 +102,9 @@ tasks:
       - "numbers recorded"
     status: done
     evidence:
-      - "e1503cc: TestScale (internal/gosrc/scale_test.go; make scale, GBC_SCALE=1): 201-package generated module, gbc check cold/warm/edits/API change and package-by-package with 1 and 8 jobs; output equals go run"
+      - "c708325: TestScale (internal/gosrc/scale_test.go; make scale, GBC_SCALE=1): 201-package generated module, gbc check cold/warm/edits/API change and package-by-package with 1 and 8 jobs; output equals go run"
       - "numbers recorded: docs/performance.md 'Go-source lowering at scale (M49 T9, 2026-12-04)' (cold 1.64 s, warm 0.41 s, leaf body edit 0.42 s, top edit 0.96 s, leaf API change 0.43 s / 3 packages; whole program 1.16 s)"
-      - "make check (milestone-wide, AGENTS.md batching): green at d6b2aad, 2026-12-04 (gofmt, go vet ./..., roadmap check, go test ./... including internal/driver 1529s, internal/gosrc, internal/translate)"
+      - "make check (milestone-wide, AGENTS.md batching): green at 18b537e, 2026-12-04 (gofmt, go vet ./..., roadmap check, go test ./... including internal/driver 1529s, internal/gosrc, internal/translate)"
   - id: T10
     description: "Docs. 0040 implementation notes, 0031 update, testing.md."
     deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9]
@@ -112,5 +112,5 @@ tasks:
       - "docs"
     status: done
     evidence:
-      - "d6b2aad: 0040 Implementation notes (M49) for T2-T9 (summary format, bottom-up driver and rules, cross-package interfaces, API stability, summary cache, std summaries, parallel analysis, scale benchmark, limits) and Q8 status; 0031 decision 1 bullets marked superseded by the M49 rules (51d2351); docs/testing.md lists TestAPIStability, TestSummaryCache, TestStdSummaries, TestBottomUpJobs, TestScale"
-      - "make check (milestone-wide, AGENTS.md batching): green at d6b2aad, 2026-12-04 (gofmt, go vet ./..., roadmap check, go test ./... including internal/driver 1529s, internal/gosrc, internal/translate)"
+      - "18b537e: 0040 Implementation notes (M49) for T2-T9 (summary format, bottom-up driver and rules, cross-package interfaces, API stability, summary cache, std summaries, parallel analysis, scale benchmark, limits) and Q8 status; 0031 decision 1 bullets marked superseded by the M49 rules (343a000); docs/testing.md lists TestAPIStability, TestSummaryCache, TestStdSummaries, TestBottomUpJobs, TestScale"
+      - "make check (milestone-wide, AGENTS.md batching): green at 18b537e, 2026-12-04 (gofmt, go vet ./..., roadmap check, go test ./... including internal/driver 1529s, internal/gosrc, internal/translate)"

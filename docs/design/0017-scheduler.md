@@ -409,7 +409,7 @@ Where it differs from the design above:
   The other locks keep M25's loop: backoff there looked slower on
   `mutexcount`, but that comparison was confounded by an unrelated
   regression found later (a counter sharing `gbc_tnext`'s cache line,
-  0a31e8b).
+  7507489).
 * **Goroutine counts.** Live and parked goroutines share one atomic word
   (`gbc_gcount`; the deadlock check uses the value its own
   read-modify-write returns).

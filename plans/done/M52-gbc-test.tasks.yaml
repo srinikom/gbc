@@ -7,7 +7,7 @@ tasks:
       - "list recorded"
     status: done
     evidence:
-      - "d10812c: 0040 'gbc test scope (T1)': table of supported API by area (test functions, *testing.T methods, testing.TB, examples, TestMain, flags, benchmarks, fuzz seeds, testing/fstest, testing/iotest, output format) with the task implementing each, and the unsupported list (-fuzz, -cover, -race, -cpu, -shuffle, -json, quick, slogtest, httptest, Deadline, Chdir, Context, -count, RunParallel)"
+      - "f7d034e: 0040 'gbc test scope (T1)': table of supported API by area (test functions, *testing.T methods, testing.TB, examples, TestMain, flags, benchmarks, fuzz seeds, testing/fstest, testing/iotest, output format) with the task implementing each, and the unsupported list (-fuzz, -cover, -race, -cpu, -shuffle, -json, quick, slogtest, httptest, Deadline, Chdir, Context, -count, RunParallel)"
       - "list recorded: docs-only; the 2026-12-02 review's scope (T description) is the basis; the reporting family (Fail/Skip/Name) added as part of Error/Fatal/Log"
   - id: T2
     description: "File selection. `_test.go` files of the package (internal tests) and `package x_test` (external tests) with build constraints. Needs first: M47 T2."
@@ -16,7 +16,7 @@ tasks:
       - "fixtures for both kinds"
     status: done
     evidence:
-      - "7a4afef: gofiles.Tests(dir, pkg, withTag) selects _test.go files as go test does (constraints, GOOS/GOARCH suffixes, _ and . files, gbc tag), split into internal (package x) and external (package x_test); another package name is an error"
+      - "22d647a: gofiles.Tests(dir, pkg, withTag) selects _test.go files as go test does (constraints, GOOS/GOARCH suffixes, _ and . files, gbc tag), split into internal (package x) and external (package x_test); another package name is an error"
       - "fixtures for both kinds: testdata/gotest/files (calc_test.go internal, calc_ext_test.go external, plus calc_windows_test.go, an ignore file, an _ file, gbc/!gbc test twins; go test passes on it); TestTests PASS (with and without the tag; without it equal to go list TestGoFiles/XTestGoFiles; wrong package name rejected)"
       - "make check deferred to the milestone-wide run (AGENTS.md batching: gofiles is neither codegen, runtime, stdlib nor driver); per task: gofmt clean, go vet ./... clean, go test ./internal/gofiles PASS"
   - id: T3
@@ -30,9 +30,9 @@ tasks:
     evidence:
       - "decision needed (progress/M52 Blockers): call-site positions for t.Error/t.Fatal output and t.Helper"
       - "decided by the human 2026-12-04: the compiler supplies call sites (progress/M52 Decisions)"
-      - "7099e54: stdlib testing package (T owned, passed by mut; Run with borrowing closures; Cleanup LIFO; Fatal unwinds the test goroutine; Helper)"
+      - "c93ad86: stdlib testing package (T owned, passed by mut; Run with borrowing closures; Cleanup LIFO; Fatal unwinds the test goroutine; Helper)"
       - "stdlib differential test against Go's output format: TestTestingReports (testdata/gotest/report: output equal to go's), TestPass, TestHelper, TestSubtests, TestFatalUnwinds, TestSkip, TestTempDirAndEnv, TestThroughTB: PASS"
-      - "make check at 7099e54: green (rc=0, 2026-12-04, scratchpad check-7099e54.txt)"
+      - "make check at c93ad86: green (rc=0, 2026-12-04, scratchpad check-c93ad86.txt)"
   - id: T4
     description: "Test main generation: discover tests, examples and benchmarks; emit the runner; exit status as `go test`."
     deps: [T2, T3]
@@ -42,9 +42,9 @@ tasks:
     owner: agent
     since: 2026-12-04
     evidence:
-      - "ac6540d: gbc test: discovery of tests, examples and benchmarks, the generated runner, exit status as go test"
+      - "2680e31: gbc test: discovery of tests, examples and benchmarks, the generated runner, exit status as go test"
       - "`TestGbcTestDiscovery`: PASS (testdata/gotest/discover: bad signatures, TestMain, external tests, Test_lower, non-ASCII names; TestGbcTest over testdata/gotest/module)"
-      - "make check at ac6540d (2026-12-04): all packages green except one run of TestRunFixtures/time_timer_deadlock/threads (stdout order: the fixture needs main to print within 10ms of a channel send; run while two make checks shared the machine). Rerun alone at ac6540d: go test ./internal/driver -run TestRunFixtures/time_timer_deadlock -count=3: ok. A timing flake, not related to T4"
+      - "make check at 2680e31 (2026-12-04): all packages green except one run of TestRunFixtures/time_timer_deadlock/threads (stdout order: the fixture needs main to print within 10ms of a channel send; run while two make checks shared the machine). Rerun alone at 2680e31: go test ./internal/driver -run TestRunFixtures/time_timer_deadlock -count=3: ok. A timing flake, not related to T4"
   - id: T5
     description: "Example functions: capture stdout and compare with `// Output:` / `// Unordered output:`."
     deps: [T4]
@@ -54,9 +54,9 @@ tasks:
     owner: agent
     since: 2026-12-04
     evidence:
-      - "87716ed: example functions with // Output: and // Unordered output:, stdout captured"
+      - "6c2e9d8: example functions with // Output: and // Unordered output:, stdout captured"
       - "fixtures pass and fail like `go test`: TestGbcTestExamples (testdata/gotest/examples, plain and -v, passing and failing examples compared with go test): PASS"
-      - "make check at 87716ed: green (rc=0, 2026-12-04)"
+      - "make check at 6c2e9d8: green (rc=0, 2026-12-04)"
   - id: T6
     description: "Parallel tests (`t.Parallel`) on GBC's scheduler; Send/Sync rules for captured state."
     deps: [T3]
@@ -66,12 +66,12 @@ tasks:
     owner: agent
     since: 2026-12-04
     evidence:
-      - "ddb8ae6 (worktree agent, from d7204e8): T.Parallel and RunOwned(name string, f *func(mut[T])) in the testing package (Go's tRunner protocol: PAUSE/CONT, parent's report and cleanups after its parallel subtests, -parallel N slots, Go's panics for a second Parallel and Setenv); translator internal/translate/parallel.go lowers a t.Run literal calling Parallel to RunOwned with an owning Send closure (captures moved, or cloned when unobservable)"
+      - "b26a291 (worktree agent, from d7204e8): T.Parallel and RunOwned(name string, f *func(mut[T])) in the testing package (Go's tRunner protocol: PAUSE/CONT, parent's report and cleanups after its parallel subtests, -parallel N slots, Go's panics for a second Parallel and Setenv); translator internal/translate/parallel.go lowers a t.Run literal calling Parallel to RunOwned with an owning Send closure (captures moved, or cloned when unobservable)"
       - "rejections with user-facing diagnostics: testdata/translate/fail/parallel.go (capture used after t.Run or by the next iteration, changed after or inside, sharing table element, parent t, rc capture, parallel function as a variable)"
       - "TestGbcTestParallel: testdata/gotest/parallel equal to go test plain, -parallel 1, -v, -run; TestGoTestParity includes the module"
-      - "fix on the way: 6dffde5 (range body redeclaring its value variable), progress/maintenance.md"
-      - "run under tsan: GBC_SANITIZE=thread setarch -R go test ./internal/gotest -run TestGbcTestParallel -count=1 at 934c1f2: ok"
-      - "make check at 934c1f2: green (rc=0, 2026-12-04); make sanitize RUN='TestStdDifferential|TestRunFixtures/(testing|sched)' at 934c1f2: ok"
+      - "fix on the way: 158b67c (range body redeclaring its value variable), progress/maintenance.md"
+      - "run under tsan: GBC_SANITIZE=thread setarch -R go test ./internal/gotest -run TestGbcTestParallel -count=1 at 5d96fd9: ok"
+      - "make check at 5d96fd9: green (rc=0, 2026-12-04); make sanitize RUN='TestStdDifferential|TestRunFixtures/(testing|sched)' at 5d96fd9: ok"
   - id: T7
     description: "Benchmarks (`b.N`, `b.Loop`, `-bench`, `-benchmem` mapped to GBC's allocation counters)."
     deps: [T3]
@@ -82,10 +82,10 @@ tasks:
     owner: agent
     since: 2026-12-04
     evidence:
-      - "c5fd1d9: benchmarks: b.N ramp as Go's predictN, b.Loop, timers, SetBytes, ReportAllocs; -bench, -benchtime, -benchmem (GBC allocation counters)"
+      - "829db5d: benchmarks: b.N ramp as Go's predictN, b.Loop, timers, SetBytes, ReportAllocs; -bench, -benchtime, -benchmem (GBC allocation counters)"
       - "fixture: testdata/gotest/bench (fib_test.go, fail_test.go)"
       - "output format matches Go's: TestGbcTestBench (go test -bench vs gbc test -bench, timings normalized; header lines goos/goarch/pkg/cpu, -v logs, failing benchmark, exit status): PASS"
-      - "make check at 2db6818 (contains c5fd1d9): green (rc=0, 2026-12-04)"
+      - "make check at ca5a5e0 (contains 829db5d): green (rc=0, 2026-12-04)"
   - id: T8
     description: "Fuzz targets as seed tests: `Fuzz` functions run over `f.Add` seeds and `testdata/fuzz` entries, as `go test` without `-fuzz`."
     deps: [T3]
@@ -95,10 +95,10 @@ tasks:
     owner: agent
     since: 2026-12-04
     evidence:
-      - "7f1b890 (worktree agent): F with Add and Fuzz(ff func(mut[T], ref[[]any]), types ...string) //gbc:callsite; translator adapter internal/translate/fuzz.go (f.Fuzz literal -> adapter unpacking the seed values, Go type names supplied); corpus files (testdata/fuzz/FuzzX) decoded at gbc test time (internal/gotest/corpus.go, Go's messages); fuzz targets run after tests, before examples"
+      - "0458b9d (worktree agent): F with Add and Fuzz(ff func(mut[T], ref[[]any]), types ...string) //gbc:callsite; translator adapter internal/translate/fuzz.go (f.Fuzz literal -> adapter unpacking the seed values, Go type names supplied); corpus files (testdata/fuzz/FuzzX) decoded at gbc test time (internal/gotest/corpus.go, Go's messages); fuzz targets run after tests, before examples"
       - "TestGbcTestFuzz: testdata/gotest/fuzz output equal to go test -vet=off, plain, -v, -run; translator rejects (testdata/translate/fail/fuzz.go, fuzz_f_inside.go); TestGoTestParity: discover's fuzz target now equal (knownDiffs entry removed)"
-      - "fix found on the way: 932bda3 (box helper only in a !gbc twin), progress/maintenance.md"
-      - "make check at 612a192: green (rc=0, 2026-12-04); make sanitize RUN=...testing at 612a192: ok; GBC_SANITIZE=1 go test ./internal/gotest -run TestGbcTestFuzz: ok"
+      - "fix found on the way: 6448110 (box helper only in a !gbc twin), progress/maintenance.md"
+      - "make check at 751e8f7: green (rc=0, 2026-12-04); make sanitize RUN=...testing at 751e8f7: ok; GBC_SANITIZE=1 go test ./internal/gotest -run TestGbcTestFuzz: ok"
   - id: T9
     description: "`testing/fstest` and `testing/iotest` in the standard library."
     deps: [T3]
@@ -108,9 +108,9 @@ tasks:
     owner: agent
     since: 2026-12-04
     evidence:
-      - "c55c4ba (cherry-picked from 883b4c7): testing/iotest (OneByteReader, HalfReader, DataErrReader, TimeoutReader, ErrReader, TruncateWriter, TestReader, ErrTimeout) and testing/fstest (MapFS, MapFile, TestFS with Go's messages); io/fs ReadDir falls back to ReadDirFile as Go's does"
+      - "2cd08a8 (cherry-picked from 883b4c7): testing/iotest (OneByteReader, HalfReader, DataErrReader, TimeoutReader, ErrReader, TruncateWriter, TestReader, ErrTimeout) and testing/fstest (MapFS, MapFile, TestFS with Go's messages); io/fs ReadDir falls back to ReadDirFile as Go's does"
       - "differential tests vs Go: TestStdDifferentialIOTest, TestStdDifferentialFSTest (with the leak check): PASS; make sanitize RUN='TestStdDifferential(IOTest|FSTest|IO)$': ok"
-      - "make check at c55c4ba: green (rc=0, 2026-12-04)"
+      - "make check at 2cd08a8: green (rc=0, 2026-12-04)"
       - "not supported (limitations.md): NewReadLogger/NewWriteLogger, Seek/ReadAt checks, MapFile.Sys, symlinks, Sub/Glob/ReadLink/Lstat"
   - id: T10
     description: "Leak check per test (optional `-leakcheck`): a test that leaks fails."
@@ -121,9 +121,9 @@ tasks:
     owner: agent
     since: 2026-12-04
     evidence:
-      - "1ca4fec: -leakcheck: each top-level test, after its cleanups, fails if it leaves allocations behind"
+      - "d33d93b: -leakcheck: each top-level test, after its cleanups, fails if it leaves allocations behind"
       - "fixture: testdata/gotest/leak (an rc cycle in a gbc twin fails; clean tests, subtests, Fatal and Skip pass): TestGbcTestLeakCheck PASS"
-      - "make check at 2db6818 (contains 1ca4fec): green (rc=0, 2026-12-04)"
+      - "make check at ca5a5e0 (contains d33d93b): green (rc=0, 2026-12-04)"
   - id: T11
     description: "`go test` vs `gbc test` harness: same pass/fail per test over the Go-source fixtures and (with M50) the ecosystem corpus's packages. Needs first: M50 T11."
     deps: [T4]
@@ -133,12 +133,12 @@ tasks:
     owner: agent
     since: 2026-12-04
     evidence:
-      - "ecfe9dd (worktree agent, from 6d88f85): internal/gotest/parity.go compares go test -json -count=1 -vet=off with gbc test -v per test, subtest, example and fuzz seed (PASS/FAIL/SKIP) and per package"
+      - "40f5ea3 (worktree agent, from c76a953): internal/gotest/parity.go compares go test -json -count=1 -vet=off with gbc test -v per test, subtest, example and fuzz seed (PASS/FAIL/SKIP) and per package"
       - "TestGoTestParity (make check, no network): every testdata/gotest module, the testdata/gosrc modules with tests and gobyexample's testing example; differences fail unless knownDiffs lists them with a reason (now only testdata/gotest/files' gbc-tagged twin); TestCompareOutcomes"
       - "manifest column added: ecosystem/manifest.txt third field tests:same|differ|none|needs-hints|blocked:REASON|go-build-failed|crash; TestEcosystem fails when either column changes; make ecosystem ok (57 packages: tests none 15, blocked 40, go-build-failed 2; the one compiling package has no tests); TestEcoTestsStatus, TestEcoManifest"
-      - "fixes found by the harness: 9042cd7 (translator crash, unnamed []byte parameter), f38b81a (test-only directory; package main declaring os); progress/maintenance.md"
+      - "fixes found by the harness: 3e5d1cb (translator crash, unnamed []byte parameter), 52707f2 (test-only directory; package main declaring os); progress/maintenance.md"
       - "open (not in T11's acceptance): gbc test cannot resolve a module only the tests require (go list -deps without -test)"
-      - "make check at 88b5578: green (rc=0, 2026-12-04)"
+      - "make check at ff96327: green (rc=0, 2026-12-04)"
   - id: T13
     description: "Reporting arguments: the translator passes a boxed clone to the formatting-only `...any` parameters of testing's reporting methods (Log, Logf, Error, Errorf, Fatal, Fatalf, Skip, Skipf), so a slice, map or struct argument translates and stays usable afterwards."
     deps: [T3]
@@ -150,7 +150,7 @@ tasks:
     evidence:
       - "implemented as call-site formatting, not a boxed clone (progress/M52 Decisions): t.Log(xs, p) -> t.Logf(&\"%s\", fmt.Sprintln(xs, p)), t.Errorf(f, xs) -> t.Errorf(&\"%s\", fmt.Sprintf(f, xs)); internal/translate/reportargs.go"
       - "fixture: testdata/gotest/reportargs (slices, maps, arrays, structs in Log/Logf/Error/Errorf/Skip/Fatalf, used again after the call; a failing, a skipped and a fatal test; subtests): TestGbcTestReportArgs (internal/gotest) PASS, plain and -v output equal to go test's"
-      - "per task (translator-only batching): gofmt clean, go vet ./... clean, go test ./internal/translate ./internal/gotest ./internal/gosrc -count=1 ok; make check at 88b5578: green (rc=0, 2026-12-04)"
+      - "per task (translator-only batching): gofmt clean, go vet ./... clean, go test ./internal/translate ./internal/gotest ./internal/gosrc -count=1 ok; make check at ff96327: green (rc=0, 2026-12-04)"
   - id: T12
     description: "Docs. README, 0040 implementation notes, limitations, testing.md."
     deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T13]
@@ -160,5 +160,5 @@ tasks:
     owner: agent
     since: 2026-12-04
     evidence:
-      - "docs (fa12cc5): README Tests section (gbc test, its flags, parallel tests, reporting arguments, link to the scope) and command list; 0040 Implementation notes (M52) complete: scope (T1), file selection (T2), testing package and call sites (T3), discovery and runner (T4), examples (T5), benchmarks (T7), fuzz targets (T8), parallel tests (T6), fstest/iotest (T9, added), reporting arguments (T13, moved in), leak check (T10), go test parity (T11); docs/limitations.md and docs/testing.md updated with each task (T6, T8, T11, T13 entries checked)"
-      - "gbc usage text lists test's flags (-parallel N included); docs-only change: go vet ./... and the roadmap check green; make check at 934c1f2 green covers every code change of the milestone"
+      - "docs (affc85e): README Tests section (gbc test, its flags, parallel tests, reporting arguments, link to the scope) and command list; 0040 Implementation notes (M52) complete: scope (T1), file selection (T2), testing package and call sites (T3), discovery and runner (T4), examples (T5), benchmarks (T7), fuzz targets (T8), parallel tests (T6), fstest/iotest (T9, added), reporting arguments (T13, moved in), leak check (T10), go test parity (T11); docs/limitations.md and docs/testing.md updated with each task (T6, T8, T11, T13 entries checked)"
+      - "gbc usage text lists test's flags (-parallel N included); docs-only change: go vet ./... and the roadmap check green; make check at 5d96fd9 green covers every code change of the milestone"

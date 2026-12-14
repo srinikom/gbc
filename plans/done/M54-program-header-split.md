@@ -20,8 +20,8 @@ user-visible semantics: the design is an amendment to
 ## Retrospective
 Closed 2026-12-05 (close-out under the human's delegation of 2026-12-05).
 - **Shipped:** baselines (T1); no program-wide header, units carry the declarations they name (T2); helpers nothing names dropped (T3); measurements and docs (T4).
-- **Results:** an exported-type edit recompiles only the package, its importers and theirs (TestUnitIncludes, TestIncrementalAPI); quiet-machine medians of 5 (docs/performance.md): module cold 5.83 s (c2ed868) / 6.89 (M51) / 6.51 (M54); warm 4.40 / 1.38 / 0.92; API edit 5.78 / 7.10 / 4.79. Full test suite green at 9f556bc and on every later merge.
-- **Not met:** cold builds no slower than c2ed868 — gap +12% recorded with its cause (gbc's own CPU, 160 vs 58 compiler calls), as the acceptance allows. Later milestones added +21% cold on the module (7.89 s at 02118ea).
+- **Results:** an exported-type edit recompiles only the package, its importers and theirs (TestUnitIncludes, TestIncrementalAPI); quiet-machine medians of 5 (docs/performance.md): module cold 5.83 s (74df17d) / 6.89 (M51) / 6.51 (M54); warm 4.40 / 1.38 / 0.92; API edit 5.78 / 7.10 / 4.79. Full test suite green at c396d52 and on every later merge.
+- **Not met:** cold builds no slower than 74df17d — gap +12% recorded with its cause (gbc's own CPU, 160 vs 58 compiler calls), as the acceptance allows. Later milestones added +21% cold on the module (7.89 s at e769c3f).
 - **Follow-ups:** profile gbc's own build time and the per-unit compiler cost; investigate cold-build growth from the larger runtime/stdlib after M54.
 - Commits: `git log --grep '^M54-program-header-split'`.
 
@@ -86,7 +86,7 @@ M51.
   units of fixture trees with `-fsyntax-only
   -Werror=implicit-function-declaration` and without `-w`.
 - **Baseline**: the module part of `bench/buildtime.sh` with gbc at
-  c2ed868 (pre-M51) and at 7a2a33f (main at planning time, M51 shipped),
+  74df17d (pre-M51) and at e2cf067 (main at planning time, M51 shipped),
   in one invocation so both see the same load; repeated with the M54
   build at T4.
 
@@ -122,7 +122,7 @@ batching.
   the headers declaring names it uses (`TestUnitIncludes`).
 - `TestIncrementalAPI`: an exported-type change in `a` recompiles `a`'s
   units, `b.c` and `main.c`, and not `c.c` (checked, not logged).
-- 50-package module cold build no slower than before M51 (c2ed868) in
+- 50-package module cold build no slower than before M51 (74df17d) in
   the same `bench/buildtime.sh` run, medians of 3; baselines and result
   in docs/performance.md.
 - Affected package tests and `make sanitize RUN='TestRunFixtures|TestPkgRunFixtures'`
@@ -134,7 +134,7 @@ batching.
 
 | ID | Task | Deps |
 |------|--------|-------------|
-| T1 | Baselines: module timings of `bench/buildtime.sh` on c2ed868 and 7a2a33f, recorded in docs/performance.md | — |
+| T1 | Baselines: module timings of `bench/buildtime.sh` on 74df17d and e2cf067, recorded in docs/performance.md | — |
 | T2 | No program header: each unit carries the declarations it names and includes only its package's header and the headers declaring names it uses; implicit-declaration test; `TestUnitIncludes`; `TestIncrementalAPI` checks `c.c` | T1 |
 | T3 | Drop unreferenced instance (and owned) helpers at generation time, deterministically; test | T2 |
 | T4 | Measurements after T2–T3 against the baselines (module, bench programs, instance program); 0041 amendment, performance and limitations docs | T3 |

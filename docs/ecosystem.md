@@ -155,7 +155,7 @@ test ./internal/gosrc -run
 
 **T7, the round's close.** Full re-run `GBC_ECOSYSTEM=1
 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$'
--count=1 -v -update-ecosystem` on main 0fc37893 (T1-T6 and T4), then
+-count=1 -v -update-ecosystem` on main 82c37219 (T1-T6 and T4), then
 `make ecosystem` against the rewritten manifest (ok). Statuses before
 are the manifest before M98:
 
@@ -179,7 +179,7 @@ After T1-T4 (`MutValue.Take`, anchors for built values, helpers
 returning `MutValue[a]`, in-place-or-new variables): `GBC_ECOSYSTEM=1
 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run
 'TestEcosystem$/modules/(github.com_(BurntSushi_toml|mitchellh_mapstructure|google_go-querystring|spf13_pflag)|gopkg.in_yaml.v3|golang.org_x_sync)$'
--count=1 -v` on main bc73c00d. No status of the M92 targets changed (as
+-count=1 -v` on main 4f8aae03. No status of the M92 targets changed (as
 0075 "Corpus impact" expected, M92 unblocks none by itself); the one
 changed line of `ecosystem/manifest.txt`, edited by hand, is
 `golang.org/x/sync/syncmap` tests `blocked:reflect-setter` ->
@@ -290,7 +290,7 @@ shapes.
 moves the init into a block before the `if` and clones the entry there
 (docs/design/0016-translator.md, "Repairs"), so modfile's `rule.go:1226`
 and `work.go:270` and zip's `zip.go:922` translate. Measured on a
-scratch copy of x/mod v0.43.0 (test files removed; on main 7189c5cf,
+scratch copy of x/mod v0.43.0 (test files removed; on main b6ffe0a4,
 after M97 T5-T8) with `gbc translate -w` applying T3's suggestions (six
 `//gbc:clone` lines):
 
@@ -302,14 +302,14 @@ after M97 T5-T8) with `gbc translate -w` applying T3's suggestions (six
 ## M94 re-runs (translator corpus gaps, round 4)
 
 **T20, close-out (2026-12-10).** Full corpus run on lane a at main
-c8c87346 (`GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc
+be89b857 (`GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc
 -run 'TestEcosystem$' -count=1 -v -update-ecosystem`, 57 packages in 28
 modules), then `make ecosystem` against the manifest: both pass, and
 the rewrite left `ecosystem/manifest.txt` unchanged (each task had
 already edited its changed lines). Against the manifest M94 started from
-(main de3b67c4, after M96's triage):
+(main 87bdfef3, after M96's triage):
 
-| Status | 2026-12-09 (de3b67c4) | 2026-12-10 (M94 close) |
+| Status | 2026-12-09 (87bdfef3) | 2026-12-10 (M94 close) |
 |---|---|---|
 | ok | 4 | 10 |
 | needs-hints | 3 | 7 |
@@ -621,7 +621,7 @@ no status changed.
 **T1 decision 5 (a `//gbc:unsupported` library call is a translate
 error, 2026-12-10).** Full corpus run (`GBC_ECOSYSTEM=1
 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$'
--count=1 -v -update-ecosystem`, on main dc369d0e): no package got worse,
+-count=1 -v -update-ecosystem`, on main 90192b15): no package got worse,
 and no diagnostic names an unsupported library function. Three statuses
 improved, from main's commits since the manifest's last refresh (the
 decision can only reject more):
@@ -714,7 +714,7 @@ and the manifest is not edited.
 
 **T15 (close-out, full re-run, 2026-12-11).** `GBC_ECOSYSTEM=1
 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$'
--count=1 -v -update-ecosystem` on main f6908848 plus T15's members
+-count=1 -v -update-ecosystem` on main ef5ad950 plus T15's members
 (lane b): 57 packages in 28 modules, PASS; `-update-ecosystem` left
 `ecosystem/manifest.txt` unchanged (12 ok, 12 needs-hints, 18
 blocked:translate, 10 blocked:reflect-setter, 2 blocked:borrowing-struct,
@@ -756,7 +756,7 @@ shapes, as recorded for T2). The manifest is unchanged.
 
 ## M96 re-run (corpus triage, 2026-12-09)
 
-Full corpus run on main 4dc27029 (after M73 math/big, M74, M75, M84,
+Full corpus run on main be4d15a2 (after M73 math/big, M74, M75, M84,
 M95 and the fixes since the M91 re-run): `GBC_ECOSYSTEM=1
 GBC_ECOSYSTEM_DIAGS=1 GBC_ECOSYSTEM_REPORT=FILE go test ./internal/gosrc
 -run 'TestEcosystem$' -count=1 -v -update-ecosystem`, 57 packages in 28
@@ -903,7 +903,7 @@ before M91, after T6 and at the end:
 
 | Run | All | Outside tests |
 |---|---|---|
-| before M91 (main 6c5a97a) | 893 | 483 |
+| before M91 (main 8891e8c) | 893 | 483 |
 | after T1-T6 | 886 | 476 |
 | after M91 | 928 | 550 |
 
@@ -975,7 +975,7 @@ after initialization), `x/mod/sumdb/note` needs `crypto/ed25519`, and
 
 ## M89 re-run (translator corpus gaps, round 2, 2026-12-05)
 
-M89 classified the corpus's translator rejections on main 06f1de1
+M89 classified the corpus's translator rejections on main 25f0f78
 (818 distinct package-code errors, 356 in tests; plan "Baseline") and
 fixed two classes and seven bugs (docs/design/0063): named function
 types become owning closure types (`type F *func(...)`), `==`/`!=` on
@@ -985,7 +985,7 @@ untyped constants in non-constant shifts typed from their context,
 comma-ok assertions on a borrowed interface, `//gbc:clone` on a return
 of a guarded field, and calls of function values read from
 package-level containers. Full corpus run (`GBC_ECOSYSTEM=1`,
-diagnostics on) on main e0fba05 plus M89; `ecosystem/manifest.txt`
+diagnostics on) on main dd48913 plus M89; `ecosystem/manifest.txt`
 updated to it. Error lines in the run's output, by class:
 
 | Class | Before | After |
@@ -1137,7 +1137,7 @@ Run of 2026-12-05, after M86 T1-T4 (docs/design/0055: package-level
 `sync.Once`, `OnceFunc`, `OnceValue` and `OnceValues`, `init` through
 helpers, flag-bound globals), 57 packages in 28 modules;
 `ecosystem/manifest.txt` was rewritten from it (`-update-ecosystem`).
-Against the run before M86 (main 81c8336), the distinct
+Against the run before M86 (main 31c3d27), the distinct
 global-mutation errors went from 49 to 43:
 
 | Moved | Before | After |
@@ -1196,7 +1196,7 @@ The other seven `blocked:borrowing-struct` packages (`yaml.v3`,
 `blackfriday/v2`, `x/mod/modfile`, `x/mod/zip`, `btree`, `go-md2man/v2`
 and its `md2man`) keep that first blocker, with fewer errors behind
 it. The translator's rejections of the class, against the baseline run
-(main 616b9f6, before M68):
+(main cc0f670, before M68):
 
 | Blocker | Before (packages / errors) | After |
 |---|---|---|
@@ -1280,7 +1280,7 @@ slices.
 ## M42 re-run (reflection and encoding)
 
 Run of 2026-12-05 on M42 T8 (read-only `reflect`, `encoding/json`
-and v2, `encoding/xml`, `text/template`) over main 971d55c, 57
+and v2, `encoding/xml`, `text/template`) over main c30b62d, 57
 packages in 28 modules; `ecosystem/manifest.txt` was rewritten from it
 (`-update-ecosystem`; it also records moves caused by the milestones
 merged since the M61 re-run):
@@ -1509,7 +1509,7 @@ a vet finding (`pkg/errors`) would count as a build failure.
   is nothing to compare.
 * `tests:crash`: the compiler panicked. This is a bug.
 
-Run of 2026-12-04 (after 2edde2d), 57 packages:
+Run of 2026-12-04 (after c004b96), 57 packages:
 
 | Tests status | Packages |
 |---|---|
@@ -1526,7 +1526,7 @@ Run of 2026-12-04 (after 2edde2d), 57 packages:
 
 No package's tests can be compared yet. The one package that compiles
 (`BurntSushi/toml/internal`) has no tests, and every other package with
-tests is blocked by its own code or its tests' code. Since 2edde2d
+tests is blocked by its own code or its tests' code. Since c004b96
 `gbc test` resolves modules required only by tests (`go list -deps
 -test` for `gbc test` only), so no package is `tests:blocked:resolve`
 any more: the six that were (for example `agnivade/levenshtein`, whose

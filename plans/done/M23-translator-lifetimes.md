@@ -53,4 +53,4 @@ In `M23-translator-lifetimes.tasks.yaml`. After approval, implementation session
 - **Surprises:** stores had to be classified owning/borrowing/neutral, otherwise owning structs (`s.items = s.items[:n]`) looked borrowing; borrowing structs as function parameters/results had to be rejected beyond 0025's list; two mode-inference bugs found by `TestNarrow`.
 - **Evidence:** translate fixtures `lexer`, `server`, `refs`, `search` and fail fixtures `borrowing`, `mutfield_copy`, `search`, all matching `go run`; `TestNarrow`; `FuzzTranslate` 120 s clean.
 - **Decision confirmed at close-out (2026-11-16):** a method result written through by the caller is `mut[T]`/`mutview[T]` with the receiver's elided lifetime, not `mut[T, a]`.
-- Commits: `45a2faf`, `fba5d34`, `5d847e0`, `33d9862`, `ce2f548`, `ca0fbff`.
+- Commits: `d27abc6`, `c4bf788`, `c35280b`, `ae00e2a`, `408297e`, `668c5b2`.

@@ -19,7 +19,7 @@ Queued 2026-12-04 (human, reviewing the M53 findings). Planned and approved
 ## Retrospective
 Closed 2026-12-05 (close-out under the human's delegation of 2026-12-05).
 - **Shipped:** thread-safe function values `func(sync, ...)` (T1); func specs `//gbc:param f=func(mut)` giving callback parameters borrowed modes (T2); `//gbc:param f=sync` and inference for wg.Go-captured parameters (T3); borrowed results `func(ref)ref` (T4); thread-safe borrowed interfaces `ref[I, sync]` (T5); sort.Slice and slices.SortFunc families in Go (T6); iterators yielding borrows and the slices iterators in Go (T7, by plan change). Design 0048. M43 merged in.
-- **Results:** run fixtures matching `go run`, tsan and sanitize on the concurrency fixtures; full test suite green on the merge at 865a945.
+- **Results:** run fixtures matching `go run`, tsan and sanitize on the concurrency fixtures; full test suite green on the merge at 2606e1d.
 - **Surprises:** the T3/T5 inference restores M44's rejected pattern (wg.Go goroutines reading interface or callback parameters) by moving the check to callers; three fail fixtures were rewritten accordingly, reviewed by the coordinator, no rejection dropped. `&*r` could have made a borrowed interface look owned; a guard was added.
 - **Follow-ups:** maps stays GBC (value borrows Go cannot address; Equal compares in place); copyable slices variants, collectRef/sortedRef; nested function types in specs; named function types; `ref[I, sync]` with a named lifetime; path/filepath.WalkDir could use a func spec.
 - Commits: `git log --grep '^M58-borrowed-func-types'`.

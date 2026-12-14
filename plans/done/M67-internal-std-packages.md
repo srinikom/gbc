@@ -35,7 +35,7 @@ translator rejections).
 ## Retrospective
 Closed 2026-12-05 (close-out under the human's delegation of 2026-12-05).
 - **Shipped:** Go's internal-import rule for the embedded library, with `gbc/stdlib/gosrc/<path>` spelling rewritten by the lowering (T1, 0014/0041 amendments); `internal/byteorder`, imported by `encoding/base64` and `crypto/sha256` (T2); `internal/godebugs` and `internal/godebug` reading GODEBUG once at start-up (T3); `internal/saferio` and the crypto switches, BoringCrypto and FIPS 140-3 always off (T4); docs (T5).
-- **Results:** full test suite green at c19fa3a and d54fcd5; sanitize green for TestInternal* (d54fcd5).
+- **Results:** full test suite green at a3e1cc9 and d5468b9; sanitize green for TestInternal* (d5468b9).
 - **Surprises:** `go vet` refuses `internal/...` imports inside module gbc (hence the spelling rewrite); `GODEBUG=fips140=on` panics at start-up rather than running without FIPS mode.
 - **Follow-ups:** a constant referring to a later one (`const A = b; const b = false`) is rejected by GBC's checker (maintenance fix); `saferio.ReadDataAt` waits for `io.ReaderAt`; proposed stdlib/AGENTS.md note on adding an internal package (progress).
 - Commits: `git log --grep '^M67'`.

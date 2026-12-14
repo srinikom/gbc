@@ -38,7 +38,7 @@
 ## Plan change requests
 - (all resolved at close-out, 2026-12-04)
 - 2026-12-03 (decided by the human the same day: flush when idle; implemented as a maintenance fix, progress/maintenance.md) GBC writes fmt output through C stdio's buffer, so with stdout on a pipe or file nothing appears until the buffer fills or the program exits (0015 flushes only before raw descriptor writes and stdin reads). Go writes each Print immediately: Go by Example signals prints "awaiting signal" and blocks, and a GBC build shows nothing until it exits. Options: (a) flush stdout when a goroutine blocks (channel, select, sleep, signal wait), (b) flush when the whole program goes idle (no runnable goroutine), (c) line-buffer stdout always, (d) keep as is and document. Each costs throughput on output-heavy programs; needs measurement and a 0015 amendment.
-- 2026-12-03 (human, review): mutex[T].LockChecked (added in T9, a31e8a9; documented in 0012) is new GBC language surface without its own design proposal. Request (resolved 2026-12-03: 0042 accepted as written by the human): a planning session writes the proposal (semantics, owner tracking cost, interaction with Lock/guards, compile-fail cases) and decides whether it stays public. The code stays as is until then; T9 depends on it.
+- 2026-12-03 (human, review): mutex[T].LockChecked (added in T9, 8d1eda4; documented in 0012) is new GBC language surface without its own design proposal. Request (resolved 2026-12-03: 0042 accepted as written by the human): a planning session writes the proposal (semantics, owner tracking cost, interaction with Lock/guards, compile-fail cases) and decides whether it stays public. The code stays as is until then; T9 depends on it.
 - (none)
 
 ## Blockers
@@ -48,26 +48,26 @@
 
 ### Session: 2026-12-02, planning
 - Planned in the Go source mode review; approved by the human.
-- 2026-12-03 T1: internal/directive.Collect (161b9fc); not yet called by the build.
-- 2026-12-03 T2: validation (c3d1735); first make check failed in TestCorpus (it saw directives_bad.go's intended errors), fixed by exempting directives_bad*.go.
+- 2026-12-03 T1: internal/directive.Collect (b50494a); not yet called by the build.
+- 2026-12-03 T2: validation (3747215); first make check failed in TestCorpus (it saw directives_bad.go's intended errors), fixed by exempting directives_bad*.go.
 - 2026-12-03 T5: mode pins (8547086); a contradicted pin is reported by GBC's checker at the Go line (no new message); pins on Copy types, wrong slice/non-slice modes and function values are directive errors.
-- 2026-12-03 T6 (8e66eb5), T7 (9fcacc3), T8 (82e5877), T12 (67f9108, agent), T16 (0f286d5, agent): make check green on 0f286d5. First attempt failed roadmap-check (three tasks in_progress).
-- 2026-12-03 T10: weak back pointers (cf9800a); methods keeping their receiver became functions; make check green. T9 unblocked (human: option B).
-- 2026-12-03 T9: shared sync with LockChecked (a31e8a9); check, sanitize, tsan green.
-- 2026-12-03 T11: //gbc:guards (6920b75); make check green.
-- 2026-12-03 T13: //gbc:result borrows (47c6368); make check green.
-- 2026-12-03 T9 follow-up: compile-time re-lock check (970bdcf); maintenance: NotifyContext cause (5d1c069), Go by Example manifest (f88906c); make check green.
-- 2026-12-03 T14: //gbc:borrows with constructors (edc37c4); make check green.
-- 2026-12-03 T15: //gbc:closer (f619c90); make check green.
-- 2026-12-03 T17: twin pairs in library packages, documented (fd887cd); make check green.
-- 2026-12-03 T18: gbc vet (abb2feb); make check green.
-- 2026-12-03 maintenance: stdout idle flush (a4c0b7a); make check, sanitize, tsan green.
-- 2026-12-03 T3: stale directives (52d48dc); affected packages' tests green; full make check batched to close-out.
-- 2026-12-03 T4: directive suggestions (8aa3dca); affected packages' tests green; full make check batched to close-out.
-- 2026-12-04 T19: translate reports (523ae9b); affected packages' tests green.
-- 2026-12-04 T20: translate -w (8f8a02a); affected packages' tests green.
-- 2026-12-04 T21: translate -pin (fc0574c); affected packages' tests green.
-- 2026-12-04 T22: -emit-gbc goldens (5e5d8e0).
-- 2026-12-04 T23: go-builds check for directive fixtures (c2ec6c7).
-- 2026-12-04 T24: Go by Example re-run (f84bb1a): no rejected entry is directive-fixable; no copy edited.
-- 2026-12-04 T25 -explain divergences (847879a), T26 docs (aa1b6f6); batched full make check green; all tasks done, close-out pending (planning session).
+- 2026-12-03 T6 (ebcb894), T7 (bbfcd2c), T8 (f91acc4), T12 (4c889b9, agent), T16 (cb90f8b, agent): make check green on cb90f8b. First attempt failed roadmap-check (three tasks in_progress).
+- 2026-12-03 T10: weak back pointers (864aef6); methods keeping their receiver became functions; make check green. T9 unblocked (human: option B).
+- 2026-12-03 T9: shared sync with LockChecked (8d1eda4); check, sanitize, tsan green.
+- 2026-12-03 T11: //gbc:guards (1682dd1); make check green.
+- 2026-12-03 T13: //gbc:result borrows (85f50b5); make check green.
+- 2026-12-03 T9 follow-up: compile-time re-lock check (b5f01ef); maintenance: NotifyContext cause (cdc7405), Go by Example manifest (ed63162); make check green.
+- 2026-12-03 T14: //gbc:borrows with constructors (49d994f); make check green.
+- 2026-12-03 T15: //gbc:closer (cb5934e); make check green.
+- 2026-12-03 T17: twin pairs in library packages, documented (17a19ba); make check green.
+- 2026-12-03 T18: gbc vet (abbb8ac); make check green.
+- 2026-12-03 maintenance: stdout idle flush (4de2c78); make check, sanitize, tsan green.
+- 2026-12-03 T3: stale directives (89de2d5); affected packages' tests green; full make check batched to close-out.
+- 2026-12-03 T4: directive suggestions (190d419); affected packages' tests green; full make check batched to close-out.
+- 2026-12-04 T19: translate reports (319ed06); affected packages' tests green.
+- 2026-12-04 T20: translate -w (2e5c66d); affected packages' tests green.
+- 2026-12-04 T21: translate -pin (0e45195); affected packages' tests green.
+- 2026-12-04 T22: -emit-gbc goldens (a6fdf2e).
+- 2026-12-04 T23: go-builds check for directive fixtures (bc94143).
+- 2026-12-04 T24: Go by Example re-run (718ec57): no rejected entry is directive-fixable; no copy edited.
+- 2026-12-04 T25 -explain divergences (415f656), T26 docs (50b243a); batched full make check green; all tasks done, close-out pending (planning session).

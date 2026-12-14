@@ -1,7 +1,7 @@
 # Progress: M47-go-source-front-end
 
 ## Current State  (rewritten each session)
-- **Closed 2026-12-03** (planning session, close-out at the human's request): T1-T14 done (T1 aa0b6ae ... T14 2313813); retrospective in the plan; plan and tasks in `plans/done/`. Carried: time_timers flake (maintenance), stale rejected:M40 Go by Example entries (M40).
+- **Closed 2026-12-03** (planning session, close-out at the human's request): T1-T14 done (T1 b3c73d8 ... T14 2313813); retrospective in the plan; plan and tasks in `plans/done/`. Carried: time_timers flake (maintenance), stale rejected:M40 Go by Example entries (M40).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved with 0040 decisions 1, 2 and 5; Go is the input language, GBC syntax retired for users (M53); gocompat fixtures stay on the GBC path until M53; errors show the GBC form only with -explain (T14 added).
@@ -27,18 +27,18 @@
 - Planned the Go source mode track (0040, 0041; M47-M53); two reviews with the human; M47 approved and activated.
 
 ### Session: 2026-12-02, implementation (agent)
-- Baseline make check green. T1: syntactic language detection with fixtures (aa0b6ae). Scan of existing fixtures: 47/148 run and 21/98 fail fixtures are Go syntax, so the harness must force -lang=gbc (T4).
-- T2: gofiles.List with the gbc tag for gbc, without for the translator (a9ffced). Found: translating a package with gbc/!gbc twins fails (the lowered !gbc twin keeps its constraint and GBC excludes it); it failed before T2 too (duplicate declarations). T5 handles it.
-- T3: Result.Lowered + GoOffset/GoPosition (09894c3).
-- T4: gosrc + overlay; translator check moved onto the overlay (no temp dir); in-memory sources checked under a nonexistent root so the repo's go.mod does not apply; bench scripts pinned to -lang=gbc (d632d4b). The constraints module now translates and runs through the Go path (most of T5).
-- T5: testdata/gosrc/mixed; gbc-file diagnostics keep their position; mode mismatch between twins rejected, decision needed on reading GBC twin signatures (Decisions) (3c5e418). Lesson: scratch Go files under tmp/ break go build ./... (make check failed once); keep scratch in the scratchpad.
-- T6: gosrc.toGoPositions; TestGoSourceDiagPositions over translate/fail + gosrc/fail (270349f).
-- T7: TestGoSourceUnchanged (a86353a).
-- Review (human): twin mismatch → report it (done, 85f4c62); timer flake → log and move on.
-- T8: #line per statement, held across multi-line C (one #line numbers only the next line: a first version drifted to lines past the end of the file), reset after functions; -g for Go input (9eb04e5). Note: under this shell's PATH, cc from linuxbrew fails to link -fsanitize builds (glibc symbol mismatch); use PATH=/usr/bin:/bin as make does.
-- T9: TestGoStillBuilds over testdata/gosrc + translate inputs (24414e2).
-- T10: TestTranslateInputsAsGo, 47/47 match go run, none needed listing (2bda7e4).
-- T11: TestGoByExample in internal/gosrc on the Go path (c3e998f). make gobyexample was already red before this task: five rejected:M40 entries compile since M40 T5/T6 (manifest not updated there); left for M40 (statuses must stay unchanged here).
-- T12: lowering cache keyed by exe hash + flags + roots, validated by input SHA-256s and directory listings; -fdebug-prefix-map makes -g builds reproducible (779702a).
-- T13: README quick start, gbc_vs_go, limitations (09d7308).
+- Baseline make check green. T1: syntactic language detection with fixtures (b3c73d8). Scan of existing fixtures: 47/148 run and 21/98 fail fixtures are Go syntax, so the harness must force -lang=gbc (T4).
+- T2: gofiles.List with the gbc tag for gbc, without for the translator (fe0c190). Found: translating a package with gbc/!gbc twins fails (the lowered !gbc twin keeps its constraint and GBC excludes it); it failed before T2 too (duplicate declarations). T5 handles it.
+- T3: Result.Lowered + GoOffset/GoPosition (6589cef).
+- T4: gosrc + overlay; translator check moved onto the overlay (no temp dir); in-memory sources checked under a nonexistent root so the repo's go.mod does not apply; bench scripts pinned to -lang=gbc (ccec4f3). The constraints module now translates and runs through the Go path (most of T5).
+- T5: testdata/gosrc/mixed; gbc-file diagnostics keep their position; mode mismatch between twins rejected, decision needed on reading GBC twin signatures (Decisions) (099ca28). Lesson: scratch Go files under tmp/ break go build ./... (make check failed once); keep scratch in the scratchpad.
+- T6: gosrc.toGoPositions; TestGoSourceDiagPositions over translate/fail + gosrc/fail (c0d23e9).
+- T7: TestGoSourceUnchanged (9a95335).
+- Review (human): twin mismatch → report it (done, ae8987a); timer flake → log and move on.
+- T8: #line per statement, held across multi-line C (one #line numbers only the next line: a first version drifted to lines past the end of the file), reset after functions; -g for Go input (53cb476). Note: under this shell's PATH, cc from linuxbrew fails to link -fsanitize builds (glibc symbol mismatch); use PATH=/usr/bin:/bin as make does.
+- T9: TestGoStillBuilds over testdata/gosrc + translate inputs (22591df).
+- T10: TestTranslateInputsAsGo, 47/47 match go run, none needed listing (64bc9ae).
+- T11: TestGoByExample in internal/gosrc on the Go path (83ab138). make gobyexample was already red before this task: five rejected:M40 entries compile since M40 T5/T6 (manifest not updated there); left for M40 (statuses must stay unchanged here).
+- T12: lowering cache keyed by exe hash + flags + roots, validated by input SHA-256s and directory listings; -fdebug-prefix-map makes -g builds reproducible (fd00850).
+- T13: README quick start, gbc_vs_go, limitations (9f9d37a).
 - T14: -explain notes (in GBC / inferred) via Lowered.Explain (2313813). M47 implementation complete.

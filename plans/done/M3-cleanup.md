@@ -18,5 +18,5 @@ abort-on-panic (superseded by unwinding in M11).
 
 ---
 ## Retrospective
-- **Shipped:** drop elaboration, `Drop`, `defer`, leak-checking allocator counters; cleanup-path stress fixture verified under ASan/UBSan (`257262e`).
-- **Surprises:** UBSan found `memcpy(NULL)` for empty strings; a review found the slice allocation size could overflow (`b49499d`).
+- **Shipped:** drop elaboration, `Drop`, `defer`, leak-checking allocator counters; cleanup-path stress fixture verified under ASan/UBSan (`a3a5c70`).
+- **Surprises:** UBSan found `memcpy(NULL)` for empty strings; a review found the slice allocation size could overflow (`1bc2b2c`).

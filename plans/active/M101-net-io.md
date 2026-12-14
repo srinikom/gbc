@@ -12,7 +12,7 @@ summary: Deadlines, dialers, DNS, UDP and Unix sockets, net.Pipe, descriptor han
 
 Queued 2026-12-09 (split from M99, 0078 decision 0). Approved
 2026-12-09 under the human's delegation (the human: "activate all
-four"), on main 852f9104. Its design is 0078 decisions 9-13, accepted
+four"), on main e592696b. Its design is 0078 decisions 9-13, accepted
 with M99: poll-based deadlines (9 (a)); `getaddrinfo` for hosts and
 Go's DNS client for records (10 (a)); UDP, Unix sockets, `net.Pipe`
 and `Buffers` (11); descriptor hand-off by `dup` (12); `Hijacker`

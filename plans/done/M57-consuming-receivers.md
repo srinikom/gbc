@@ -17,10 +17,10 @@ Queued 2026-12-04 (human, reviewing the M53 findings). Planned
 ## Retrospective
 Closed 2026-12-05 (close-out under the human's delegation of 2026-12-05).
 - **Shipped:** GBC borrow conversions `ref[T](r)`/`mut[T](r)` (T1); named slice conversions that only lend become borrow conversions, so `sort.Sort(byAge(people))` sorts in place (T2); `//gbc:recv own` consuming value receivers (T3); escaping method values inferred owning, `go v.M()` and `go f()` own (T4). Design 0044.
-- **Results:** run fixtures matching `go run` (including a recovered panic in `Less`); full test suite green on the merge at 78c9ce9.
+- **Results:** run fixtures matching `go run` (including a recovered panic in `Less`); full test suite green on the merge at fb00998.
 - **Surprises:** a consuming method's method value is rejected rather than made owning (0044 decision 4 revised: every call would consume the receiver).
 - **Follow-ups:** `for _, g := range fs { g() }` over owning closures is rejected (indexing works) → translator gap; `sort.Reverse` needs an interface holding a borrow (out of scope); `recvMode`/`genSignatures` disagree on unnamed value receivers; "moved at line N" may cite an earlier move.
-- Commits: 292de8e, 1bd8e00, dd39b6f, 5cd8aa6, 8f7652c.
+- Commits: 5dc6255, 3e25f98, 1f990c3, dcdc6e5, 53bebc2.
 
 ## Background
 In Go input a value receiver is always borrowed and `//gbc:recv` takes

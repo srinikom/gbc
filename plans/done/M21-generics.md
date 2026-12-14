@@ -31,4 +31,4 @@ translator support.
 - **Shipped:** generic functions and types (methods with receiver type parameters), inference from arguments (untyped constants default, partial explicit lists), errors at the definition, instances of a failing declaration not re-checked, errors in instances name the instantiation; cross-package generics; translator support.
 - **Surprises:** `fmt` of recursive types overflowed the checker's stack (found by `FuzzCompile`); uninitialized values of types without a zero value got a specific diagnostic; `take`/`clone` hints only where they exist.
 - **Evidence:** fixtures `generics` (gocompat), `generics_own`, `pkgs/run/generics` (matches Go), two fail files, translator corpus entry; benchmark `generics` (≈ 1.4× Go: slice bounds/move bookkeeping in the sift loop); FuzzCompile 2.3M executions clean.
-- Commits: `a8435be`, `cdf5d10`, `7bb9620`.
+- Commits: `b678453`, `62c2bdd`, `e590ec7`.

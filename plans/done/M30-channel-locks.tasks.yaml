@@ -10,7 +10,7 @@ tasks:
     owner: agent
     since: 2026-11-16
     evidence:
-      - "conc_*, sched_*, sync_*, shared* fixtures (both runtimes), TestSchedStress (5 seeds) and TestSchedBlockingRead with GBC_MAXPROCS 1, 2, 3, 4 and 8, each -count=20: all PASS (2026-11-16; the first attempt exposed a pre-existing false deadlock report at 3-4 workers, fixed separately in 78ca491)"
+      - "conc_*, sched_*, sync_*, shared* fixtures (both runtimes), TestSchedStress (5 seeds) and TestSchedBlockingRead with GBC_MAXPROCS 1, 2, 3, 4 and 8, each -count=20: all PASS (2026-11-16; the first attempt exposed a pre-existing false deadlock report at 3-4 workers, fixed separately in 1bd055f)"
       - "make tsan RUN='TestRunFixtures/(conc|sched|sync|shared|chan|select)' ok; make sanitize on the same plus TestSchedStress ok; make check green"
       - "-DGBC_LOCKSTATS, 8 workers: fanin sched lock 0 (M25: 3 200 000), channel locks 3 200 000 (2 034 782 contended); workerpool sched lock 0 (M25: 800 005), channel locks 800 005 (351 552 contended)"
       - "lock order documented in runtime/gbc_rt.h and 0017 Implementation (Channel locks, Locks)"
@@ -36,7 +36,7 @@ tasks:
     owner: agent
     since: 2026-11-16
     evidence:
-      - "f7b70e5, 8 workers, best of 3 (one-file build gbc emit-c + gcc -O2 standing in for -release, which M26 T5 has not delivered): fanin 215-237 ms (bar 400; M25 build 489-513), workerpool 70-73 ms (bar 108; M25 build 132-136)"
+      - "efadf2a, 8 workers, best of 3 (one-file build gbc emit-c + gcc -O2 standing in for -release, which M26 T5 has not delivered): fanin 215-237 ms (bar 400; M25 build 489-513), workerpool 70-73 ms (bar 108; M25 build 132-136)"
       - "other M25-table benchmarks against the M25 build, interleaved medians: spawn -2%, daisy +2%, pingpong +-1% (+7% before the select unlock moved out of line), parsum and atomiccount unchanged; 1 worker within +3%. mutexcount (no channel locks) cannot be resolved to 5%: medians +26/+3/+17/-2% in four comparisons, 125-260 ms in both builds; backoff is kept off its locks"
       - "after the tuning: make check, make tsan and make sanitize (concurrency fixtures, TestSchedStress), sched_select_stress 100 runs on 1/2/8 workers and threads, and the T1 -count=20 runs on 1/2/3/4/8 workers: all green"
   - id: T4
@@ -49,5 +49,5 @@ tasks:
     owner: agent
     since: 2026-11-16
     evidence:
-      - "docs/performance.md 'Channel locks (M30, 2026-11-16, f7b70e5)': 1/2/8 workers vs Go for fanin, workerpool, pingpong and the M25 table, lock counts, what mattered; 0017 Implementation (Channel locks, Contended channel locks) and Unresolved questions; docs/limitations.md scheduler entry; gbc_vs_go.md workerpool and fanin rows"
+      - "docs/performance.md 'Channel locks (M30, 2026-11-16, efadf2a)': 1/2/8 workers vs Go for fanin, workerpool, pingpong and the M25 table, lock counts, what mattered; 0017 Implementation (Channel locks, Contended channel locks) and Unresolved questions; docs/limitations.md scheduler entry; gbc_vs_go.md workerpool and fanin rows"
       - "make fuzz FUZZTIME=120s: PASS, 1 948 315 execs, nothing found"

@@ -1,7 +1,7 @@
 # Progress: M64-reflect-setters
 
 ## Current State  (rewritten each session)
-**Closed 2026-12-05** (close-out under the human's delegation): all tasks done; full check, sanitize and tsan green on the Wave 2 merge (8c94cce); plan in plans/done/ with a retrospective.
+**Closed 2026-12-05** (close-out under the human's delegation): all tasks done; full check, sanitize and tsan green on the Wave 2 merge (681b7d1); plan in plans/done/ with a retrospective.
 
 - Plan approved 2026-12-05 under the human's delegation; design 0057 accepted (delegated); 0038 A4 points to it.
 - T1 done: gbc_rtype gains vt/mdel/clone/ovt; runtime write-path externs in gbc_std.h; stdlib reflect has MutValue (stdlib/gosrc/reflect/mutvalue_gbc.go), Type with a pointer level; three run fixtures (two match go run), two fail fixtures; docs 0014, limitations, gbc_vs_go, testing counts updated.

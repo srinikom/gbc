@@ -11,7 +11,7 @@ summary: encoding/gob (Go's wire format; a GBC-syntax decoder over MutValue), ne
 # M107: gob, net/rpc and jsonrpc
 
 Queued 2026-12-09 (split from M79). Approved 2026-12-09 under the
-human's delegation (the human: "activate all four"), on main 852f9104,
+human's delegation (the human: "activate all four"), on main e592696b,
 without corpus demand. Its design is 0079 decisions 2 and 5-8,
 accepted with M79; the design choices were taken under the
 delegation.

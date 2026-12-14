@@ -12,7 +12,7 @@ variable).
 An escaping function literal (returned, stored, appended, sent) becomes
 an owning closure, and a goroutine's literal outside the `wg.Go` form
 takes what it uses. Both get their own copy of a captured Copy variable,
-where Go shares the variable. Since df3736b and 338581a the translator
+where Go shares the variable. Since f6decc6 and 50453cc the translator
 rejects such programs (`internal/translate/capturecopy.go`) instead of
 printing other values:
 
@@ -236,7 +236,7 @@ for p.grow() { // grow has a pointer receiver
 
 ## Compatibility impact
 
-Only accepts programs rejected since df3736b/338581a. The capture-copy
+Only accepts programs rejected since f6decc6/50453cc. The capture-copy
 diagnostic stays for the types decision 3 covers, with the directive
 named; integer and bool cases compile. Translation output changes only
 for programs that were rejected.

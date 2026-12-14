@@ -1,6 +1,6 @@
 # 0042 — Checked mutex locking (`LockChecked`)
 
-Status: implemented (M48 T9, a31e8a9). Accepted 2026-12-03 (human),
+Status: implemented (M48 T9, 8d1eda4). Accepted 2026-12-03 (human),
 as written; requested in the M48 review of the same day, since
 `mutex[T].LockChecked` had been added and documented in 0012 without its
 own proposal.
@@ -25,7 +25,7 @@ c.Apply(func(x int) int { return x + other.n }) // other == c: a second lock
 
 Go itself has no lock here, so the Go program works; the GBC program must
 not hang. The 2026-12-03 reviews decided: a compile-time error where the
-translator can see the re-entry (M48 T9 follow-up, 970bdcf), and a
+translator can see the re-entry (M48 T9 follow-up, b5f01ef), and a
 run-time panic as the backstop for what it cannot see. `LockChecked` is
 that backstop.
 

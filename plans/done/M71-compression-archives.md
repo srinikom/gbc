@@ -38,9 +38,9 @@ Closed 2026-12-06 (close-out under the human's delegation).
 - **Shipped:** compress/lzw (T1) and compress/bzip2 (T2) from Go's source; flate by hand (M68 T11 decision): the decompressor (T3) and compressor with flate.Writer (T4) in `internal/flatecore`; gzip and zlib over it (T5); archive/tar (T6); archive/zip (T7); fixtures, bench, docs, corpus (T8).
 - **Results:** differential tests equal to Go (flate output byte-exact at levels -2..9; tar and zip read every archive in Go's testdata like Go); fuzz targets for every reader clean plain and under GBC_SANITIZE=1; compression within 10% of Go, decompression from a bytes.Reader ~4x slower (byte-at-a-time io.ByteReader through a locked interface); stdlib coverage 95/176 packages.
 - **Plan changes (delegated):** `compress/internal/flatecore` moved to `internal/flatecore` (Go's internal rule keeps archive/zip out of compress/internal); zip.NewReader reads eagerly into owned data instead of borrowing its io.ReaderAt (a borrowing Reader would make OpenReader borrow its own file); zip's Create returns the Writer itself.
-- **Surprises:** the first agent stopped after T4 and a second finished T5-T8; tar's test read 60 GB of zeros from Go's gnu-sparse-big testdata until capped; a codegen fmt bug found in T3 (fixed on main, 0422ee2); the merge check found a gofmt issue (9785b40) and a sanitize-only `sched_daisy` thread-creation failure under load (3/3 re-runs pass).
+- **Surprises:** the first agent stopped after T4 and a second finished T5-T8; tar's test read 60 GB of zeros from Go's gnu-sparse-big testdata until capped; a codegen fmt bug found in T3 (fixed on main, 84e1e69); the merge check found a gofmt issue (3a66d50) and a sanitize-only `sched_daisy` thread-creation failure under load (3/3 re-runs pass).
 - **Follow-ups:** zip compressor registration, Reader.Open (fs.FS), AddFS, methods other than Store/Deflate; writes after the next Create; re-slicing past len up to cap; ranging over []*zip.File by value; decompression speed; fuzz workers rebuilding the program.
-- Full check green at 9785b40; sanitize over all run fixtures and the compress/archive differential tests at 9137018 (the one sched_daisy failure re-run 3/3 green).
+- Full check green at 3a66d50; sanitize over all run fixtures and the compress/archive differential tests at 9137018 (the one sched_daisy failure re-run 3/3 green).
 - Commits: `git log --grep '^M71'`.
 
 ## Goal
@@ -62,7 +62,7 @@ for malformed input, never a crash.
 | `archive/zip` | 2258 | 4 | borrowing-struct 3, translate 1 |
 | **total** | 10952 | 59 | |
 
-Re-survey (planning, on main 9c911ab, `go run ./stdlib/lower` on Go's
+Re-survey (planning, on main ba97d72, `go run ./stdlib/lower` on Go's
 lzw): the first gate is gone (M68 T9); what stops it now is shared by
 every package here: `Read`/`Write` that mutate the receiver (GBC's
 `io.Reader.Read`/`io.Writer.Write` take a shared receiver), wrappers
@@ -73,7 +73,7 @@ method expressions (`(*Reader).readLSB`), `io.ByteWriter`.
 
 ## Depends on
 - M70-encodings-hashes-text (hash/crc32, hash/adler32, encoding/binary,
-  io.ByteReader: on main since 9c911ab)
+  io.ByteReader: on main since ba97d72)
 - M68-owning-struct-fields (done)
 
 ## Note (2026-12-05, from M68 T11)

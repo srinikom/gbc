@@ -25,4 +25,4 @@ them through.
 ## Retrospective
 - **Shipped:** Go's static rules (a label pass per function body; label-aware terminating statements); jumps destroy the locals of the scopes they leave (scope chains recorded at labels and gotos, trampolines for forward gotos); defers in `goto` loops rejected until M20.
 - **Evidence:** fixtures `labels` (gocompat), `labels_drop`, `fail/labels_types`, `fail/labels`.
-- Commit: `bb9061e`.
+- Commit: `e09f77d`.

@@ -8,18 +8,18 @@ summary: Make make check-driver (the full internal/driver suite) several times f
 
 # M109: Test suite speed
 
-Queued 2026-12-11 at the human's request (after fe7a41fe split the slow
+Queued 2026-12-11 at the human's request (after 30438694 split the slow
 internal/driver tests out of `make check` into `make check-driver`).
 Not planned or approved yet.
 
 ## Goal
 `make check-driver` gates every plan's close-out. Profiled on a quiet
-8-core machine (`go test -json ./internal/driver`, 353dd587, wall
+8-core machine (`go test -json ./internal/driver`, 0f6a9a8f, wall
 4696 s), its time went to:
 
 | Part | Time | Runs |
 |------|------|------|
-| TestMutations | 1824 s | serial; now parallel (fe7a41fe): 484 s |
+| TestMutations | 1824 s | serial; now parallel (30438694): 484 s |
 | TestRunFixtures (320) | 1067 s wall | parallel; mail_mime 695 s, html_template_shared 365 s, about ten http_*/expvar_* at 135-196 s |
 | TestStdDifferential* (128) | 950 s | sequential, none calls t.Parallel |
 | Fuzz* seed corpora (41) | 158 s | sequential |
@@ -47,7 +47,7 @@ runs today still runs.
    the slow suite per task instead of only at close-out.
 5. **Deterministic sleep-ordered fixtures.** `sched_sleep_deadlock`
    and `sched_sleep` order output by sleeps, as `time_timer_deadlock`
-   did before 73612c38; make them order by synchronization instead.
+   did before 0137033e; make them order by synchronization instead.
 
 ## Open questions
 - Isolation for parallel differentials: some tests bind fixed
@@ -64,4 +64,4 @@ runs today still runs.
   quiet machine)?
 
 ## Depends on
-- fe7a41fe (the check / check-driver split).
+- 30438694 (the check / check-driver split).

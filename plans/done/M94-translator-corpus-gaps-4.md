@@ -12,7 +12,7 @@ summary: Bugs left by M91, M73, M74, M75 and M84, and the translate blockers M96
 # M94: Translator corpus gaps 4
 
 Queued 2026-12-06 from M91's close-out. Approved 2026-12-09 under the
-human's delegation (design 0072), on main de3b67c4.
+human's delegation (design 0072), on main 87bdfef3.
 Re-scoped 2026-12-09 (sequence agreed with the human: after M96): the
 task list is built from M96's triage of the 24 `blocked:translate`
 packages (uuid, pflag, gorilla/mux, httprouter, pkg/errors, difflib,
@@ -27,10 +27,10 @@ slice it changes) get their own task with a design decision first.
 Closed 2026-12-11 (close-out under the human's delegation, by the
 coordinator).
 - **Shipped (23 tasks, 2026-12-09/10, lane a):** `sync.Once` groups
-  (T1, 11f776a9), `Peek` first-error slots (T2, 070c4f62), writes
-  before `Do` through an exclusive borrow (T22, 948f7d9f), `return
-  g.err` as a borrow of the group (T23, 277d1774), sumdb's helpers
-  given the group (T24, c8c87346); `*big.Int` globals (T3); mux's
+  (T1, a9738701), `Peek` first-error slots (T2, 8fa16d79), writes
+  before `Do` through an exclusive borrow (T22, af1d94b2), `return
+  g.err` as a borrow of the group (T23, 2383f371), sumdb's helpers
+  given the group (T24, be89b857); `*big.Int` globals (T3); mux's
   self-rejected `//gbc:result` (T4); `//gbc:locked` list helpers (T5);
   type aliases, `uintptr`, constraint unions (T6); `sync.Map` as arc
   handles (T7); owner/view splits of re-sliced owned variables (T8);
@@ -55,7 +55,7 @@ coordinator).
   self-reference and `Lookup`'s borrowed error follow).
 - **Surprises:** T8 broke `TestLoweredCurrent` (the standard library
   lowered through the translator) without the narrowed checks
-  noticing, and a maintenance fix (c6744211) broke `internal/gotest`
+  noticing, and a maintenance fix (11298ba8) broke `internal/gotest`
   the same way; both found by other lanes. sumdb needed three more
   tasks (T22-T24) than planned, each a new decision on the once group.
 - **Lesson:** translator and checker changes must run `go test
@@ -63,7 +63,7 @@ coordinator).
   2026-12-10 requires it; proposed for AGENTS.md in progress/M94).
 - **Follow-ups (M108):** the 18 blocked:translate packages' first
   blockers that no plan owns (T20's table), checkRecord.
-- Full check green at 7189c5cf (coordinator batch run 2026-12-11; T1,
+- Full check green at b6ffe0a4 (coordinator batch run 2026-12-11; T1,
   T2, T6 and T7 also had their own).
 - Commits: `git log --grep '^M94'`.
 
@@ -85,7 +85,7 @@ progress/M96-corpus-triage.md "T2 findings"):
    check then rejects (`route.go:149`); fix first, then re-measure mux
    (the M91 run saw 42 more errors behind it).
 4. **x/sync/semaphore:** `s.waiters undefined` inside a `//gbc:locked`
-   helper (the package is `needs-hints` since 1b6f9fe5).
+   helper (the package is `needs-hints` since f470cb3a).
 5. **One package each, mechanical:** `flag.Usage`, `io.LimitReader`
    (gosumcheck); `nil` for a func parameter (ulid/cmd/ulid); a generic
    defined function type `OperationWithData[T]` (backoff); semver's

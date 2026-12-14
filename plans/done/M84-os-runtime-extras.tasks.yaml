@@ -114,7 +114,7 @@ tasks:
     since: 2026-12-06
     evidence:
       - "testdata/run/os_runtime_extras.go (gocompat; golden from go run): user.Lookup(root), LookupId/LookupGroup errors, SetMaxStack/SetMaxThreads/SetMemoryLimit/SetTraceback/Stack/ReadGCStats/ReadBuildInfo, metrics.Read kinds, import _ time/tzdata and a New York zone, syscall identity and Errno; added to TestNoGCDependencies' programs"
-      - "fix found here: T2's commit carried log/syslog's C (sys/un.h, stddef.h for offsetof), which TestNoGCDependencies rejected; offsetof replaced by sizeof sa.sun_family, sys/un.h allowed (0068 decision 3); folded into T2's commit when rebasing onto main 23030a97, so every commit passes it"
+      - "fix found here: T2's commit carried log/syslog's C (sys/un.h, stddef.h for offsetof), which TestNoGCDependencies rejected; offsetof replaced by sizeof sa.sun_family, sys/un.h allowed (0068 decision 3); folded into T2's commit when rebasing onto main 23b581c0, so every commit passes it"
       - "go test ./internal/driver -run 'TestRunFixtures/os_runtime_extras|TestGoCompat/os_runtime_extras|TestNoGCDependencies|TestStdDifferentialSyslog': ok (345.5s); make sanitize RUN='TestRunFixtures/os_runtime_extras|TestStdDifferentialSyslog': ok (185.7s)"
       - "make stdcov: docs/stdlib-coverage.md regenerated (after the rebase onto M74: 101 of 176 packages, 1628 of 2547 functions and methods, 64%)"
       - "docs: README package list and count, gbc_vs_go.md section 10 (count, M84 bullet), testing.md (run fixture count, the M84 differential tests), limitations.md (godebug metrics); gofmt, go vet ./...: clean; full make check, TestLoweredCurrent and make tsan: coordinator, on merge"

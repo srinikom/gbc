@@ -1,7 +1,7 @@
 # Progress: M67-internal-std-packages
 
 ## Current State  (rewritten each session)
-**Closed 2026-12-05** (close-out under the human's delegation): full test suite green at d54fcd5; plan in plans/done/ with a retrospective.
+**Closed 2026-12-05** (close-out under the human's delegation): full test suite green at d5468b9; plan in plans/done/ with a retrospective.
 
 - All tasks T1-T5 done (2026-12-05). Left for the coordinator: full `make check` on the merged tree, and the close-out (retrospective, move to plans/done).
 - Mechanism in place: consumer plans add an internal package by writing it under `stdlib/gosrc/<path>` (importing others as `gbc/stdlib/gosrc/<path>`), adding it to `stdlib/lower` Packages and `internal/translate/stdsig.go` stdPkgs, and running `go run ./stdlib/lower` (twice for a new package: the lower tool embeds the library it was built with).

@@ -36,15 +36,15 @@
 - Planned in the Go source mode review; approved by the human.
 
 ### Session: 2026-12-04, implementation
-- T1: scope recorded (d10812c).
-- T2: test file selection (7a4afef); T3 blocked (decision needed: caller positions).
+- T1: scope recorded (f7d034e).
+- T2: test file selection (22d647a); T3 blocked (decision needed: caller positions).
 
 ### Session: 2026-12-04, implementation (evidence)
-- Per-task make check: T3 (7099e54) green, T5 (87716ed) green, T7/T10 green at 2db6818, T9 green at c55c4ba. T4 (ac6540d) was green except for one run of TestRunFixtures/time_timer_deadlock/threads under double load. That fixture needs main to print within 10ms of a channel send; rerun alone it passed 3/3. It is a timing flake in the fixture.
-- T9 was done by a worktree agent (883b4c7) and cherry-picked as c55c4ba. The agent found a codegen issue it worked around in iotest: mutex[T] of an unexported struct T lands in the public C header while T lands in the private one ("field 'v' has incomplete type"). Not fixed; candidate maintenance fix.
+- Per-task make check: T3 (c93ad86) green, T5 (6c2e9d8) green, T7/T10 green at ca5a5e0, T9 green at 2cd08a8. T4 (2680e31) was green except for one run of TestRunFixtures/time_timer_deadlock/threads under double load. That fixture needs main to print within 10ms of a channel send; rerun alone it passed 3/3. It is a timing flake in the fixture.
+- T9 was done by a worktree agent (883b4c7) and cherry-picked as 2cd08a8. The agent found a codegen issue it worked around in iotest: mutex[T] of an unexported struct T lands in the public C header while T lands in the private one ("field 'v' has incomplete type"). Not fixed; candidate maintenance fix.
 
 ### Session: 2026-12-04, implementation (T8, T11, T13)
-- T11 (worktree agent; ecfe9dd + fixes 9042cd7, f38b81a): TestGoTestParity over the Go-source fixtures (14/16 packages equal, 2 listed differences), ecosystem manifest tests column (no corpus package's tests comparable yet: 40 blocked, 15 none, 2 go-build-failed). Open: gbc test cannot use a module required only by tests (dependency graph from go list -deps without -test); fixing changes resolution for every build: decision needed if pursued.
-- T13 (728bf81): reporting arguments formatted at the call site (see Decisions).
-- T8 (worktree agent; 7f1b890 + fix 932bda3): fuzz targets as seed tests; TestGbcTestFuzz equal to go test plain, -v and -run; discover's fuzz target removed from the parity test's known differences.
-- T6 (worktree agent; ddb8ae6 + fix 6dffde5): parallel tests, RunOwned with an owning Send closure; tsan ok. T12 (fa12cc5): README Tests section, 0040 notes completed (T9 added, T13 moved). Milestone implementation complete.
+- T11 (worktree agent; 40f5ea3 + fixes 3e5d1cb, 52707f2): TestGoTestParity over the Go-source fixtures (14/16 packages equal, 2 listed differences), ecosystem manifest tests column (no corpus package's tests comparable yet: 40 blocked, 15 none, 2 go-build-failed). Open: gbc test cannot use a module required only by tests (dependency graph from go list -deps without -test); fixing changes resolution for every build: decision needed if pursued.
+- T13 (01b6bf1): reporting arguments formatted at the call site (see Decisions).
+- T8 (worktree agent; 0458b9d + fix 6448110): fuzz targets as seed tests; TestGbcTestFuzz equal to go test plain, -v and -run; discover's fuzz target removed from the parity test's known differences.
+- T6 (worktree agent; b26a291 + fix 158b67c): parallel tests, RunOwned with an owning Send closure; tsan ok. T12 (affc85e): README Tests section, 0040 notes completed (T9 added, T13 moved). Milestone implementation complete.

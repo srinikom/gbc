@@ -28,4 +28,4 @@ as values, and `defer func(){}`.
 - **Shipped:** capture modes inferred from the lifted body, heap environments destroyed with the owning value, calls of function values, implicit reborrows. Borrow checker: NLL kill rule for overwritten references (admits `m = mut(m[i:])`).
 - **Surprises:** fuzzing found a pre-existing crash on calling a package name or a no-value call (`fmt()`, `f()()`); fixed with diagnostics.
 - **Evidence:** 1 run and 2 fail fixtures (30 annotations); callback benchmark with a Go twin. BenchmarkCompile ≈ 59 ms/op (22 fixtures).
-- Commits: `608f2f0` (proposal), `db3054d`, `a5e8a70`.
+- Commits: `3879263` (proposal), `ec234f2`, `3ed3b4e`.

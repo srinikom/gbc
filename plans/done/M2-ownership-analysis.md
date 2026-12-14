@@ -21,5 +21,5 @@ checking, reborrows, returned references and mutability checks.
 
 ---
 ## Retrospective
-- **Shipped:** init/move analysis, NLL borrow checker, return checks; compile-fail fixtures (`261d375`); adversarial soundness regression set (`79096ae`, 16 would-be use-after-free/aliasing programs).
-- **Surprises:** `_ = x` reads were invisible to the checker (found by a unit test, fixed in `15c4239`); diagnostics now report the outermost moved ancestor.
+- **Shipped:** init/move analysis, NLL borrow checker, return checks; compile-fail fixtures (`c049223`); adversarial soundness regression set (`adf7557`, 16 would-be use-after-free/aliasing programs).
+- **Surprises:** `_ = x` reads were invisible to the checker (found by a unit test, fixed in `ad04c5b`); diagnostics now report the outermost moved ancestor.

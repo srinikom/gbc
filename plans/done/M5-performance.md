@@ -18,5 +18,5 @@ so that every later milestone can show its cost.
 
 ---
 ## Retrospective (M0–M5 together)
-- **Shipped:** frontend, checker, IR, borrow checker, C backend, runtime, fixtures, fuzzing, sanitizers, benchmarks (`bench/run.sh`, binary sizes `21d9f42`); `BenchmarkCompile` ≈ 37 ms/op on 19 fixtures.
+- **Shipped:** frontend, checker, IR, borrow checker, C backend, runtime, fixtures, fuzzing, sanitizers, benchmarks (`bench/run.sh`, binary sizes `29ad4c7`); `BenchmarkCompile` ≈ 37 ms/op on 19 fixtures.
 - **Bugs found by the test infrastructure:** stack overflow on self-containing struct types (fuzz), missing diagnostic when calling a struct field (fuzz), `_ = x` reads invisible to the checker (unit test), empty-string `memcpy(NULL)` UB (UBSan), Go float formatting threshold (Go cross-check), slice allocation size overflow (review).

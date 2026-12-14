@@ -29,4 +29,4 @@ An owned hash map with borrow rules for lookups and iteration.
 - **Shipped:** `make`, literals, `len`, `delete`, comma-ok (`v, ok := m[k]`, `r, ok := &m[k]`), inserts/op-assign/`++`, same-key in-place `append`. Runtime: dense entry array plus open-addressing index in generated C over `gbc_alloc`.
 - **Surprises:** `t := s; s = append(s, 2)` was not reported as a use after move (append-in-place is now an update); returning a reborrow through a `ref[map]` parameter was a false positive; fuzzing found two pre-existing crashes (`fmt--`, `make.A()`: package and builtin names reached IR undiagnosed); assignments to non-addressable names now say "cannot assign to".
 - **Evidence:** 2 run fixtures (`maps.go` gocompat), 2 panic fixtures, 2 fail fixtures (41 annotations); all 113 compiling line-deletion mutants produce valid C; sanitizer and 2.5-minute fuzz runs clean; `maps` benchmark ≈ 1.35× faster than Go.
-- Commits: `1722961` (proposal), `b76ad0a`, `3b56198`.
+- Commits: `1722961` (proposal), `69a169a`, `cd8b2c0`.

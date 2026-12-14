@@ -28,4 +28,4 @@ of arbitrary function values.
 ## Retrospective
 - **Shipped:** byte stack of tagged records drained in LIFO order at every exit and while unwinding; other functions keep static flags; drain branches pruned by reachability from the pushes; diagnostics name the deferred call; `gbc ir` prints the IR even when borrow checking fails.
 - **Evidence:** fixtures `defer_loop` (gocompat), `defer_loop_drop`, `fail/defer_loop`; benchmark `deferloop`: GBC 0.13 s vs Go 4.11 s (Go allocates a heap defer record per loop defer).
-- Commit: `c63a1e7`.
+- Commit: `e0a5bd0`.

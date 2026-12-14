@@ -9,7 +9,7 @@ tasks:
     owner: agent
     since: 2026-12-02
     evidence:
-      - "table in 0041 'Inventory of the per-program header (T1)': 14 kinds of content with builder, C names, destination and task; measured with gbc emit-c over 148 run + 16 module fixtures (67,078 header lines vs 424,940 package lines; helper kinds counted) (f66b69d)"
+      - "table in 0041 'Inventory of the per-program header (T1)': 14 kinds of content with builder, C names, destination and task; measured with gbc emit-c over 148 run + 16 module fixtures (67,078 header lines vs 424,940 package lines; helper kinds counted) (83f6be1)"
       - "make check green on 2026-12-02 (docs only)"
   - id: T2
     description: "Deterministic mangling. Document the package-path → C identifier scheme (no ABI promise across gbc versions, review Q5); test that names are stable across builds and unique across packages (`a/b_c` vs `a_b/c`)."
@@ -20,7 +20,7 @@ tasks:
     owner: agent
     since: 2026-12-02
     evidence:
-      - "scheme documented in 0041 'Names (T2)': injective path prefix (a/b_c -> Pa_b_0c__, a_b/c -> Pa_0b_c__), identifiers with '_' escaped, methods M_<prefix><recv>__<name>, instance type arguments qualified by import path; no ABI promise (2392fe1)"
+      - "scheme documented in 0041 'Names (T2)': injective path prefix (a/b_c -> Pa_b_0c__, a_b/c -> Pa_0b_c__), identifiers with '_' escaped, methods M_<prefix><recv>__<name>, instance type arguments qualified by import path; no ABI promise (a7a2a4b)"
       - "TestMangleCollisions (internal/types): fixed collision groups, decoders over 20,000 random paths/identifiers, full-name splitting over adversarial and random entities: PASS"
       - "TestMangleStable (internal/driver): two compiles of testdata/pkgs/run/samename give identical C and units; x/util gets the same C names alone and inside the fixture: PASS"
       - "testdata/pkgs/run/samename (a/b_c vs a_b/c, coll.Wrap over two util.T) matches go run; fails to link/compile at the previous commit; make sanitize RUN='TestPkgRunFixtures|TestRunFixtures/generic': ok"
@@ -34,7 +34,7 @@ tasks:
     owner: agent
     since: 2026-12-02
     evidence:
-      - "per-package headers (codegen.Output.Headers, written by gbc build, included by every unit) (90c1494); design notes in 0041 'Per-package headers (T3)'"
+      - "per-package headers (codegen.Output.Headers, written by gbc build, included by every unit) (cf633e0); design notes in 0041 'Per-package headers (T3)'"
       - "go test ./internal/driver -run 'TestRunFixtures|TestPkgRunFixtures': ok (every run fixture and module fixture compiles and runs with the headers)"
       - "TestPkgHeaders: each header of the 8 module fixtures, run/generics.go and run/std_strings.go compiles alone (twice) and defines only its package's types: PASS"
       - "make sanitize RUN='TestPkgRunFixtures|TestRunFixtures/std_|TestRunFixtures/generic': ok"
@@ -48,7 +48,7 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "private headers <path>/<name>_impl.h (571f5e1); rules in 0041 'Per-package headers (T3)' (T4 paragraph)"
+      - "private headers <path>/<name>_impl.h (d3459b6); rules in 0041 'Per-package headers (T3)' (T4 paragraph)"
       - "as T3: make check green on 2026-12-03 (driver 1419.5 s: every run and module fixture compiles and runs with public and private headers)"
       - "TestPkgHeaders: public and private headers compile alone (twice); no private header defines an exported type: PASS"
       - "make sanitize RUN='TestPkgRunFixtures|TestRunFixtures/std_|TestRunFixtures/generic': ok"
@@ -62,7 +62,7 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "named types' helpers defined once with external linkage in their package (f41b23c); 0041 'Helpers of named types (T5)'"
+      - "named types' helpers defined once with external linkage in their package (83a1e67); 0041 'Helpers of named types (T5)'"
       - "binary size before/after (gbc build, 23 bench programs, 8 module fixtures, run/std_strings, generics, maps_own, context_tree): file 2,087,528 -> 2,087,096 bytes (-0.02%), .text 937,479 -> 939,445 (+0.21%), per program -288..+816 bytes of .text (table in 0041)"
       - "leak check: TestRunFixtures and TestPkgRunFixtures (every fixture built with the leak check): ok"
       - "make sanitize RUN='TestRunFixtures|TestPkgRunFixtures': ok (175.2 s); make tsan (TestRunFixtures): ok (69.7 s)"
@@ -76,7 +76,7 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "instance helpers in gbc/instances/<id>.c, external linkage, hash-named composite types (0a9ffc1); 0041 'Instances (T6)'"
+      - "instance helpers in gbc/instances/<id>.c, external linkage, hash-named composite types (9ccdfaa); 0041 'Instances (T6)'"
       - "TestInstancesOnce: pkgs/run/samename (6 files, 16 symbols), pkgs/run/generics (18, 81), run/maps.go (10, 24), run/generics.go (5, 9): every instance symbol one global definition (nm, -O0): PASS"
       - "make sanitize RUN='TestRunFixtures|TestPkgRunFixtures': ok (177.4 s); make tsan: ok (70.2 s)"
       - "make check green on 2026-12-03 (driver 1436.1 s)"
@@ -89,7 +89,7 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "one unit per Go file, named <package dir>/<file>.c (bb115d8); 0041 'One C file per Go file (T7)'"
+      - "one unit per Go file, named <package dir>/<file>.c (eea452d); 0041 'One C file per Go file (T7)'"
       - "TestCTreeLayout: functions, literals, variables and type helpers of a two-file package in their files' units, main() in main.c, b.c#2 with a 1-byte split; fails when an expectation names the wrong unit: PASS"
       - "Q4 decided from measurements: split kept per file; generated 600-function file (13,211 lines, 3.3 MB C): 4.0 s with the split (13 units) vs 14.8 s without (2 units), 3 runs each, 8 cores"
       - "make sanitize RUN='TestRunFixtures|TestPkgRunFixtures': ok (192.6 s); make tsan: ok (80.3 s)"
@@ -104,7 +104,7 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "gbc build -work DIR and gbc emit-c -tree DIR write the tree; emit-c (stdout) prints the unchanged one-file program (e6bd230); 0041 'Tree on disk (T8)'"
+      - "gbc build -work DIR and gbc emit-c -tree DIR write the tree; emit-c (stdout) prints the unchanged one-file program (b4a108d); 0041 'Tree on disk (T8)'"
       - "layout test: TestCTreeDeterministic checks the decision-1 paths (gbc/runtime/gbc_rt.h, rt_1.c, std.c, gbc/program.h, gbc/instances/all.c, <module>/main.c, per-package .h and per-file .c, std/strconv/strconv.h); TestCTreeLayout (T7) for placement: PASS"
       - "TestCTreeDeterministic: pkgs/run/samename, pkgs/run/generics, run/std_strconv.go built with -work at GBC_JOBS=1 and 8: trees byte-identical (sources and objects), programs print their .out, emit-c -tree equals the build's sources, stale file removed on rewrite, foreign directory refused: PASS"
       - "make sanitize RUN='TestRunFixtures|TestPkgRunFixtures': ok (194.4 s); make tsan: ok (83.2 s)"
@@ -118,7 +118,7 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "GBC input maps positions to its own files with #line (driver sourceLines); Go input keeps M47's Go mapping; stdlib/prelude none (7a99b0c); 0041 'Source positions (T9)'"
+      - "GBC input maps positions to its own files with #line (driver sourceLines); Go input keeps M47's Go mapping; stdlib/prelude none (0b7bc6a); 0041 'Source positions (T9)'"
       - "TestLineDirectives: each unit of testdata/lines/panic names its own .go file, runtime/std/gbc units none; -g -panic=abort build: addr2line on the panicking call (gdb at _exit) = pick.go:9, gdb backtrace names pick.go:9 (ran, not skipped); fails with the mapping disabled: PASS"
       - "make sanitize RUN='TestRunFixtures|TestPkgRunFixtures': ok (194.4 s); make tsan: ok (83.8 s)"
       - "make check green on 2026-12-03 (driver 1526.8 s)"
@@ -131,7 +131,7 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "every unit cached; key = unit source + transitive tree includes (path, length, contents) + compiler identity + flags (99be467); 0041 'Incremental builds (T10)', 0027 decision 3 updated"
+      - "every unit cached; key = unit source + transitive tree includes (path, length, contents) + compiler identity + flags (59d4f48); 0041 'Incremental builds (T10)', 0027 decision 3 updated"
       - "TestIncrementalBody: unchanged rebuild 0 misses; body edit in a/twice.go misses only example.com/inc/a/twice.c; output 2 9 b c: PASS"
       - "TestIncrementalAPI: field added to a.Point misses a/point.c, b/b.c (C text unchanged) and main.c, no runtime/std unit; output correct; with a source-only key it fails (stale b.c, prints 3 not 2): PASS"
       - "600-function file: cold 4.9 s, body edit 1.4 s (was ~4.0 s), unchanged 1.0 s (docs/performance.md)"
@@ -147,7 +147,7 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "release.c includes every program unit after the static runtime; -release compiles it with -fwhole-program (4852a33); 0041 'Release builds (T11)', 0027 decision 5 note"
+      - "release.c includes every program unit after the static runtime; -release compiles it with -fwhole-program (03cb6e3); 0041 'Release builds (T11)', 0027 decision 5 note"
       - "TestReleaseUnity: samename, generics, std_strconv, maps: release.c includes exactly the program units, -release tree == unit tree, programs print their .out, no external F_/M_/gbc_drop_ symbol; TestReleaseOneFile (one command on release.c): PASS"
       - "bench (23 programs, one-file vs unity, same flags, median of 5 alternating runs): ratios 0.94-1.06; outliers spawn/mutexcount/pingpong have identical per-function machine code (only addresses differ) and vary +-15% between rounds of one binary; spawn re-run in swapped order 0.520 vs 0.529 s; .text sorting 184,753 -> 104,418, fileio 146,568 -> 71,724 (docs/performance.md 'Unity release builds')"
       - "make sanitize RUN='TestRunFixtures|TestPkgRunFixtures|TestReleaseFixtures': ok (206.8 s); make tsan: ok (84.4 s); make tsan RUN=TestReleaseFixtures: ok (6.6 s)"
@@ -175,7 +175,7 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "numbers recorded: docs/performance.md 'C package tree builds (M51 T13)' (bench/buildtime.sh, gbc c2ed868 vs M51, 8 cores, medians of 3) and 0041 'Measurements (T13)' (2654c45)"
+      - "numbers recorded: docs/performance.md 'C package tree builds (M51 T13)' (bench/buildtime.sh, gbc 74df17d vs M51, 8 cores, medians of 3) and 0041 'Measurements (T13)' (8dac3a9)"
       - "50-package module (bench/module_gen.py, Go input): cold 5.54 -> 6.76 s, warm 4.83 -> 1.58 s, body edit 5.61 -> 2.40 s, exported-type edit 5.47 -> 6.30 s; 23 bench programs: warm 0.11-1.40 -> 0.05-0.62 s, cold 0.27-2.26 -> 0.31-2.48 s"
       - "Q6 (bench/instances_gen.py, 3,002 instances, cold): before M51 33.5 s; one unit 91.5 s; one per instance 203.3 s; batches of 64 42.8 s, of 400 41.4 s; 256 KB batches (implemented) 42.6 s; TestUnitSplit checks the instance split: PASS"
       - "regressions recorded in docs/limitations.md (cold +22% on the module, instance-heavy +27%)"
@@ -189,7 +189,7 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "0041 implementation notes: one section per task T1-T13 plus a summary (d5366e7); unresolved questions 4 and 6 answered"
+      - "0041 implementation notes: one section per task T1-T13 plus a summary (4a17aba); unresolved questions 4 and 6 answered"
       - "0027: decision 3 and 5 notes, 'Caching user packages' question resolved (T10, T11)"
-      - "README: tree, cache, -work/emit-c -tree, ninja, release (d5366e7); testing.md: every M51 test; performance.md: T7, T10, T11, T13 numbers; limitations.md: C package tree entry"
+      - "README: tree, cache, -work/emit-c -tree, ninja, release (4a17aba); testing.md: every M51 test; performance.md: T7, T10, T11, T13 numbers; limitations.md: C package tree entry"
       - "make check green on 2026-12-03"

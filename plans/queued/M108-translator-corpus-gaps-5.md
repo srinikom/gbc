@@ -19,7 +19,7 @@ did. Sources: docs/ecosystem.md "M94 re-runs" (T20's table), "M97
 re-runs" (T8's table and the maintenance fix of 2026-12-11), "M80
 re-runs", "M76 re-runs", "M99 re-runs"; progress/M94 and progress/M97.
 Every entry below must be re-measured on main first (several were
-measured before later fixes, e.g. d049cc32's comma-ok repair).
+measured before later fixes, e.g. 8157c814's comma-ok repair).
 
 **The `blocked:translate` packages** (18 at M94's close; shlex moved to
 `blocked:borrowing-struct` in M97 T6), first blocker and owner:
@@ -40,7 +40,7 @@ measured before later fixes, e.g. d049cc32's comma-ok repair).
 | `agnivade/levenshtein` | `levenshtein.go:92`/`95` writes `x[j]` while the view `y := x[1:]` lives | none |
 | `cenkalti/backoff/v4` | `ticker.go:49` `go t.run(...)` with a borrowed receiver; `:60` `defer close(...)` | none |
 | `x/sync/errgroup` | `errgroup.go:57`/`58` `g.cancel`, a func field set by `WithContext` and called by the `Do` literal from goroutines | none |
-| `x/sync/singleflight` | `singleflight.go:96`/`127` `c, ok := g.m[key]` copying a map entry (re-measure after d049cc32) | none |
+| `x/sync/singleflight` | `singleflight.go:96`/`127` `c, ok := g.m[key]` copying a map entry (re-measure after 8157c814) | none |
 | `samber/lo/parallel` | `slice.go:15`/`56` goroutines writing disjoint `result[_i]` | none |
 | `gorilla/mux` | `middleware.go:25` an owning `MiddlewareFunc` copied out of a slice; `:51` a closure capturing the borrowed `next`; request replacement (`mux.go:200`); `ServeHTTP` writes its receiver (`mux.go:394`) | none |
 | `bmatcuk/doublestar/v4` | `glob.go:176` a view assigned to `[]string`; `globwalk.go:221` `ref[fs.DirEntry]` stored owned | none (`os.DirFS`: M99) |
@@ -53,7 +53,7 @@ measured before later fixes, e.g. d049cc32's comma-ok repair).
 | translator (no corpus package yet; M99 T9, T12) | a named program function given as `HandlerOptions.ReplaceAttr` or `Transport.Proxy` does not translate (the "also used as a function value" limit); a literal calling it does | none (M99's finding) |
 | translator (no corpus package yet; M99 T8) | assigning a field of a `*http.Server` after creating it (`srv.ConnState = f`, also `Addr`, `Handler`): "shared by an arc handle" | none (M99 T8's finding) |
 | translator (no corpus package yet; M99 T8) | a handler or hook literal capturing a channel the program uses again later: the owning closure takes the channel and no clone is inserted (unlike `go` literals); the tests use package-level channels | none (M99 T8's finding) |
-| translator (no corpus package yet; M99 close-out) | `p := get().(*T)` with `T` a program struct and `get` returning an owned `any`: "temporary value dropped while borrowed" (asserttake moves only non-pointer types and, since M99 T13, library pointers GBC holds as values) | none (probed at M99's close-out on main 73612c38) |
+| translator (no corpus package yet; M99 close-out) | `p := get().(*T)` with `T` a program struct and `get` returning an owned `any`: "temporary value dropped while borrowed" (asserttake moves only non-pointer types and, since M99 T13, library pointers GBC holds as values) | none (probed at M99's close-out on main 0137033e) |
 | translator (no corpus package yet; M99 T11) | a method of a program `slog.Handler` returning its receiver (`return h`) as the `Handler` interface does not translate (the test's IndentHandler returns a copy) | none (M99 T11's finding) |
 | `julienschmidt/httprouter`, `gorilla/mux` (re-measured at M99 T15) | after the rows above: httprouter `router.go:275` a `ref[http.ResponseWriter]` passed as `mut`, tests `router_test.go:85` a captured flag changed while used; gorilla/mux `middleware.go:63` a `*http.Request` passed as `mut[*http.Request]` | none (docs/ecosystem.md M99 T15 table) |
 | `x/mod/zip` tests (M99 T15) | `zip_test.go:415` a parallel subtest capturing a range copy | none |

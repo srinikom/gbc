@@ -17,7 +17,7 @@ across functions, boxes, `I[a]`, `maybe`), 0054 (empty slices), 0066
 (round 3: exact-clone appends, M91 T7), 0072 (round 4: `sync.Map`
 handles).
 
-Every diagnostic quoted below was produced on main 4f8bd3f9 by `gbc
+Every diagnostic quoted below was produced on main 2bb1eb02 by `gbc
 check`/`gbc run`/`gbc translate` (built from that commit) on a scratch
 repro or on the corpus package in the module cache; every repro also ran
 under `go run` with the output in its comment.

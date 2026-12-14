@@ -13,7 +13,7 @@ tasks:
       - "testdata/run/os_files.go (+.out): temp dirs/files, MkdirAll and RemoveAll of a tree, sorted ReadDir and batched File.ReadDir, Stat/Lstat/FileMode, Seek, ReadAt/WriteAt, Sync, Truncate, Rename/Remove errors, io.Copy, Setenv/Unsetenv/Environ with concurrent Setenv/Getenv, process info; golden identical to the Go-equivalent program's go run output"
       - "go test ./internal/driver -run 'TestRunFixtures/(os_files|std_io|std_os|std_bufio)' (both runtimes): ok; make sanitize RUN='TestRunFixtures/(os_files|std_)': ok; make tsan RUN='TestRunFixtures/os_files': ok; TestNoGCDependencies (with os_files): ok"
       - "docs/design/0015-stdlib-io.md os/io tables list the M40 additions; limitations.md and testing.md updated"
-      - "make check: green; commit 60ab9d9"
+      - "make check: green; commit 9ffee9d"
   - id: T2
     description: "path/filepath, path, io/fs, WalkDir (decision 2)"
     deps: [T1]
@@ -28,7 +28,7 @@ tasks:
       - "testdata/run/filepath_walk.go (+.out): WalkDir order, SkipDir on a directory and on a file, SkipAll, missing root; Glob incl. bad pattern; os/fs type and error identity; golden identical to the Go-equivalent program's go run output"
       - "make sanitize RUN='TestRunFixtures/(filepath_walk|os_files|std_)': ok"
       - "docs/design/0014-stdlib.md: path, path/filepath, io/fs rows and the stdlib re-export rule; limitations.md, testing.md updated"
-      - "make check: green; commit c1476c6"
+      - "make check: green; commit a26b03d"
   - id: T3
     description: "//go:embed (decision 3): string, []byte, embed.FS"
     deps: [T2]
@@ -44,7 +44,7 @@ tasks:
       - "TestEmbedCacheInvalidation (internal/driver/cache_test.go): rebuilding after changing an embedded file prints the new contents while the rt and embed units hit the cache: ok"
       - "docs/design/0027-build-cache.md decision 3 (embedded files reach the key through the C source); 0036 implementation notes; limitations.md, testing.md updated"
       - "deviation: the //go:embed []byte variable is read-only (GBC globals are read-only after initialization), not mutable as 0036 decision 3 says; recorded in 0036 notes and Progress for the human"
-      - "make check: green; commit 46782ac"
+      - "make check: green; commit 11e1a41"
   - id: T4
     description: "Blocking-syscall handoff in the runtime (decision 4)"
     deps: []
@@ -59,7 +59,7 @@ tasks:
       - "make tsan RUN='TestSched(Stress|Blocking)|TestRunFixtures/(os_files|filepath_walk|embed_files|std_os|std_bufio)': ok; make sanitize RUN='TestSched|TestRunFixtures/(os_files|filepath_walk|embed_files|std_)': ok (includes TestSchedStress)"
       - "a full make tsan exceeds go test's 10-minute timeout in TestSchedExitPark (6.1 s per run under tsan x 300 runs; the program does no I/O): pre-existing, recorded in Progress"
       - "docs/design/0017-scheduler.md System calls: regular-file direct path, what keeps the handoff, the tests; testing.md updated"
-      - "make check: green; commit df27dee"
+      - "make check: green; commit af995ca"
   - id: T5
     description: "os/exec and minimal syscall (decisions 5-6)"
     deps: [T1, T4]
@@ -74,7 +74,7 @@ tasks:
       - "testdata/run/syscall_exec.go (+.out): failed Exec returns the errno; exec of echo (found by LookPath) replaces the process after flushing output; golden identical to the Go program's output"
       - "make sanitize RUN='TestRunFixtures/(exec_commands|syscall_exec|os_files|std_os|std_bufio)$': ok; make tsan RUN='TestRunFixtures/(exec_commands|syscall_exec|os_files)|TestSchedBlocking': ok; TestNoGCDependencies (exec_commands added; posix_spawn/waitpid/poll allowlisted): ok"
       - "docs: 0014 os/exec and syscall rows, 0015 os/io additions, 0036 implementation notes, limitations.md, testing.md"
-      - "make check: green; commit af69f94"
+      - "make check: green; commit d0d61da"
   - id: T6
     description: "os/signal (decision 7)"
     deps: [T4]
@@ -88,7 +88,7 @@ tasks:
       - "testdata/run/signal_notify.go (+.out): Notify with SIGTERM and SIGINT sent to self (a goroutine and main receiving), a channel registered twice, Stop (another channel still receives, the stopped one gets nothing), Ignore/Ignored (SIGHUP survived), Notify undoing Ignore, Reset, NotifyContext canceled by SIGUSR2 and by stop; golden identical to the Go program's output; leak check balanced"
       - "stress: plain and ASan builds, user and threads runtimes: 256/256 parallel runs pass"
       - "GBC_SANITIZE=thread go test -run 'TestRunFixtures|TestReleaseFixtures': ok (65.8 s; signal_notify on the threads runtime per the 2026-11-22 plan change); GBC_SANITIZE=1 same set: ok (185.7 s)"
-      - "make check: green; commit 98cf872"
+      - "make check: green; commit cc1b48e"
   - id: T7
     description: "Translator mappings, manifest flips, docs, milestone acceptance"
     deps: [T3, T5, T6]

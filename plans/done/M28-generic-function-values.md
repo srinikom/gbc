@@ -16,7 +16,7 @@ summary: Instances of generic functions as function values (f := Map[int, string
 - **Surprises:** the translator change in T3 also fixed a pre-M28 failure: a non-generic `apply(xs, show)` with `show(s string)` did not translate (the parameter became `ref[string]` and no longer matched the func type). GBC fixtures could not store borrowed funcs in containers, so owning variants with Go twins were needed next to each gocompat fixture; Go twins of the inference fixture use explicit instances where GBC infers but Go does not.
 - **Follow-ups:** none queued. 0029's unresolved question (function types with lifetime parameters) stays open.
 - **Lessons promoted:** `TestGenericValueInstances` (one C function per instance) replaces the plan's prose constraint; no AGENTS.md change.
-- Commits: `fcfce33` (T1), `59d0413` (T2), `37375d1` (T3), `4650d46` (T4).
+- Commits: `8cd8356` (T1), `3b2c195` (T2), `b4ec2ba` (T3), `fccdf33` (T4).
 
 Split out of M24 in the 2026-11-16 planning session.
 

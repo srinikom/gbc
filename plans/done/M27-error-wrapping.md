@@ -48,4 +48,4 @@ In `M27-error-wrapping.tasks.yaml`. After approval, implementation sessions edit
 - **Evidence:** `run/error_wrap` (gocompat), `error_wrap_drop` (chains destroyed outermost first, also unwinding), `error_chain` and `error_as` (identical to the Go programs recorded in them); six fail fixtures; `TestStdDifferentialErrors`; `translate/errwrap` matches `go run`; `make sanitize` on the error/std fixtures and `make fuzz FUZZTIME=120s` (2.1M execs) clean.
 - **Decisions confirmed at close-out (2026-11-16):** the `*r == nil` rule, rejecting other `Unwrap` signatures on error types, `Unwrap` replacing the stdlib `Is` methods, translator `(*x) == nil` for borrowed interface variables.
 - **Lesson promoted:** fixtures in non-Go syntax record their Go twin (testdata/AGENTS.md).
-- Commits: `298aa49`, `ed8308c`, `cccf488`, `6614ac1`, `12dcca6`.
+- Commits: `0497b49`, `08cf921`, `f0a655c`, `80f42e3`, `77419be`.

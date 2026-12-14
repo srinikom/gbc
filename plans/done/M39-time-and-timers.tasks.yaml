@@ -16,7 +16,7 @@ tasks:
       - "Copy decision recorded in 0035 Implementation notes with measurements (Hour(): UTC 18 vs Go 13 ns; loaded zone 76-82 vs 13-29 ns; arc clone+drop 13.5 ns per copy): Time Copy, locations interned"
       - "error cases: unknown time zone X, time: invalid location name, is a directory, not a directory, malformed time zone information (truncated TZif data) match Go in the differential test and testdata/run/time_zones.go (golden equals its Go equivalent)"
       - "make check: all packages ok except a fixture picked up mid-edit, then go test ./internal/driver ok (572s); GBC_SANITIZE=1 time fixtures (std_time, time_zones, lifetimes*) ok"
-      - "commit e7cb443"
+      - "commit 562fd79"
   - id: T2
     description: "Calendar time (decision 1): fields, arithmetic, Time.String, Month/Weekday strings"
     deps: [T1]
@@ -31,7 +31,7 @@ tasks:
       - "testdata/run/time_monotonic.go: Println/%v/%s/%#v of Time equal Go's, including the shape of the ' m=+s' monotonic suffix (kept by Add; dropped by Round(0), UTC, In, Local, AddDate, Truncate); golden equals the Go program's output"
       - "Go by Example time and epoch: shape (GBC_GOBYEXAMPLE=all go test ./internal/translate -run 'TestGoByExample/(time|epoch)$': ok); TestTranslateFail/timeprint ok (rejection narrowed to unexported fields)"
       - "make check: go test ./internal/driver ok (619s with -timeout 30m; the default 10m timed out); other packages ok; make sanitize ok"
-      - "commit 6cb7427"
+      - "commit 50bd14f"
   - id: T3
     description: "Format and Parse (decision 3)"
     deps: [T2]
@@ -45,7 +45,7 @@ tasks:
       - "TestStdDifferentialFormat: ok; 3423 lines vs Go: Format of 34 layouts (all 19 predefined constants plus custom ones covering every element) x 30 instants in UTC, a fixed zone, New York and Kolkata; each result parsed back with Parse (TZ=UTC) and ParseInLocation(New York); ~340 mutated values; 450 error lines (cannot parse, out of range, extra text, day out of range) equal Go's messages; 24 ParseDuration cases incl. overflow and unknown units"
       - "FuzzTimeParse: go test ./internal/driver -run '^$' -fuzz FuzzTimeParse -fuzztime 120s: PASS, 3,140,430 executions, no mismatch (results and errors of Parse and ParseInLocation vs Go)"
       - "Go by Example time-formatting-parsing: shape (only the current-time lines differ); make check ok (driver 648s); make sanitize ok"
-      - "commit 3030ec9"
+      - "commit 8971b69"
   - id: T4
     description: "Channel timers in the scheduler (decisions 4-5): After, Tick, Timer, Ticker, AfterFunc, collection with the channel, deadlock detection"
     deps: []
@@ -61,7 +61,7 @@ tasks:
       - "a goroutine waiting on a timer channel is not deadlocked (time_timers: main alone in <-t.C); time_timer_deadlock (exit 2): main waiting on a timer stopped by an exited goroutine is reported; time_after_deadlock (exit 2): a fired After no longer keeps the program alive"
       - "go test ./internal/driver -run 'TestSched|TestRunFixtures|TestNoGC' ok; make check ok (driver 726s); make sanitize ok; make tsan RUN='TestRunFixtures/(time_|conc_|sched_|sync_)' ok; 0017 'Blocking system calls and timers' and 'Deadlock detection and exit' updated"
       - "channel benchmarks unchanged (pingpong, fanin, spawn, daisy, workerpool: 5 runs each, base vs new within noise)"
-      - "commit c5971a0"
+      - "commit 4ab07ec"
   - id: T7
     description: "Cloneable interfaces (0039): the cloneable marker, assignability check, clone(i) through a per-type clone function, run-time check in assertions and type switches"
     deps: []
@@ -91,7 +91,7 @@ tasks:
       - "testdata/run/context_tree.go (user and threads runtimes; golden equals its Go equivalent's go run output): cancellation tree (leaf, middle and root cancels; siblings; repeated cancel), WithTimeout firing, past WithDeadline, a parent's earlier deadline, WithValue lookups (shadowing, distinct key types, empty struct key), AfterFunc (run, stop before and after, already canceled, Background), causes (WithCancelCause, nil cause, child inherits, WithTimeoutCause), WithoutCancel, three workers given clone(ctx); 48 parallel runs per runtime: no failure"
       - "testdata/fail/context_moved.go: use of a moved context (into a goroutine, into a child, by assignment)"
       - "make tsan RUN='TestRunFixtures/(context_|clone_iface|time_timers)' ok; make sanitize RUN='TestRunFixtures/(context_|clone_iface|time_)' ok; make check ok"
-      - "commit 178bdcd"
+      - "commit 4874e3b"
   - id: T6
     description: "Translator mappings (time API, clone of contexts and locations), manifest flips, docs, milestone acceptance"
     deps: [T3, T5]
@@ -107,4 +107,4 @@ tasks:
       - "make check ok; make sanitize ok (driver 80.6s); make tsan ok (driver 36.6s); go test ./internal/translate -fuzz FuzzTranslate -fuzztime 120s: PASS, 55,946 execs"
       - "testdata/translate/context.go: translation equals the golden and its run equals go run (contexts cloned, Cause/AfterFunc borrows, AfterFunc owning closures, ctx.Value(k).(string) copied, *time.Location, timer channel given to a goroutine)"
       - "0035 Status implemented; 0014 (Extern ABI: ref[any], *func(), chan results), 0016 (time and context mappings), gbc_vs_go, limitations (timers, context, interface Sync), performance (timers and context), testing updated"
-      - "commit d41bad8"
+      - "commit 05c8b41"

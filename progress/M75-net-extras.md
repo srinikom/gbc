@@ -1,12 +1,12 @@
 # Progress: M75-net-extras
 
 ## Current State  (rewritten each session)
-**Closed 2026-12-06** (close-out under the human's delegation): all tasks done; full check, sanitize and tsan green on 0703c248; plan in plans/done/ with a retrospective.
+**Closed 2026-12-06** (close-out under the human's delegation): all tasks done; full check, sanitize and tsan green on 886dc7cb; plan in plans/done/ with a retrospective.
 
 Planned and approved 2026-12-06 under the human's delegation (design
 docs/design/0069-net-extras.md). T1-T12 done (T8's function fields and
 T10 after the plan change of 2026-12-06, option b); branch rebased onto
-main 794d0c7e (full re-lowering: no diff). T13 (wrap-up) done: every task of the plan is
+main 0371f4db (full re-lowering: no diff). T13 (wrap-up) done: every task of the plan is
 done. The full make check is the coordinator's, on merge; close-out
 (retrospective, status done, move to plans/done) is a planning
 session's.
@@ -70,13 +70,13 @@ session's.
 - 2026-12-06 (T3): net/mail lowered from Go's source; differential test equal to Go's.
 - 2026-12-06 (T4): mime/multipart lowered from Go's source (Reader[a]/Writer[a] in GBC syntax); differential test, fuzz (found and fixed a ReadForm error case), fail fixture; 0069's rejected example corrected.
 - 2026-12-06 (T5): textproto.Conn and net/smtp; loopback differential test equal to Go's, sanitize and tsan. Translator bug found, not fixed (outside this plan): a Go function returning &wg (a *sync.WaitGroup it declared) made the translator print GBC that does not parse ("expected '==', found '='"); the SMTP test avoids it.
-- 2026-12-06 (T6): net/http additions for the helper packages (cookies, jar, RoundTripper, ReadRequest/ReadResponse, Write, WithContext/Clone, multipart forms, MaxBytesReader, Flusher); three differential tests, sanitize and tsan; fixed the fixture T5 broke (c35133a1) and stdcov's nil-able receivers.
+- 2026-12-06 (T6): net/http additions for the helper packages (cookies, jar, RoundTripper, ReadRequest/ReadResponse, Write, WithContext/Clone, multipart forms, MaxBytesReader, Flusher); three differential tests, sanitize and tsan; fixed the fixture T5 broke (93fb5c91) and stdcov's nil-able receivers.
 - 2026-12-06 (T7): net/http/httptest lowered from Go's source (ResponseRecorder and Server in GBC syntax); differential test equal to Go's, sanitize and tsan.
 - 2026-12-06 (T8): net/http/httputil lowered from Go's source (dumps, chunked reader/writer, ProxyRequest, ReverseProxy without function fields); differential test equal to Go's, sanitize and tsan. Found: GBC's client does not validate header values (Go's Transport rejects a newline); httputil checks them for DumpRequestOut only.
 - 2026-12-06 (T9): net/http/cookiejar lowered from Go's source; differential test equal to Go's (jar cases and a loopback client with concurrent requests), sanitize and tsan.
 - 2026-12-06 (T11): net/http/cgi lowered from Go's source (child and host); differential test equal to Go's, sanitize. Bug found, not fixed (os/exec, outside this plan): an `&exec.Cmd{...}` literal panics at Start/Output with a nil dereference (its stdinW/stdoutR/stderrR/pipeFd are 0 instead of Command's -1).
 - 2026-12-06 (T8 rest, T10): plan change option b implemented: locked closure fields for ReverseProxy and httptrace.ClientTrace, translator table and rewrites, proxy_hooks fail fixture, TestStdDifferentialHTTPUtilHooks and TestStdDifferentialHTTPTrace equal to Go, sanitize/tsan ok; committed together (the table and the fail fixture cover both packages).
-- 2026-12-06: rebased onto main 794d0c7e (M91 rest, M73 T1-T2): conflicts in ROADMAP, stdsig/lower lists (3-way list merge), 0015's io/bufio rows (both sides' additions), testing.md counts (recounted: testdata/fail 122 programs, 478 annotations); `go run ./stdlib/lower` of every package: no diff.
+- 2026-12-06: rebased onto main 0371f4db (M91 rest, M73 T1-T2): conflicts in ROADMAP, stdsig/lower lists (3-way list merge), 0015's io/bufio rows (both sides' additions), testing.md counts (recounted: testdata/fail 122 programs, 478 annotations); `go run ./stdlib/lower` of every package: no diff.
 - 2026-12-06 (T12): net/http/fcgi lowered from Go's source (record handling in Go, connection loop and response writer in GBC syntax); TestStdDifferentialFCGI equal to Go's, sanitize and tsan.
 - 2026-12-06 (T13): wrap-up: gocompat run fixtures net_text_extras, mime_multipart_form, http_test_proxy (equal to go run, sanitize, tsan); 0069's rejected examples covered by fail fixtures (net_textproto, mime_multipart, translate/fail/proxy_hooks, 0050's http_handler); stdcov, docs and counts; the 15 M75 differential tests pass after the rebase. Bugs still open (outside this plan, not fixed): an `&exec.Cmd{...}` literal panics at Output (nil dereference; re-checked); Header.Clone returns nil for an empty header (Go: only for nil; re-checked).
 - 2026-12-06 — close-out: plan moved to plans/done/, retrospective written (coordinator).

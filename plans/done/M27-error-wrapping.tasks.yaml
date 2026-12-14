@@ -14,7 +14,7 @@ tasks:
       - "testdata/run/error_wrap.go (// gocompat): owned errors (*ParseError) and sentinels wrapped, a 3-level loop of wraps, %v/%s/%q/width, %w of nil (%!w(<nil>)), non-constant format, %T (*fmt.wrapError), package-level ErrLookup wrapping ErrNotFound and its copy comparing equal; TestGoCompat/error_wrap PASS (identical to go run), TestRunFixtures/error_wrap PASS"
       - "testdata/run/error_wrap_drop.go: Outer(Drop) -> fmt.Errorf error -> Res(Drop); golden shows drop outer then drop inner on return, on reassignment (err = nil), after a recovered panic in the owner and when the owner's frame is unwound; leak check clean; GBC_SANITIZE=1 go test -run 'TestRunFixtures/(error|errors|fmt|std_os|std_strconv|recover)' PASS (19 fixtures)"
       - "testdata/fail/error_wrap.go: second %w (unsupported 'fmt.Errorf with more than one %w'), errors.Join (unsupported 'errors.Join is not supported'), %w of &c ('%w needs an owned error'), %w in Printf, non-error operand, package-level wrap of a function result (send); testdata/fail/error_wrap_move.go: use after moving into %w, and in a loop ('use of moved value'); TestFailFixtures PASS"
-      - "make check green; commit 298aa49"
+      - "make check green; commit 0497b49"
   - id: T2
     description: "Unwrap protocol for user types and the stdlib (os.PathError, strconv.NumError); errors.Unwrap with the static nil error; errors.Is through chains (0028 decisions 2-4)"
     deps: [T1]
@@ -29,7 +29,7 @@ tasks:
       - "testdata/run/error_chain.go: QueryError with Unwrap() ref[error] returning its field; errors.Is against sentinels and os.ErrNotExist/ErrPermission through 2 and 3 levels (QueryError -> fmt.Errorf -> PathError -> errno), strconv.NumError -> ErrSyntax, an Is method inside the chain, nil errors; errors.Unwrap loops down to the nil error (*r == nil). NOT // gocompat as the acceptance says: 0028's own syntax (ref receivers, Unwrap() ref[error], errors.Is(&err, &target)) is not Go. Instead the equivalent Go program is recorded at the end of the fixture; go run prints output identical to the golden (diff empty, checked 2026-11-16)"
       - "testdata/fail/error_chain.go: Unwrap result returned past its error ('cannot return a reference to local variable e'), an Unwrap method returning a local, assigning to e and q while an Unwrap result is live ('cannot assign to e because it is borrowed'); testdata/fail/error_chain_types.go: Unwrap() error and a mut receiver rejected with the protocol signature, Unwrap on a non-error type allowed"
       - "internal/driver/stdlib_diff_test.go TestStdDifferentialErrors: 44 strconv (Atoi, ParseFloat, ParseBool) and os (Open, OpenFile O_EXCL) errors wrapped by a user type and %w, then errors.Is against 5 sentinels and the full errors.Unwrap chain, compared line by line with Go: PASS"
-      - "GBC_SANITIZE=1 go test -run 'TestRunFixtures/(error|errors|std_|fmt|recover)': 27 fixtures PASS; make check green; commit ed8308c"
+      - "GBC_SANITIZE=1 go test -run 'TestRunFixtures/(error|errors|std_|fmt|recover)': 27 fixtures PASS; make check green; commit 08cf921"
   - id: T3
     description: "errors.As[T](err ref[error]) (ref[T], bool) walking the chain, static zero T on failure (0028 decision 5)"
     deps: [T2]
@@ -42,7 +42,7 @@ tasks:
     evidence:
       - "testdata/run/error_as.go: errors.As to box types (*os.PathError, *QueryError, *strconv.NumError), a value type (os.Errno), an interface (retryable) at depths 0-3 and through sentinels and a nil error; misses print the static zero fields; the equivalent Go program (syscall.Errno for os.Errno, pointer targets) is recorded at the end of the fixture and go run prints output identical to the golden (diff empty, 2026-11-16)"
       - "testdata/fail/error_as.go: 'errors.As: Res has no zero value', single-value use, errors.As without a type argument; testdata/fail/error_as_borrow.go: result returned past err ('cannot return a reference to local variable err'), assigning to err and moving err while the result is live"
-      - "GBC_SANITIZE=1 go test -run 'TestRunFixtures/(error|errors|std_|fmt|recover)': PASS; make check green; commit cccf488"
+      - "GBC_SANITIZE=1 go test -run 'TestRunFixtures/(error|errors|std_|fmt|recover)': PASS; make check green; commit f0a655c"
   - id: T4
     description: "Translator: %w and errors.Unwrap pass through; errors.As(err, &target) rewritten to the comma-ok form (0028 decision 6)"
     deps: [T3]
@@ -55,7 +55,7 @@ tasks:
     evidence:
       - "testdata/translate/errwrap.go: fmt.Errorf %w (sentinel and os errors), a custom (e *QueryError) Unwrap() error, errors.Is, errors.As with *os.PathError and *QueryError targets (if form and ok := form), errors.Unwrap in an if and a chain loop; translates without flags (errwrap.gbc.golden) and TestTranslateRun/errwrap prints exactly what go run prints: PASS (also with GBC_SANITIZE=1)"
       - "testdata/translate/fail/errwrap.go: CANNOT for an Unwrap not returning a receiver field, errors.As whose target is not declared just before, inside a larger condition, target used after the if, target not &variable: TestTranslateFail/errwrap PASS"
-      - "make check green (TestTranslateCorpus unchanged); commit 6614ac1"
+      - "make check green (TestTranslateCorpus unchanged); commit 80f42e3"
   - id: T5
     description: "Docs and fuzzing"
     deps: [T1, T2, T3, T4]
@@ -66,5 +66,5 @@ tasks:
     owner: agent
     since: 2026-11-16
     evidence:
-      - "docs/design/0028-error-wrapping.md: Status implemented, Implementation notes, Tests section (12dcca6); 0014 and 0015 (Is methods replaced by Unwrap, errors.As[T]) in ed8308c/cccf488; 0016 translator patterns, docs/limitations.md, docs/testing.md in ed8308c/cccf488/6614ac1; gbc_vs_go.md (error bullet, porting checklist step 11) and README errors example (12dcca6; README snippet compiled and run: prints syntax / 12x)"
+      - "docs/design/0028-error-wrapping.md: Status implemented, Implementation notes, Tests section (77419be); 0014 and 0015 (Is methods replaced by Unwrap, errors.As[T]) in 08cf921/f0a655c; 0016 translator patterns, docs/limitations.md, docs/testing.md in 08cf921/f0a655c/80f42e3; gbc_vs_go.md (error bullet, porting checklist step 11) and README errors example (77419be; README snippet compiled and run: prints syntax / 12x)"
       - "make fuzz FUZZTIME=120s: PASS, 2,123,158 execs in 2m1s, no failures (2026-11-16)"

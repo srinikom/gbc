@@ -1,7 +1,7 @@
 # Progress: M51-c-package-tree
 
 ## Current State  (rewritten each session)
-- **Closed 2026-12-03** (planning session, close-out at the human's request): T1-T14 done (T1 f66b69d ... T14 d5366e7); retrospective in the plan; plan and tasks in `plans/done/`. The program.h split is queued as M54; GBC input without -g is documented, not changed.
+- **Closed 2026-12-03** (planning session, close-out at the human's request): T1-T14 done (T1 83f6be1 ... T14 4a17aba); retrospective in the plan; plan and tasks in `plans/done/`. The program.h split is queued as M54; GBC input without -g is documented, not changed.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-02 (planning, human): approved; design 0041.
@@ -26,17 +26,17 @@
 
 ### Session: 2026-12-02, planning
 - Planned in the Go source mode review; approved by the human.
-- 2026-12-02 T1: inventory table in 0041 (f66b69d). Finding: gbc_tN, environment and descriptor names come from program-wide counters; T2 must replace them for per-package stability.
-- 2026-12-02 T2: mangling (2392fe1). Old prefixes merged a/b_c and a_b/c (link failure); instance names merged util.T from two packages (C type conflict). Both fixed and covered by testdata/pkgs/run/samename. Corrected T1's table: the program-wide counters are T4-T6's, not T2's.
-- 2026-12-03 T3: per-package headers (90c1494). Shared composite and instance definitions are emitted guarded (GBC_DEF_) in every header that holds them by value, until T6 gives them their own files.
-- 2026-12-03 T4: private headers (571f5e1). With helpers still shared, a function or type a helper uses counts as public, so private headers mostly hold unexported variables until T5.
-- 2026-12-03 T5: named-type helpers in their package (f41b23c); size neutral. First make check failed the release tests: the one-file program got both the static and the external copy of each moved helper; unit bodies now take a oneFile flag.
-- 2026-12-03 T6: instances (0a9ffc1). Bug found on the way: gbc_mzero_ (zero value of map lookups, compared by address for comma-ok) must be defined once too, or a lookup in an instance file returned another unit's copy (maps.go printed nothing for a missing key). Decision: instance files compiled as one batch unit until T13 measures Q6.
-- 2026-12-03 T7: one unit per Go file (bb115d8). Q4 answered: split kept (4.0 s vs 14.8 s). Source-less code (variable initializers) first collided with a file named after the package (std strconv link failure); now _package.c.
-- 2026-12-03 T8: tree on disk (e6bd230). Units renamed to tree paths (visible in -x and compiler errors; one-time cache miss); the shared prelude and program header became files every unit includes; -work refuses a non-empty directory without the .gbc-work marker; long instance file names hashed (a latent 255-byte limit since T6).
-- 2026-12-03 T9: #line for GBC input (7a99b0c). gbc build still compiles GBC input without -g (Go input has it, 0040); not changed here, noted in 0041.
-- 2026-12-03 T10: user units cached (99be467). Body edit: one unit; API change: every user unit (program.h includes all package headers): plan change requested.
-- 2026-12-03 T11: unity release (4852a33). perf is unavailable (perf_event_paranoid 4): noise judged by machine-code comparison and repeated medians.
+- 2026-12-02 T1: inventory table in 0041 (83f6be1). Finding: gbc_tN, environment and descriptor names come from program-wide counters; T2 must replace them for per-package stability.
+- 2026-12-02 T2: mangling (a7a2a4b). Old prefixes merged a/b_c and a_b/c (link failure); instance names merged util.T from two packages (C type conflict). Both fixed and covered by testdata/pkgs/run/samename. Corrected T1's table: the program-wide counters are T4-T6's, not T2's.
+- 2026-12-03 T3: per-package headers (cf633e0). Shared composite and instance definitions are emitted guarded (GBC_DEF_) in every header that holds them by value, until T6 gives them their own files.
+- 2026-12-03 T4: private headers (d3459b6). With helpers still shared, a function or type a helper uses counts as public, so private headers mostly hold unexported variables until T5.
+- 2026-12-03 T5: named-type helpers in their package (83a1e67); size neutral. First make check failed the release tests: the one-file program got both the static and the external copy of each moved helper; unit bodies now take a oneFile flag.
+- 2026-12-03 T6: instances (9ccdfaa). Bug found on the way: gbc_mzero_ (zero value of map lookups, compared by address for comma-ok) must be defined once too, or a lookup in an instance file returned another unit's copy (maps.go printed nothing for a missing key). Decision: instance files compiled as one batch unit until T13 measures Q6.
+- 2026-12-03 T7: one unit per Go file (eea452d). Q4 answered: split kept (4.0 s vs 14.8 s). Source-less code (variable initializers) first collided with a file named after the package (std strconv link failure); now _package.c.
+- 2026-12-03 T8: tree on disk (b4a108d). Units renamed to tree paths (visible in -x and compiler errors; one-time cache miss); the shared prelude and program header became files every unit includes; -work refuses a non-empty directory without the .gbc-work marker; long instance file names hashed (a latent 255-byte limit since T6).
+- 2026-12-03 T9: #line for GBC input (0b7bc6a). gbc build still compiles GBC input without -g (Go input has it, 0040); not changed here, noted in 0041.
+- 2026-12-03 T10: user units cached (59d4f48). Body edit: one unit; API change: every user unit (program.h includes all package headers): plan change requested.
+- 2026-12-03 T11: unity release (03cb6e3). perf is unavailable (perf_event_paranoid 4): noise judged by machine-code comparison and repeated medians.
 - 2026-12-03 T12: build.ninja and compile_commands.json (5362301); emit-c -tree now takes the build flags of the command line.
-- 2026-12-03 T13: measurements (2654c45). Warm/body-edit builds 2-3x faster; cold +22% (module) and instance-heavy +27% are regressions, recorded. Q6: 256 KB instance batches.
-- 2026-12-03 T14: docs (d5366e7). Milestone tasks complete; close-out pending (planning session).
+- 2026-12-03 T13: measurements (8dac3a9). Warm/body-edit builds 2-3x faster; cold +22% (module) and instance-heavy +27% are regressions, recorded. Q6: 256 KB instance batches.
+- 2026-12-03 T14: docs (4a17aba). Milestone tasks complete; close-out pending (planning session).

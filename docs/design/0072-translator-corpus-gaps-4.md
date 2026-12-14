@@ -38,7 +38,7 @@ M94, and five more by causes no plan owned (folded into M94,
 findings"). This round fixes them in the order of packages unblocked.
 
 Every diagnostic below was re-checked for this proposal on main
-de3b67c4 (`gbc check`, built from that commit) against a scratch repro
+87bdfef3 (`gbc check`, built from that commit) against a scratch repro
 or a scratch copy of the corpus package; each repro also ran under `go
 run` with the output given in its comment.
 

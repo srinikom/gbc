@@ -17,7 +17,7 @@ Queued 2026-12-04 (human, reviewing the M53 T8 findings); planned and approved
 ## Retrospective
 Closed 2026-12-05 (close-out under the human's delegation of 2026-12-05).
 - **Shipped:** captured integers and bools that Go shares become shared atomics by inference (T1); `//gbc:shared` on other captured Copy locals makes them `arc[mutex[T]]` (T2); owning closures get their own `//gbc:shared sync` handle (T3); docs and corpus re-measure (T4). Design 0046.
-- **Results:** run fixtures matching `go run`, sanitize and tsan green; full test suite green on the merge at f0b9ea5.
+- **Results:** run fixtures matching `go run`, sanitize and tsan green; full test suite green on the merge at edeeb37.
 - **Surprises:** nested closures were copying where Go shares (`12 21` vs `22 23`); now treated like loop closures (stricter only). The cheaper `rc[cell[T]]` cannot be used: stored closures must be Send.
 - **Follow-ups:** a `//gbc:shared sync` value read in an `if`/`for`/`switch` condition holds its lock over the whole statement (re-lock panics where Go works; in limitations). Captured maps, slices and strings, parallel subtests and returned iterators are out of scope.
 - Commits: `git log --grep '^M56-shared-captures'`.
@@ -28,8 +28,8 @@ owning closure, and a goroutine's literal outside the `wg.Go` form
 takes what it uses; both get their own copy of a captured Copy
 variable, where Go shares the variable. Until 2026-12-04 such programs
 compiled and printed other values (`fs := []func(){func() { n++ }};
-fs[0](); fmt.Println(n)`: Go 1, GBC 0). Maintenance fixes df3736b and
-338581a reject them (`internal/translate/capturecopy.go`,
+fs[0](); fmt.Println(n)`: Go 1, GBC 0). Maintenance fixes f6decc6 and
+50453cc reject them (`internal/translate/capturecopy.go`,
 `testdata/translate/fail/capture_copy.go`). No directive expresses the
 sharing: `//gbc:shared` on a variable (M53 P5) takes only maps and
 slices, and the struct workaround (a pointer to a `//gbc:shared sync`

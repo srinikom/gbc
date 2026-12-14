@@ -14,7 +14,7 @@ summary: The image packages: Image interfaces over owned pixel buffers, draw, an
 Queued 2026-12-05 from the standard-library survey (the human approved
 the tiering of the missing packages and asked for them to be queued).
 Approved 2026-12-09 under the human's delegation (design 0081), on main
-3ac64a40.
+897265f8.
 
 **Survey method:** for each package, Go 1.26.2's source files for
 linux/amd64 with the `purego` tag (`go list -tags purego`) were copied
@@ -39,19 +39,19 @@ coordinator by lane e).
   drawing into a sub-image a translate error, `//gbc:clone` through
   the GBC-only `image.Owned`; predefined color models as concrete
   types, palette globals by the element-wise interface-global rule
-  (T1, dc369d0e, corpus re-run 5bdd6292; d1 (A), the human; d2, d3);
+  (T1, 90192b15, corpus re-run 1995e00b; d1 (A), the human; d2, d3);
   `image/internal/imageutil` and `image/draw` with `dst` lent mutably
-  and `src`/`mask` shared (T2, 50a774df; d2); the format table of
-  owned codecs behind a mutex and `image/png` (T3, 02681a04; d4, d6);
+  and `src`/`mask` shared (T2, 7d5bbe4b; d2); the format table of
+  owned codecs behind a mutex and `image/png` (T3, f7613b4c; d4, d6);
   static function parameters `func(static, ...)` (named functions or
   capture-free literals; Copy, Send, Sync, storable), turning on
-  `image.RegisterFormat` and `color.ModelFunc` (T4, 393ebac0; 0081
+  `image.RegisterFormat` and `color.ModelFunc` (T4, f0d8390e; 0081
   4 (a), the human, amending 0013 and 0048; also used by M81's
   `expvar.Func`); `image/gif` with per-frame palette copies and a
-  gif-local LZW (T5, af4bdf8b; d5); `image/jpeg` with the visible
-  image built directly and a buffered encoder (T6, f4c06810; d6);
+  gif-local LZW (T5, 4b1ae769; d5); `image/jpeg` with the visible
+  image built directly and a buffered encoder (T6, 462c1093; d6);
   wrap-up: `image_thumbnail` gocompat fixture, bench/image, docs,
-  sanitizer runs (T7, 7aa9938b). Design 0081 implemented.
+  sanitizer runs (T7, 35aa7049). Design 0081 implemented.
 - **Results:** docs/stdlib-coverage.md: image 181 of 181 names, color
   20 of 20, draw 8 of 8, gif 5 of 5, jpeg 5 of 5, png 8 of 8, palette
   (no functions); 131 of 176 packages. Differential tests
@@ -81,8 +81,8 @@ coordinator by lane e).
 - **Surprises:** a nil-able library parameter (`ref[T, nil]`) lent a
   box as `&*p`, a nil dereference (fixed in T5, also for math/big's
   nil-able parameters); png's sticky inflater error lost its type
-  (FuzzPNG; maintenance ec432608); `*q = v` through a pointer to a
-  library value type (maintenance 1ef3b5cd, with T2); a named function with
+  (FuzzPNG; maintenance 7e30337b); `*q = v` through a pointer to a
+  library value type (maintenance 55dde85d, with T2); a named function with
   an interface parameter passed to a library callback and also used as
   a value fails to translate (the open translator gap below; a draft
   fix was not landed).
@@ -92,8 +92,8 @@ coordinator by lane e).
   (not profiled). Still open from 0081: moving instead of copying a
   sub-image of a value not used again; parallel drawing into disjoint
   bands.
-- Full check green at 7aa9938b (coordinator batch run 2026-12-11,
-  EXIT=0); T1-T5 also cite the earlier one at 7189c5cf.
+- Full check green at 35aa7049 (coordinator batch run 2026-12-11,
+  EXIT=0); T1-T5 also cite the earlier one at b6ffe0a4.
 - Commits: `git log --grep '^M82'`.
 
 ## Goal

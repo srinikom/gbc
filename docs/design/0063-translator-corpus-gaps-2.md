@@ -11,7 +11,7 @@ structs).
 
 M61 (0043) classified the ecosystem corpus's translator rejections and
 fixed the largest classes. Since then M63, M64, M68, M86, M87, M88, M90
-and M65 shipped, so the corpus was re-run on main 06f1de1
+and M65 shipped, so the corpus was re-run on main 25f0f78
 (`GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1`, 57 packages in 28 modules) and
 every distinct error (deduplicated by file position) was classified.
 The table is in the plan (`plans/active/M89-translator-corpus-gaps-2.md`,

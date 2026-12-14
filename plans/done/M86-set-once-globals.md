@@ -25,7 +25,7 @@ Closed 2026-12-05 (close-out under the human's delegation; the human chose "reje
 - **Results:** corpus distinct global-mutation errors 49 -> 43 (tomlv now blocked:reflect; yaml's tag maps, x/text norm's recompMap accepted); stdlib survey: html 3 -> 2, crc32/crc64/mime/crypto unchanged (side-effecting once functions, address of a once table, a test hook, cross-package registries).
 - **Surprises:** a soundness hole that predates M86: goroutines started during package initialization race with later initializers (reproduced under TSAN). The human decided hold-until-main and init-only registries: queued as M90 (Wave 2).
 - **Follow-ups:** a set-once cell for struct fields and writes in main before its first go; `ops[k](x)` on a package-level map of funcs counted as a write (false rejection, blocks Masterminds/semver); once functions with side effects; addresses of once-initialized tables.
-- Merged at 68b661e; full check green after the Wave 1 fixes (8408acb).
+- Merged at 98a0442; full check green after the Wave 1 fixes (f7f1791).
 - Commits: `git log --grep '^M86'`.
 
 ## Goal

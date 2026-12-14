@@ -29,4 +29,4 @@ over `any`.
 ## Retrospective
 - **Shipped:** variadic methods, literals and function types; `go`/`defer` of variadic calls rejected; Go's MISSING/EXTRA/bad-verb rules in the runtime formatter; the translator keeps read-only variadic parameters as `...T` and stops generating `_box_T` helpers.
 - **Evidence:** fixtures `variadic` (gocompat), `variadic_drop`, three fail files, a translator corpus entry.
-- Commit: `972ae0a`.
+- Commit: `51037d6`.

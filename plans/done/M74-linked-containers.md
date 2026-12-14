@@ -39,7 +39,7 @@ Closed 2026-12-06 (close-out under the human's delegation).
 - **Decisions (delegated):** stale or foreign handles give Go's own result where Go does not need the removed value (`Next`/`Prev` nil, moves no-ops, inserts nil) and panic only where Go would return a value GBC no longer holds: a refinement of the human's "stale handle panics" rule, never unchecked; `l.Remove(e)` as a statement detaches (the value stays readable until the slot is reused, as Go's LRU idiom needs); `Init` gives the list a new identity; `PushBackList` copies only numbers, booleans and strings.
 - **Plan change:** the planned rejection of `e.List()` was dropped (Go's Element has no such method).
 - **Follow-ups:** `e.Value == nil` rejected; returning `e.Value` as an owned `any`; helpers that receive only a `*list.Element`.
-- Full check, sanitize and tsan green on c7c511bf (with M84).
+- Full check, sanitize and tsan green on b69b2c78 (with M84).
 - Commits: `git log --grep '^M74'`.
 
 ## Goal

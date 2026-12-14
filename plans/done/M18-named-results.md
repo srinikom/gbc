@@ -26,6 +26,6 @@ modify results; `recover` setting results.
 ---
 ## Retrospective
 - **Shipped:** body variables, bare returns with Go's shadowing rule, a diagnostic for a named result without a zero value left unassigned.
-- **Later fix (2026-11-15, `7bc9772`):** an early bare return of an unassigned named result reported a move "in a previous iteration of the loop"; it now says the result may be unassigned.
+- **Later fix (2026-11-15, `953e738`):** an early bare return of an unassigned named result reported a move "in a previous iteration of the loop"; it now says the result may be unassigned.
 - **Evidence:** fixtures `named_results`, two fail files, translator corpus entry `named`.
-- Commit: `bd8ceb2`.
+- Commit: `83bd132`.

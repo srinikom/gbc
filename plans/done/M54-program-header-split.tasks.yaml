@@ -1,7 +1,7 @@
 plan: M54-program-header-split
 tasks:
   - id: T1
-    description: "Baselines. Time the module part of `bench/buildtime.sh` (cold, warm, body edit, exported-type edit of the 50-package module) with gbc at c2ed868 (pre-M51) and at 7a2a33f (M51 shipped) in one run; record in docs/performance.md."
+    description: "Baselines. Time the module part of `bench/buildtime.sh` (cold, warm, body edit, exported-type edit of the 50-package module) with gbc at 74df17d (pre-M51) and at e2cf067 (M51 shipped) in one run; record in docs/performance.md."
     deps: []
     acceptance:
       - "both baselines recorded in docs/performance.md with the machine's load noted"
@@ -9,7 +9,7 @@ tasks:
     owner: agent
     since: 2026-12-05
     evidence:
-      - "docs/performance.md 'Per-package headers only (M54)': module part of bench/buildtime.sh (scratch copy without the bench-program loop), c2ed868 and 7a2a33f in one run, load 4-8: cold 6.04 / 7.00 s, warm 4.69 / 1.06, body 5.79 / 1.63, API 5.39 / 7.24; cold-build CPU (user+sys) 33.8-34.6 / 43.5-43.7 s; a second run at load 11-24 discarded"
+      - "docs/performance.md 'Per-package headers only (M54)': module part of bench/buildtime.sh (scratch copy without the bench-program loop), 74df17d and e2cf067 in one run, load 4-8: cold 6.04 / 7.00 s, warm 4.69 / 1.06, body 5.79 / 1.63, API 5.39 / 7.24; cold-build CPU (user+sys) 33.8-34.6 / 43.5-43.7 s; a second run at load 11-24 discarded"
       - "docs only: go run ./scripts/genroadmap -check ok; full make check: coordinator, on merge"
   - id: T2
     description: "No program header. `gbc/program.h` is no longer written. Each unit includes the runtime header, its package's private header (or public one), and the headers declaring the other names it uses; after the includes it carries the subset of the program declarations (float->int conversions, forward typedefs, guarded composite definitions, closure environments and spawn records, function prototypes, helper struct typedefs, helper and instance-helper prototypes, shared static helpers) that it names, transitively, in program order. `release.c` still compiles (repeated definitions guarded). 0041 amendment written."
@@ -28,7 +28,7 @@ tasks:
       - "TestIncrementalAPI now fails if c.c recompiles; API edit recompiled [a/point.c a/twice.c b/b.c main.c]: PASS"
       - "go test ./internal/driver -run 'TestRunFixtures|TestRelease|TestCTree' ok (after the TestCTreeDeterministic expectation dropped gbc/program.h); -run 'TestPkgRunFixtures|TestIncremental|TestInstancesOnce|TestPkgHeaders|TestMangleStable|TestUnitSplit|TestLineDirectives' ok; -run 'TestGBCSyntaxRunFixtures|TestUnitIncludes|TestUnitsDeclareAll|TestIncremental|TestCTree|TestNoGCDependencies' ok; go test ./internal/codegen: no test files; gofmt, go vet ./... clean"
       - "make sanitize RUN='TestRunFixtures|TestPkgRunFixtures': ok (512.3 s, load 40+)"
-      - "50-package module, compile CPU of all units (CC wrapper, one cold build each): c2ed868 33.2 s, 7a2a33f 37.4 s, T2 33.6 s; p25/ops.c preprocessed 503,560 -> 268,649 bytes"
+      - "50-package module, compile CPU of all units (CC wrapper, one cold build each): 74df17d 33.2 s, e2cf067 37.4 s, T2 33.6 s; p25/ops.c preprocessed 503,560 -> 268,649 bytes"
       - "full make check: coordinator, on merge"
   - id: T3
     description: "Drop unreferenced helpers at generation time. Instance helpers (and helpers of named types, if any are unused) that no kept unit, descriptor or kept helper names are not emitted; the reachability pass is over names and the output order stays sorted, so the tree is deterministic. Count the dropped helpers on the module and instance programs."
@@ -48,17 +48,17 @@ tasks:
       - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures|TestPkgRunFixtures' (make sanitize): ok (592.7 s)"
       - "full make check: coordinator, on merge"
   - id: T4
-    description: "Measurements and docs. `bench/buildtime.sh` with gbc at c2ed868, 7a2a33f and M54 in one run (module and bench programs); the instance program cold; docs/performance.md, 0041 amendment (open questions answered with the numbers), docs/limitations.md, docs/testing.md."
+    description: "Measurements and docs. `bench/buildtime.sh` with gbc at 74df17d, e2cf067 and M54 in one run (module and bench programs); the instance program cold; docs/performance.md, 0041 amendment (open questions answered with the numbers), docs/limitations.md, docs/testing.md."
     deps: [T3]
     acceptance:
-      - "50-package module cold build no slower than c2ed868 in the same run (medians of 3), or the gap recorded with its cause and a follow-up"
+      - "50-package module cold build no slower than 74df17d in the same run (medians of 3), or the gap recorded with its cause and a follow-up"
       - "docs/performance.md, 0041 amendment, docs/limitations.md and docs/testing.md updated"
     status: done
     owner: agent
     since: 2026-12-05
     evidence:
-      - "gap recorded, not closed: cold module, medians of 3 interleaved, load 13-33: total CPU c2ed868 33.8 s, M51 41.1, M54 37.0; C compiler CPU 30.6 / 35.3 / 31.7; wall 9.16 / 10.58 / 9.57 s (noise dominates: c2ed868 alone 6.6-11.1 s). Cause: ~3 s CPU in gbc itself (front end +0.4-0.75 s since c2ed868, tree/cache keys/build files) and the per-unit fixed cost of 160 vs 58 compiler calls; follow-up (progress Plan change requests): profile gbc's own build time and repeat on a quiet machine"
+      - "gap recorded, not closed: cold module, medians of 3 interleaved, load 13-33: total CPU 74df17d 33.8 s, M51 41.1, M54 37.0; C compiler CPU 30.6 / 35.3 / 31.7; wall 9.16 / 10.58 / 9.57 s (noise dominates: 74df17d alone 6.6-11.1 s). Cause: ~3 s CPU in gbc itself (front end +0.4-0.75 s since 74df17d, tree/cache keys/build files) and the per-unit fixed cost of 160 vs 58 compiler calls; follow-up (progress Plan change requests): profile gbc's own build time and repeat on a quiet machine"
       - "3,002-instance program, 1 run: C compiler CPU 163.7 / 180.2 / 162.7 s (M51's compiler regression gone); total CPU 181.7 / 207.3 / 196.0 s"
       - "full bench/buildtime.sh run with all three binaries (01:48-02:09, load 22-50): not usable for comparison (cold module 18.5 / 12.8 / 19.2 s, warm 12.4 / 2.5 / 1.5 s); noted in docs/performance.md"
       - "docs/performance.md 'Per-package headers only (M54)', 0041 amendment 'Measurements (T4)', docs/limitations.md C package tree entry, docs/testing.md (T2, T3 tests) updated"
-      - "docs only on top of T3 (8b63487): genroadmap -check ok; full make check: coordinator, on merge"
+      - "docs only on top of T3 (d61f3b7): genroadmap -check ok; full make check: coordinator, on merge"

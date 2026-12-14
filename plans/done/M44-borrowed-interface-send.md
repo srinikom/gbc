@@ -20,10 +20,10 @@ and approved 2026-12-05 under the human's delegation.
 ## Retrospective
 Closed 2026-12-05 (close-out under the human's delegation of 2026-12-05).
 - **Shipped:** a borrowed interface is neither Send nor Sync (0051); any value may be lent as `ref[I]`/`mut[I]`; the 2026-11-22 lending rejection is lifted; std_bufio's cell counters restored; Go run fixture `iface_borrow_local`.
-- **Results:** fail fixtures for every path in 0051's table (Go and GBC syntax); full test suite green on the merge at 9f556bc.
+- **Results:** fail fixtures for every path in 0051's table (Go and GBC syntax); full test suite green on the merge at c396d52.
 - **Surprises:** two holes in the 2026-11-22 rule (an unchecked `mut[I]` to `ref[I]` conversion, and method values escaping the `wg.Go` walk) raced under TSan; both are now rejected. The rule rejects a `wg.Go` goroutine reading a thread-safe interface parameter (no repo code does; recorded in limitations and 0051) — the way back is M58's thread-safety directive.
 - **Follow-ups:** translator bugs found (recover() values printed with `%v`; `"x" + s` with `s` from a `recover().(string)` assertion) → M61 or maintenance.
-- Commits: 1da8125, 16016b7, 63e12ae, 0f11986.
+- Commits: c705bc7, 02192de, 1e7cbba, 97e2704.
 
 ## Background
 Interface types count as Send and Sync. Since the 2026-11-22 fixes a

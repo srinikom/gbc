@@ -22,7 +22,7 @@ tasks:
       - "docs: docs/limitations.md 'Images (M82 ...)' (decisions 1-3 differences), 0081 implementation notes (defaults taken under the human's delegation of 2026-12-10, listed in progress Decisions), 0014 table, docs/testing.md, go run ./scripts/stdcov (docs/stdlib-coverage.md: image 178/181, color 20/20)"
       - "GOFLAGS=-p=2 go test ./internal/translate (734s), ./internal/types, ./stdlib/lower (TestLoweredCurrent; 290s): ok; make fmt-check, go vet ./..., go run ./scripts/genroadmap -check: clean; affected driver fixtures (-run over container_list, errors, fn_globals, reflect_setters, sql_*, std_archive, sync_map, text_tools, unwind and the fail fixtures naming interface globals and mut receivers): ok"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
-      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
+      - "full make check: green at b6ffe0a4 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-b6ffe0a4.log)"
   - id: T2
     description: "0081 decision 2: image/internal/imageutil and image/draw lowered from Go's source: Draw/DrawMask with dst a mutable and src/mask shared borrowed interfaces, type switches lending the concrete images, Op, Drawer, Quantizer, FloydSteinberg; the translator lends image boxes to draw.Image/image.Image parameters"
     deps: [T1]
@@ -42,9 +42,9 @@ tasks:
       - "run fixtures testdata/run/image_draw.go (gocompat: draw.Draw, DrawMask through an Alpha mask, a nil mask, gray.Bounds() beside the lent gray, a type switch on a draw.Image dst) and lend_args_m82.go (gocompat), golden diffed against go run (equal); fail fixture testdata/fail/image_draw_self.go: 'cannot borrow *m as shared because it is also borrowed as mutable' with the advice 'draw from a copy (//gbc:clone above src := m.SubImage(m.Bounds()), then pass src)' (Go-source errors are one message, so the advice is the message's suffix, recorded in 0081 T2 notes); GOFLAGS=-p=2 go test ./internal/driver -run 'TestStdDifferentialDraw$|TestStdDifferentialImage$|TestRunFixtures/(image_draw|image_subimage|lend_args_m82|std_value_ptr_deref|range_array_elem_args|nil_lib_pointer|call_order|scan_dest|sql_scan|sql_transfer|slice_inplace|error_wrap|crypto_ecdh|crypto_ed25519|time_basics)$|TestGoCompat/(image_draw|lend_args_m82|image_subimage|std_value_ptr_deref)$|TestFailFixtures/(image_.*|adversarial|scan_dest.*)$' ok (258s); 'TestStdDifferentialRand$|TestRunFixtures/std_rand$' ok (chacha8rand relowered with a hoisted s.c)"
       - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestStdDifferentialDraw$|TestRunFixtures/(image_draw|lend_args_m82|std_value_ptr_deref)$' ok (91s)"
       - "GOFLAGS=-p=2 go test ./internal/translate ok (768s); make fmt-check, go vet ./..., go run ./scripts/genroadmap -check clean; go run ./scripts/stdcov (docs/stdlib-coverage.md: image/draw 8/8); docs: 0081 T2 notes, 0014 table, docs/limitations.md, docs/testing.md"
-      - "after rebasing on main 717012c3: go run ./stdlib/lower (no change), go test ./internal/translate -run 'TestTranslateCorpus|TestTranslateFail|TestTranslate$|Golden' ok, go test ./internal/gotest ok (403s), the driver subset above ok (333s)"
+      - "after rebasing on main 1980bc31: go run ./stdlib/lower (no change), go test ./internal/translate -run 'TestTranslateCorpus|TestTranslateFail|TestTranslate$|Golden' ok, go test ./internal/gotest ok (403s), the driver subset above ok (333s)"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
-      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
+      - "full make check: green at b6ffe0a4 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-b6ffe0a4.log)"
   - id: T3
     description: "0081 decisions 4 and 6: the format table (mutex-guarded owned format objects registered by the codecs' init; image.Decode, DecodeConfig, ErrFormat, magic wildcards; RegisterFormat //gbc:unsupported until T4) and image/png (decoder and encoder: every color type and bit depth, interlacing, Encoder.CompressionLevel, BufferPool of owned scratch buffers)"
     deps: [T2]
@@ -64,9 +64,9 @@ tasks:
       - "run fixture testdata/run/image_png.go (gocompat: an embedded PNG decoded through image.Decode by a package-level initializer, encode/DecodeConfig/Decode round trip, Encoder at BestCompression, unknown, corrupt and truncated input), golden equal to go run; GOFLAGS=-p=2 go test ./internal/driver -run 'TestStdDifferential(Gzip|Zlib|FlateWriter|FlateReader|Image|ZoneinfoZip|Zip|Draw|PNG)$|TestRunFixtures/(flate_goroutine|image_draw|image_png|image_subimage|std_compress|std_archive)$|TestFailFixtures/image' ok (249s)"
       - "GBC_SANITIZE=1 GOFLAGS=-p=2 go test ./internal/driver -run 'TestStdDifferentialPNG$|TestRunFixtures/image_png$' ok (189s)"
       - "make fmt-check, go vet ./..., go run ./scripts/genroadmap -check clean; go run ./scripts/stdcov (image 181/181, image/png 8/8); docs: 0081 T3 notes, 0014 table, docs/limitations.md, docs/testing.md"
-      - "after rebasing on main be54d305 (M81 T1, M94 T22): go run ./stdlib/lower (no change), go vet ./internal/... ./stdlib/..., go test ./stdlib/lower ok (558s), go test ./internal/translate -run 'TestTranslateCorpus|TestTranslateFail|TestTranslate$|Golden' ok (484s), go test ./internal/driver -run 'TestStdDifferential(PNG|Image|Draw|Suffixarray|Zlib)$|TestRunFixtures/(image_png|image_draw|suffixarray_lookup|once_set_before_do)$' ok (362s)"
+      - "after rebasing on main df7bf251 (M81 T1, M94 T22): go run ./stdlib/lower (no change), go vet ./internal/... ./stdlib/..., go test ./stdlib/lower ok (558s), go test ./internal/translate -run 'TestTranslateCorpus|TestTranslateFail|TestTranslate$|Golden' ok (484s), go test ./internal/driver -run 'TestStdDifferential(PNG|Image|Draw|Suffixarray|Zlib)$|TestRunFixtures/(image_png|image_draw|suffixarray_lookup|once_set_before_do)$' ok (362s)"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
-      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
+      - "full make check: green at b6ffe0a4 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-b6ffe0a4.log)"
   - id: T4
     description: "0081 decision 4 (a) (the human, 2026-12-09) and its section 'Amends 0013 and 0048': static function parameters (0048 func-spec marker //gbc:param name=static; static func in GBC syntax) that accept only named functions and capture-free literals, checked at each call site; static values are Copy, Send and Sync and may be stored in fields, slices, maps, mutex-guarded globals and registries. Turns on image.RegisterFormat for user formats and color.ModelFunc (also used by M81's expvar.Func)"
     deps: [T3]
@@ -86,7 +86,7 @@ tasks:
       - "testdata/gbcsyntax/run/static_funcs.go (golden equal to the Go program in its comment); go test ./internal/driver -run 'TestGBCSyntax' ok; GBC_SANITIZE=1 and GBC_SANITIZE=thread on TestRunFixtures/image_register_format and TestGBCSyntaxRunFixtures/static_funcs ok"
       - "docs/limitations.md image entry: RegisterFormat and ModelFunc accept only named functions and capture-free literals"
       - "per-task checks: make fmt-check, go vet ./..., genroadmap -check, go test ./internal/types ./internal/borrow ./internal/directive ./internal/translate ./stdlib/lower ./internal/gotest ok, TestStdDifferential(PNG|Image|Draw) and TestRunFixtures/image_ ok, go run ./scripts/stdcov (no change). full make check: batched (human 2026-12-10), see coordinator batch run"
-      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
+      - "full make check: green at b6ffe0a4 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-b6ffe0a4.log)"
   - id: T5
     description: "image/gif lowered from Go's source: Decode, DecodeAll, DecodeConfig, Encode, EncodeAll (GIF with []*image.Paletted frames, global color table copied per frame, Options with a Quantizer and Drawer), over compress/lzw"
     deps: [T3]
@@ -105,7 +105,7 @@ tasks:
       - "GBC_SANITIZE=1 go test ./internal/driver -run TestStdDifferentialGIF$: ok; docs/limitations.md: per-frame palette copies (and the encoder's buffering, empty Disposal)"
       - "also: TestStdDifferential(BigFloat|BigInt|BigRat|Draw|Image|PNG) and TestRunFixtures/(big_*|image_*) ok (library nil-able parameters, draw.Quantizer change); go test ./stdlib/lower ok, ./internal/gotest ok, ./internal/translate: all ok but TestStdSummaries (oracle predates nilParam; fixed, -run TestStdSummaries ok); make fmt-check, go vet ./..., genroadmap -check ok; scripts/stdcov refreshed"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
-      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
+      - "full make check: green at b6ffe0a4 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-b6ffe0a4.log)"
   - id: T6
     description: "image/jpeg lowered from Go's source: baseline and progressive decoding, the visible image built directly instead of SubImage (0081 decision 6), CMYK/YCbCr/Gray outputs, Encode with Options.Quality"
     deps: [T3]
@@ -124,7 +124,7 @@ tasks:
       - "after the rebase onto main 09837221 (2026-12-11): go test -count=1 ./internal/driver -run 'TestStdDifferentialJPEG$' ok (9.3 s); GBC_SANITIZE=1 the same: ok (34.5 s)"
       - "after the rebase: go test ./stdlib/lower ./internal/translate ./internal/gotest ok; make fmt-check, go vet ./..., genroadmap -check ok; go run ./scripts/stdcov refreshed (image/jpeg 5/5, 131 of 176 packages); go run ./stdlib/lower left stdlib/_src unchanged"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
-      - "full make check: green at 7aa9938b (coordinator batch run 2026-12-11: make fmt-check vet roadmap-check && go test -count=1 -timeout 180m ./..., EXIT=0, every package ok, internal/driver 3513s; log gbc_lanes/coordcheck-7aa9938b.log)"
+      - "full make check: green at 35aa7049 (coordinator batch run 2026-12-11: make fmt-check vet roadmap-check && go test -count=1 -timeout 180m ./..., EXIT=0, every package ok, internal/driver 3513s; log gbc_lanes/coordcheck-35aa7049.log)"
   - id: T7
     description: "Milestone wrap-up: gocompat run fixtures (decode, draw, encode a thumbnail), bench program (png/jpeg decode and encode, draw.Draw) with docs/performance.md, stdcov, docs/limitations.md, docs/gbc_vs_go.md §10, docs/testing.md counts, full make check"
     deps: [T1, T2, T3, T4, T5, T6]
@@ -143,4 +143,4 @@ tasks:
       - "GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/image_|TestStdDifferential(Image|Draw|PNG|GIF|JPEG)$': ok (241 s); no goroutines in the new fixtures or tests, so no TSan run"
       - "make fmt-check, go vet ./..., genroadmap -check: ok"
       - "full make check: batched (human 2026-12-10), see coordinator batch run; pending: the coordinator's full make check on main after this task lands (then T7 can be set done)"
-      - "full make check: green at 7aa9938b (coordinator batch run 2026-12-11: make fmt-check vet roadmap-check && go test -count=1 -timeout 180m ./..., EXIT=0, every package ok, internal/driver 3513s; log gbc_lanes/coordcheck-7aa9938b.log)"
+      - "full make check: green at 35aa7049 (coordinator batch run 2026-12-11: make fmt-check vet roadmap-check && go test -count=1 -timeout 180m ./..., EXIT=0, every package ok, internal/driver 3513s; log gbc_lanes/coordcheck-35aa7049.log)"

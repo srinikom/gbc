@@ -23,4 +23,4 @@ design documents, so that later milestones have a place to land.
 ---
 ## Retrospective
 Delivered together with M1–M5 (see M5 for the shared retrospective).
-Commits: `ef69dda` (initial compiler), `15c4239` (architecture doc, README).
+Commits: `5f27b44` (initial compiler), `ad04c5b` (architecture doc, README).

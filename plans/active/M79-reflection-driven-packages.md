@@ -13,7 +13,7 @@ summary: reflect.DeepEqual, a GBC-only reflect.Func for library calls of run-tim
 Queued 2026-12-05 from the standard-library survey (the human approved
 the tiering of the missing packages and asked for them to be queued).
 Approved 2026-12-09 under the human's delegation (design 0079), on
-main 3ac64a40. Split the same day: `encoding/gob`, `net/rpc` and
+main 897265f8. Split the same day: `encoding/gob`, `net/rpc` and
 `net/rpc/jsonrpc` (0079 decisions 5-8) moved to the queued plan
 M107-gob-net-rpc.
 

@@ -924,16 +924,16 @@ Directives added: 65 `//gbc:move`, 42 `//gbc:param`, 13 `//gbc:drop`,
 `//gbc:take` and 2 `//gbc:mut`. Five translator bugs were found and
 fixed, each with a regression fixture:
 * `//gbc:move` is now honoured on a move out of a reference, element
-  or global (0480ef5);
+  or global (494ad0f);
 * `//gbc:move` is now honoured on a move of a captured variable in a
-  closure (c11731a);
-* `//gbc:move` now keeps a type parameter `any` (4c595b2);
+  closure (82658b1);
+* `//gbc:move` now keeps a type parameter `any` (34818bd);
 * `f(g())` with borrowed parameters no longer hoists the whole call
-  into one temporary (0d4262b);
+  into one temporary (df1688c);
 * `*p` passed to an inferred view parameter is now written `(*p)[:]`
-  (d540b64).
+  (3b20305).
 
-A sixth fix (d2fe5f7) turns a crash on a `//gbc:borrows` struct
+A sixth fix (9fa49b4) turns a crash on a `//gbc:borrows` struct
 embedded in another into the translator's error.
 
 What stays in GBC syntax, and why:
@@ -2159,7 +2159,7 @@ Test: `TestGbcTestExamples` compares gbc test with go test on
 ### Benchmarks (T7, 2026-12-04)
 
 `testing.B` and `testing.T` share their reporting methods through an
-unexported embedded `common`, as in Go (the maintenance fix 6ae48bd
+unexported embedded `common`, as in Go (the maintenance fix 277e01b
 made GBC promote exported methods through an unexported embedded
 field of another package, as Go does). The translator reads a method
 of `T`, `B` or `F` that the GBC library does not declare as
@@ -2554,7 +2554,7 @@ with an unnamed `[]byte` parameter and two results
 (testdata/gotest/unnamed, from `x/mod/sumdb/note`). The gap it left,
 a module required only by tests (`tests:blocked:resolve`: the graph
 came from `go list -deps` without `-test`), is fixed for `gbc test`
-only (2edde2d, the human's decision): `gomod.WithTests` adds `-test`
+only (c004b96, the human's decision): `gomod.WithTests` adds `-test`
 for the test mirror's module; `gbc build`, `run` and `check` keep the
 graph of the non-test packages (testdata/gotest/testdep).
 

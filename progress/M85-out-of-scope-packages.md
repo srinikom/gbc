@@ -1,7 +1,7 @@
 # Progress: M85-out-of-scope-packages
 
 ## Current State  (rewritten each session)
-**Closed 2026-12-05** (close-out under the human's delegation): all tasks done; full check, sanitize and tsan green on the merge (d9efb41) plus the lowered-reflect fix (7bc40a0); plan in plans/done/ with a retrospective.
+**Closed 2026-12-05** (close-out under the human's delegation): all tasks done; full check, sanitize and tsan green on the merge (2d6496d) plus the lowered-reflect fix (77dbe52); plan in plans/done/ with a retrospective.
 
 All tasks T1-T3 done (2026-12-05); design 0064 implemented. Left for
 the coordinator: full `make check` on the merged tree (stdlib/lower and

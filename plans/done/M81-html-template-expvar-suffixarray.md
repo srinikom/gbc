@@ -14,7 +14,7 @@ summary: html/template over M42's text/template, expvar, index/suffixarray
 Queued 2026-12-05 from the standard-library survey (the human approved
 the tiering of the missing packages and asked for them to be queued).
 Approved 2026-12-09 under the human's delegation (design 0080), on main
-3ac64a40.
+897265f8.
 
 **Survey method:** for each package, Go 1.26.2's source files for
 linux/amd64 with the `purego` tag (`go list -tags purego`) were copied
@@ -36,20 +36,20 @@ coordinator by lane e).
 - **Shipped:** `index/suffixarray` lowered from Go 1.26.2 (`New` copies
   its data, owned `ints` with a wide flag and offsets instead of views,
   SA-IS without simultaneous mutable parts of one slice) (T1,
-  be54d305; d1, d2); text/template's parser and node store moved to the
+  df7bf251; d1, d2); text/template's parser and node store moved to the
   library-only `internal/tmpltree` with an escaper hook, `ParseFiles`,
   `ParseGlob`, `ParseFS`, `Clone`, `DefinedTemplates`, io/fs `Glob`
-  (T2, 36decb63; d7); html/template's contexts, transitions and
-  escapers (T3, f0eee98c); Go's escaper pass over the node store and
+  (T2, 9e754c79; d7); html/template's contexts, transitions and
+  escapers (T3, e3801c30); Go's escaper pass over the node store and
   `Template` as one owned set in an `rwmutex` (escape once under the
   write lock, execute under read locks), the `New` method, `Lookup`,
   `Templates`, `Funcs`, `AddParseTree` `//gbc:unsupported` and `Tree` a
-  translate error (T4, 2b3b564d; d5 (B), the human; d6); `expvar` with
+  translate error (T4, d52cfe97; d5 (B), the human; d6); `expvar` with
   `Int`/`Float`/`String`/`Map` as `//gbc:shared arc` handles, `Var`
   cloneable, the registry a `sync.Map` plus a guarded key list,
   `runtime.MemStats`/`ReadMemStats` from the counting allocator (T5,
-  74aa7ce2; d3 (a), the human; d4); `expvar.Func` as a static function
-  value `func(static) any` (T6, 3a4c3e28; 0081 4 (a), the human);
+  382cc2a5; d3 (a), the human; d4); `expvar.Func` as a static function
+  value `func(static) any` (T6, c29c42f8; 0081 4 (a), the human);
   wrap-up: gocompat fixtures per package, docs/gbc_vs_go.md section 10,
   sanitizer runs (T7, 09837221). Design 0080 implemented.
 - **Results:** docs/stdlib-coverage.md: html/template 30 of 30 names
@@ -72,7 +72,7 @@ coordinator by lane e).
   `expvar.Func` with value receivers. None accepts more than the design
   states.
 - **Surprises:** a nil `*Template` passed to a parameter the callee
-  never uses panicked at the call (maintenance 9186ab65, before T4);
+  never uses panicked at the call (maintenance 67057ee2, before T4);
   `runtime` was not among the translator's summarized packages, so
   `ReadMemStats(&m)` was rejected (fixed in T5); the fuzzer found
   `{{$}}` of pointer data printed as `&{...}` (fixed in the executor);
@@ -89,7 +89,7 @@ coordinator by lane e).
   `reflect.Func`), `AddParseTree`/`Tree` (M104), `strings.Builder` as a
   template writer.
 - Full check green at 09837221 (coordinator batch run 2026-12-11,
-  EXIT=0); T1-T3 also cite the earlier one at 7189c5cf.
+  EXIT=0); T1-T3 also cite the earlier one at b6ffe0a4.
 - Commits: `git log --grep '^M81'`.
 
 ## Goal

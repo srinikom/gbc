@@ -1,10 +1,10 @@
 # Progress: M70-encodings-hashes-text
 
 ## Current State  (rewritten each session)
-**Closed 2026-12-06** (close-out under the human's delegation): all tasks done; full check and sanitize green on the merge (f831f34); plan in plans/done/ with a retrospective.
+**Closed 2026-12-06** (close-out under the human's delegation): all tasks done; full check and sanitize green on the merge (bd68773); plan in plans/done/ with a retrospective.
 
 - Plan approved 2026-12-05 under the human's delegation (no design doc: library ports per 0014).
-- T1 done (hash Cloner/XOF, encoding, adler32, crc32, crc64, fnv); T2 done (unicode/utf16, structs, container/heap, html; translator: single-valued assertions, named-slice truncation, heap Push pins); T3 done (encoding/binary without reflection, io.ByteReader, type switch case variables); T4 done (base32, ascii85, pem); T1-T4 merged to main as 9c911ab; T5 done (encoding/csv; translator: interface fields of //gbc:borrows structs); T6 done (text/tabwriter, text/scanner; goDiffRunStderr); rebased onto main 4a7ab8e (M72), verified at a9ee38b; T7 done (mime, mime/quotedprintable); T8 done (hash/maphash, io/ioutil, io.Discard/NopCloser); T9 done (encoding/binary reflection fallbacks); T10 done (gocompat fixtures, docs, start-up measurements, ecosystem re-run). All tasks done; the plan awaits close-out in a planning session (full make check by the coordinator on merge).
+- T1 done (hash Cloner/XOF, encoding, adler32, crc32, crc64, fnv); T2 done (unicode/utf16, structs, container/heap, html; translator: single-valued assertions, named-slice truncation, heap Push pins); T3 done (encoding/binary without reflection, io.ByteReader, type switch case variables); T4 done (base32, ascii85, pem); T1-T4 merged to main as ba97d72; T5 done (encoding/csv; translator: interface fields of //gbc:borrows structs); T6 done (text/tabwriter, text/scanner; goDiffRunStderr); rebased onto main f115aac (M72), verified at a9ee38b; T7 done (mime, mime/quotedprintable); T8 done (hash/maphash, io/ioutil, io.Discard/NopCloser); T9 done (encoding/binary reflection fallbacks); T10 done (gocompat fixtures, docs, start-up measurements, ecosystem re-run). All tasks done; the plan awaits close-out in a planning session (full make check by the coordinator on merge).
 - Uncommitted spike copies of the other packages' Go sources sit in stdlib/gosrc (not in Packages yet); each task commits its own.
 
 ## Decisions  (append-only, one line each)
@@ -60,22 +60,22 @@
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
 
 ### Session 1: 2026-12-05, planning (delegated)
-- Re-surveyed by lowering Go 1.26.2's sources on main (8408acb); wrote decisions, design, acceptance and tasks T1-T10.
+- Re-surveyed by lowering Go 1.26.2's sources on main (f7f1791); wrote decisions, design, acceptance and tasks T1-T10.
 
 ### Session 2: 2026-12-05, implementation (T1)
 - T1: hash Cloner/XOF; encoding; adler32, crc32, crc64, fnv lowered; differential test, FuzzCRC 65 s, sanitize.
 
 ### Session 3: 2026-12-05, implementation (T2)
-- Rebased onto main 8c94cce after T1. T2: unicode/utf16, structs, container/heap, html lowered; translator fixes for assertions as values and named-slice truncation (testdata/translate/assertions.go); TestStdDifferentialSmall.
+- Rebased onto main 681b7d1 after T1. T2: unicode/utf16, structs, container/heap, html lowered; translator fixes for assertions as values and named-slice truncation (testdata/translate/assertions.go); TestStdDifferentialSmall.
 - T3: encoding/binary (non-reflect) lowered; io.ByteReader; translator type switch case variables; TestStdDifferentialBinary, FuzzVarint 65 s, sanitize.
 - T4: base32, ascii85, pem lowered; base32.Encoding boxed; TestStdDifferentialBaseN, sanitize.
-- Rebased onto main (d9efb41, then 3954531); T1-T4 verified there and merged by the coordinator (9c911ab).
+- Rebased onto main (2d6496d, then 3954531); T1-T4 verified there and merged by the coordinator (ba97d72).
 - T5: encoding/csv lowered with its own buffering; interface borrowing fields; TestStdDifferentialCSV, FuzzCSV 65 s, sanitize.
 - T6: text/tabwriter and text/scanner lowered (no translator change); TestStdDifferentialText (stdout and stderr), sanitize.
-- Rebased onto main 4a7ab8e (M72); T5-T6 verified at a9ee38b.
+- Rebased onto main f115aac (M72); T5-T6 verified at a9ee38b.
 - T7: mime and mime/quotedprintable lowered (no translator change); TestStdDifferentialMime, sanitize.
 - T8: hash/maphash (purego) and io/ioutil lowered, io.Discard/NopCloser added; TestStdDifferentialMaphash, sanitize.
 - T9: encoding/binary reflection fallbacks for structs and arrays (MutValue setters); TestStdDifferentialBinaryReflect, sanitize.
 - T10: four gocompat fixtures, ascii85.Encode borrows src, docs (gbc_vs_go section 10, testing, performance), ecosystem re-run (go-diff past pkg:html).
-- Rebased T5-T10 onto main 95bc5c7 (M71 T1-T4, M72 close-out): package lists merged, docs combined, stdcov/roadmap regenerated; gbc_vs_go section 10 counts now 91/176, 62%. Verified: go vet ok; go test ./internal/translate ok (194 s); ./stdlib/... ok (TestLoweredCurrent, 135 s); driver set ok except TestRunFixtures/time_timer_deadlock/threads once under load (goroutine print order; passes -count=3 alone; not M70's). gofmt -l reports testdata/run/generic_func_infer.go, sched_migrate.go, shift_context.go, which are on main as committed (not M70's).
+- Rebased T5-T10 onto main ed5aa2f (M71 T1-T4, M72 close-out): package lists merged, docs combined, stdcov/roadmap regenerated; gbc_vs_go section 10 counts now 91/176, 62%. Verified: go vet ok; go test ./internal/translate ok (194 s); ./stdlib/... ok (TestLoweredCurrent, 135 s); driver set ok except TestRunFixtures/time_timer_deadlock/threads once under load (goroutine print order; passes -count=3 alone; not M70's). gofmt -l reports testdata/run/generic_func_infer.go, sched_migrate.go, shift_context.go, which are on main as committed (not M70's).
 - 2026-12-06 — close-out: plan moved to plans/done/, retrospective written (coordinator).

@@ -27,7 +27,7 @@ stay rejected as in safe Rust unless a rule makes them sound (2026-12-05,
 capturing literal such as getopt's `CommandLine` stays rejected
 (2026-12-06, 0013 amendment, option (b)).
 
-Every diagnostic below was produced on main 4f8bd3f9 with `gbc check` /
+Every diagnostic below was produced on main 2bb1eb02 with `gbc check` /
 `gbc run` against a scratch copy of the corpus package or a scratch
 repro; every repro was also run under `go run` (output in its comment).
 

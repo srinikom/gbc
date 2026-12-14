@@ -19,7 +19,7 @@ Closed 2026-12-03 (human, on branch `go-compatible-directives`: plans not part o
 - **Results:** milestone acceptance met at T6: arrays, custom-errors, maps, struct-embedding and sorting-by-functions `ok`, range-over-iterators `ok flags=-rc`, pointers `shape` (it prints a random address in Go, so no run can match: a recorded deviation); 0033 and 0034 implemented; `make check`, `make gobyexample`, `make sanitize` (affected fixtures), FuzzCompile and FuzzTranslate 120 s green.
 - **Surprises:** a returned iterator needed a heap environment owned by the func value (0034 implementation notes); map keys are yielded as copies, narrowing 0034 decision 2; `iter.Seq[T]` was kept rather than mapped to `iter.Seq[ref[T]]` (Go iterators yield copies). Ranging over a map keyed by a type parameter and using the key as a value does not translate (limitations).
 - **Follow-ups:** none planned; the map-key limitation stays in docs/limitations.md.
-- Commits: `037654d` (T1), `5bbbd6a` (T2), `f77cb99` (T3), `13d7514` (T4), `ef06943` (T5), T6 (`238bcee`, `ab1b320`).
+- Commits: `a1f8fbc` (T1), `d06d06e` (T2), `105994c` (T3), `49851ae` (T4), `fff72e7` (T5), T6 (`40cd0cb`, `1226492`).
 
 ## Goal
 GBC accepts the Go features Go by Example's arrays, sorting-by-functions,

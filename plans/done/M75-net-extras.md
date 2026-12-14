@@ -40,7 +40,7 @@ Closed 2026-12-06 (close-out under the human's delegation).
 - **Surprises:** the first agent stopped after T11 for want of room; a second rebased 12 commits onto a main that had moved twice and finished. A `stdlib/lower` pass is the slowest step of every rebase (10-35 min under load).
 - **Divergences:** ContextClientTrace unsupported (GBC code uses VisitClientTrace); trace hook errors are copies (`errors.Is` against the client's error fails); GotConnInfo.Conn is an address snapshot; a Rewrite that clears Out gets an error response where Go panics; bodies read into memory in mail/smtp/cgi.
 - **Follow-ups (in M94):** `&exec.Cmd{...}` literals, `Header.Clone` of an empty header, client header-value validation, `&wg` returns printing unparsable GBC, `x, ok := v.(T)` on a mutable interface reference; connection reuse and request cancellation in net/http.
-- Full check, sanitize and tsan green on 0703c248.
+- Full check, sanitize and tsan green on 886dc7cb.
 - Commits: `git log --grep '^M75'`.
 
 ## Goal

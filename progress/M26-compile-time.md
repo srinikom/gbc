@@ -27,7 +27,7 @@
 - (none open)
 
 ## Plan change requests
-- 2026-11-16 (T2, decided in planning: build modes, a variant of (a)+(c)): **separate compilation costs run time and size.** Measured on 10a7d41 vs 9c2edcd, best of 5: deferloop +15-18%, textproc +11%, mutexcount ~+20% (noisy benchmark); the other 19 benchmarks within 5%; binaries +10-21% (+2% for parsum/fanin). Causes found: (1) runtime globals and functions are no longer `static`, so gcc cannot constant-fold them (deferloop: it proved the panic flag was never set and removed every panic check) or specialize the formatting code per call site (the fixed ~5 KB: gbc_fmt_int and friends now exist once in full generality); (2) no inlining across packages. Options: (a) accept the regressions and change acceptance 3 to "within 20% run time, +6 KB size" (compile time is the milestone's goal); (b) allow `-flto` for the final link only when `-O2` and the build is cached (out of scope today; costs link time, likely most of the gain for warm builds); (c) keep one-file builds as the default and use units only for `-O0`/tests (simplest; gives the test-suite speedup, not the user-build one). Note for T4: textproc's main unit alone takes 0.36 s at -O2 (0.04 s parsing), so the warm-build bar (<= 0.35 s) is not reachable with units as they are; a decision on (a)-(c) should revisit that bar too.
+- 2026-11-16 (T2, decided in planning: build modes, a variant of (a)+(c)): **separate compilation costs run time and size.** Measured on 6be3973 vs f407b23, best of 5: deferloop +15-18%, textproc +11%, mutexcount ~+20% (noisy benchmark); the other 19 benchmarks within 5%; binaries +10-21% (+2% for parsum/fanin). Causes found: (1) runtime globals and functions are no longer `static`, so gcc cannot constant-fold them (deferloop: it proved the panic flag was never set and removed every panic check) or specialize the formatting code per call site (the fixed ~5 KB: gbc_fmt_int and friends now exist once in full generality); (2) no inlining across packages. Options: (a) accept the regressions and change acceptance 3 to "within 20% run time, +6 KB size" (compile time is the milestone's goal); (b) allow `-flto` for the final link only when `-O2` and the build is cached (out of scope today; costs link time, likely most of the gain for warm builds); (c) keep one-file builds as the default and use units only for `-O0`/tests (simplest; gives the test-suite speedup, not the user-build one). Note for T4: textproc's main unit alone takes 0.36 s at -O2 (0.04 s parsing), so the warm-build bar (<= 0.35 s) is not reachable with units as they are; a decision on (a)-(c) should revisit that bar too.
 - (decided 2026-11-17: option a, bar <= 0.65 s) 2026-11-16, T3 acceptance 1 (cold textproc build <= 0.6 s with 8 jobs, not met; see Blockers): either (a) bound the cold textproc build at <= 0.65 s with 8 jobs on this 4-core/8-thread machine (measured best 0.60, median 0.64; 1.05 s before M26), or (b) keep 0.6 s and add a task for what would meet it (cross-unit work on the program's own unit: splitting `main`'s package unit below the 256 KB threshold, which trades run time, or a faster codegen for large functions). Recommendation: (a); the warm-build bar of T4 (<= 0.5 s) is the one users feel on every edit.
 - (decided 2026-11-17: option a, bar <= 0.12 s) 2026-11-17 (T4 acceptance 2, warm fib build <= 0.08 s, not met; see Blockers): measured best 0.114 s, median 0.117 s (T1 whole build 0.16-0.17 s); textproc's warm bar is met (0.467 s). Options: (a) bound the warm fib build at <= 0.12 s, recording that a small program's warm build is the user unit (~0.075 s: shared header ~0.03 s + its code) plus the link (0.03 s); (b) keep 0.08 s and add a task: precompile the runtime part of the shared header (a cached `.gch`, -0.015 s measured), use lld or gold when installed (-0.01 s), and shrink the declarations the header carries (it is 74 KB for a 1 KB program). Recommendation: (a), with (b) queued as a separate idea if small-program build latency matters.
 - (decided 2026-11-17: option a) 2026-11-17 (T5 acceptance 1, run time within 5% and size within 10% of T1): met for 20 of 22 benchmarks. mutexcount +6% by median (within its run-to-run spread; the same lock code built by hand measured -1%); generics file +21.3% while its code grows 4.1% (.text crosses a 4 KB page boundary). Options: (a) accept both, measuring size as `size` text+data rather than file bytes and noisy benchmarks by median of interleaved rounds; (b) keep the bars and chase layout effects. Recommendation: (a).
@@ -45,11 +45,11 @@
 - Wrote 0027, the plan and five tasks; approved.
 
 ### Session 2: 2026-11-16, implementation (T1)
-- Baseline: `go test ./internal/driver -count=1` 143.5 s / 143.9 s wall, 254 s user, 20 s sys (9e336c8, 8 CPUs).
+- Baseline: `go test ./internal/driver -count=1` 143.5 s / 143.9 s wall, 254 s user, 20 s sys (6514492, 8 CPUs).
 - Compile-time table in docs/performance.md; limitations and gbc_vs_rust corrected.
 
 ### Session 3: 2026-11-16, implementation (T2, not finished)
-- Implemented units on branch `m26-t2-units` (10a7d41): all `go test ./...` pass, `make check` green there.
+- Implemented units on branch `m26-t2-units` (6be3973): all `go test ./...` pass, `make check` green there.
 - Size/time bounds not met after three attempts (Blockers); plan change request filed. Master unchanged apart from progress and evidence.
 - Split build of textproc, per unit at -O2: rt 0.50 s, std 0.18, prelude 0.07, unicode/utf8 0.11, strconv 0.16, unicode 0.09, strings 0.17, main 0.36 (serial total ~1.6 s vs 0.96 s one file; T3/T4 would compile them in parallel and cache all but main).
 
@@ -61,14 +61,14 @@
 
 ### Session: 2026-11-16, implementation (T3)
 - Parallel unit compilation (GBC_JOBS / BuildOptions.Jobs, default NumCPU), the runtime unit in three parts, splitting of package units above 256 KB, deterministic compile errors; three new driver tests. make check, sanitize and tsan green.
-- Two maintenance fixes found on the way (progress/maintenance.md): NumGoroutine after Wait (2c341af) and run/sched_sleep's spacing (e76ecb1).
+- Two maintenance fixes found on the way (progress/maintenance.md): NumGoroutine after Wait (d097638) and run/sched_sleep's spacing (6b8551d).
 - Blocked on the cold-build bar (Blockers); plan change request filed.
 
 ### Session: 2026-11-17, planning
 - Decided the T3 plan change request: bar <= 0.65 s (plan Plan changes row; T3 acceptance text revised).
 
 ### Session: 2026-11-17, implementation (T3)
-- Re-measured the cold textproc build against the revised bar on 51a2c79 (15 builds, GBC_JOBS=8): best 0.605 s, median 0.636 s. T3 done.
+- Re-measured the cold textproc build against the revised bar on 41fe8c7 (15 builds, GBC_JOBS=8): best 0.605 s, median 0.636 s. T3 done.
 
 ### Session: 2026-11-17, implementation (T4)
 - Object cache for the rt and stdlib units (`internal/driver/cache.go`), `-x`, `gbc clean -cache`, `GBC_CACHE`, hermetic `TestMain`; stdlib units named after their package so cached objects match fresh ones. Warm textproc 0.467 s (met); warm fib 0.114 s (not met; plan change request); driver tests 262.5 -> 211 s. T4 back to todo pending the decision; the human accepted the times (bar <= 0.12 s), T4 done.

@@ -21,16 +21,16 @@ tasks:
     evidence:
       - "decision needed: human approval of proposals P1-P8 (progress/M53 Readiness report)"
       - "P1-P8 approved by the human 2026-12-04 (progress/M53 Decisions)"
-      - "P1 //gbc:move: commit da0b5d8; run: testdata/gosrc/move_sites.go (TestMoveSites); fail: testdata/translate/fail/move_sites.go, directives_bad.go (TestTranslateFail)"
-      - "P2 split inference: commit 5a4ed87; run: testdata/gosrc/split_sites.go (TestSplitInference, output = go run); fail: testdata/translate/fail/split_bad.go"
-      - "P3 //gbc:drop: commit 5a4ed87; run: testdata/gosrc/drop_sites.go + drop_sites.out (TestDropSites; go run prints the same without the drop lines); fail: testdata/translate/fail/drop_bad.go, closer_bad.go, directives_bad.go; -explain: TestExplainDivergences"
-      - "P4 //gbc:result borrows(x, y): commit 5a4ed87; run: testdata/gosrc/result_borrows_multi.go (TestResultBorrowsMulti: signatures, output = go run, rejected without the directives); fail: result_borrows_bad.go, directives_bad.go"
-      - "P5 //gbc:shared on a variable: commit 76b3304; run: testdata/gosrc/shared_vars.go (TestSharedVars, output = go run); fail: testdata/translate/fail/shared_vars_bad.go, directives_bad.go; -explain: TestExplainDivergences"
+      - "P1 //gbc:move: commit 85e3759; run: testdata/gosrc/move_sites.go (TestMoveSites); fail: testdata/translate/fail/move_sites.go, directives_bad.go (TestTranslateFail)"
+      - "P2 split inference: commit 94ddc2c; run: testdata/gosrc/split_sites.go (TestSplitInference, output = go run); fail: testdata/translate/fail/split_bad.go"
+      - "P3 //gbc:drop: commit 94ddc2c; run: testdata/gosrc/drop_sites.go + drop_sites.out (TestDropSites; go run prints the same without the drop lines); fail: testdata/translate/fail/drop_bad.go, closer_bad.go, directives_bad.go; -explain: TestExplainDivergences"
+      - "P4 //gbc:result borrows(x, y): commit 94ddc2c; run: testdata/gosrc/result_borrows_multi.go (TestResultBorrowsMulti: signatures, output = go run, rejected without the directives); fail: result_borrows_bad.go, directives_bad.go"
+      - "P5 //gbc:shared on a variable: commit 29e1239; run: testdata/gosrc/shared_vars.go (TestSharedVars, output = go run); fail: testdata/translate/fail/shared_vars_bad.go, directives_bad.go; -explain: TestExplainDivergences"
       - "P6 rwmutex: no directive (human, 0042: no rwmutex for now); rwmutex fixtures stay gbc-tagged"
-      - "tests: go test ./internal/gosrc ./internal/translate ./internal/directive -count=1: ok (before 5a4ed87 and before 76b3304); gofmt -l empty; go vet ./... clean"
+      - "tests: go test ./internal/gosrc ./internal/translate ./internal/directive -count=1: ok (before 94ddc2c and before 29e1239); gofmt -l empty; go vet ./... clean"
       - "decision needed (progress/M53 Blockers): P4 named lifetimes (//gbc:borrows k v) cannot give independent lifetimes: the borrow checker tracks a struct's lifetimes together (0008 unresolved question 'per-field precision'); translator side drafted, not committed"
       - "P4 named lifetimes: decided by the human 2026-12-04 (progress/M53 Decisions): out of M53 (plan change), queued as M55-per-field-lifetimes with the translator draft; fixtures needing them stay gbc-tagged"
-      - "make check: green at a973aab (2026-12-04), which contains da0b5d8, 5a4ed87 and 76b3304 (milestone-wide run for these translator-only changes, AGENTS.md batching)"
+      - "make check: green at 8899f13 (2026-12-04), which contains 85e3759, 94ddc2c and 29e1239 (milestone-wide run for these translator-only changes, AGENTS.md batching)"
   - id: T3
     description: "Standard library conversion, wave 1: packages whose GBC source maps cleanly to Go + directives (proposal: `strings`, `strconv`, `unicode`, `cmp`, `slices`, `maps`, `sort`). Each converted package passes its differential tests and builds with Go."
     deps: [T1]
@@ -43,11 +43,11 @@ tasks:
     evidence:
       - "decision needed (progress/M53 Blockers): how a converted (Go-syntax) standard-library package is compiled"
       - "decided by the human 2026-12-04: pre-lowered (progress/M53 Decisions)"
-      - "mechanism (85c7f13, 2db6818): Go sources in stdlib/gosrc/<path>; go run ./stdlib/lower writes stdlib/_src/<path>; TestLoweredCurrent (stdlib/lower) checks the checked-in lowering is current: PASS"
-      - "per-package evidence: cmp (85c7f13; TestStdDifferentialCmp new), unicode/utf8 + unicode (2db6818; TestStdDifferentialStrings covers both), strconv (2db6818; TestStdDifferentialStrconv, TestStdDifferentialErrors, TestStdDifferentialFmt), strings (2db6818; TestStdDifferentialStrings, TestStdDifferentialIterators), slices and sort (2db6818; TestStdDifferentialSort, TestStdDifferentialIterators): all PASS; exported signatures identical to the GBC originals (scripted comparison, modulo parameter grouping)"
+      - "mechanism (465bbc3, ca5a5e0): Go sources in stdlib/gosrc/<path>; go run ./stdlib/lower writes stdlib/_src/<path>; TestLoweredCurrent (stdlib/lower) checks the checked-in lowering is current: PASS"
+      - "per-package evidence: cmp (465bbc3; TestStdDifferentialCmp new), unicode/utf8 + unicode (ca5a5e0; TestStdDifferentialStrings covers both), strconv (ca5a5e0; TestStdDifferentialStrconv, TestStdDifferentialErrors, TestStdDifferentialFmt), strings (ca5a5e0; TestStdDifferentialStrings, TestStdDifferentialIterators), slices and sort (ca5a5e0; TestStdDifferentialSort, TestStdDifferentialIterators): all PASS; exported signatures identical to the GBC originals (scripted comparison, modulo parameter grouping)"
       - "maps not converted: 8 of its 9 functions lend ref[V] or are copyable variants, which Go cannot spell (plan change request in progress/M53)"
       - "`go vet` on the converted sources: go vet ./... (includes ./stdlib/gosrc/...): clean"
-      - "make check at 2db6818: green (rc=0, 2026-12-04); make sanitize RUN='TestStdDifferential|TestRunFixtures/(strings|strconv|sort|slices|unicode|utf8|generics|fmt)': ok"
+      - "make check at ca5a5e0: green (rc=0, 2026-12-04); make sanitize RUN='TestStdDifferential|TestRunFixtures/(strings|strconv|sort|slices|unicode|utf8|generics|fmt)': ok"
   - id: T4
     description: "Standard library conversion, wave 2: `bufio`, `io`, `os`, `path`, `time`, `context`, `embed`, `syscall`. Functions that need GBC syntax move to `gbc`-tagged files with Go twins."
     deps: [T3]
@@ -57,13 +57,13 @@ tasks:
     owner: agent
     since: 2026-12-04
     evidence:
-      - "converted (lowered by go run ./stdlib/lower; TestLoweredCurrent PASS): io, path, path/filepath, syscall (a973aab), embed (361ed0b), time (c26edfd), os (9873b1e, from worktree agent commit 499ecfa)"
+      - "converted (lowered by go run ./stdlib/lower; TestLoweredCurrent PASS): io, path, path/filepath, syscall (8899f13), embed (0690515), time (031d376), os (c7ea103, from worktree agent commit e568c45)"
       - "GBC-only parts in gbc-tagged files: filepath.WalkDir (callback borrowing the path), syscall/time/os externs (Go twins panic), embed.newFS (moves strings in), time's rwmutex zone table (Go twin with sync.RWMutex) and timers/tickers/AfterFunc, os Signal/Interrupt/Kill (cloneable) with signum and Process.signal"
       - "stay GBC (approved plan change 2026-12-04): context, bufio; os/exec and os/signal not converted (signal: mutex[state], cloned channel handles, owning closure; exec: moves out of fields, switches on borrowed interfaces)"
       - "exported signatures identical to the GBC originals (scripted comparison per package); unexported helpers changed: time's dayNames/monthNames return owning closures, durationError/newParseError message ref, findZone view; os's le64/statInfo/dirEntries view[byte]"
-      - "supporting changes: io/fs, path, path/filepath added to the translator's summarized packages (stdsig.go); maintenance fix 2aaef2b (mutex[T] of an unexported T in C headers, testdata/pkgs/run/privmutex)"
+      - "supporting changes: io/fs, path, path/filepath added to the translator's summarized packages (stdsig.go); maintenance fix 28e5f6d (mutex[T] of an unexported T in C headers, testdata/pkgs/run/privmutex)"
       - "tests: TestStdDifferential* (IO, Path, IOTest, FSTest, Zones, Format, ...) and TestRunFixtures (embed, std_time, time_, context, os_, std_os, exec_, signal_, files, filepath, syscall) PASS; Errno dynamic type probe equal to the old compiler and Go"
-      - "make check: green at a973aab and at 9873b1e (rc=0, 2026-12-04); make sanitize RUN='TestStdDifferential|TestPkgRunFixtures|TestRunFixtures/(embed|std_time|time_|context|os_|std_os|files|filepath|syscall|exec_|signal_|cleanup)' at 9873b1e: ok"
+      - "make check: green at 8899f13 and at c7ea103 (rc=0, 2026-12-04); make sanitize RUN='TestStdDifferential|TestPkgRunFixtures|TestRunFixtures/(embed|std_time|time_|context|os_|std_os|files|filepath|syscall|exec_|signal_|cleanup)' at c7ea103: ok"
   - id: T5
     description: "Runtime-facing packages (`runtime`, `sync`, channels, externs): decide per package (likely stay GBC syntax as `gbc`-tagged internal files)."
     deps: [T4]
@@ -73,9 +73,9 @@ tasks:
     owner: agent
     since: 2026-12-04
     evidence:
-      - "decision and inventory: docs/design/0014-stdlib.md, table of runtime-facing packages (e1abd18): math and runtime converted to Go with externs in gbc-tagged extern_gbc.go (Go twins call Go's math or panic); syscall/time/os externs gbc-tagged (T4); fmt, errors, sync, sync/atomic, iter are compiler built-ins with no source to convert; channels/goroutines/select are language; testing, testing/fstest, testing/iotest stay GBC while M52 changes them (revisit at M52 close-out); maps, context, bufio, os/exec, os/signal, io/fs stay GBC"
+      - "decision and inventory: docs/design/0014-stdlib.md, table of runtime-facing packages (0197478): math and runtime converted to Go with externs in gbc-tagged extern_gbc.go (Go twins call Go's math or panic); syscall/time/os externs gbc-tagged (T4); fmt, errors, sync, sync/atomic, iter are compiler built-ins with no source to convert; channels/goroutines/select are language; testing, testing/fstest, testing/iotest stay GBC while M52 changes them (revisit at M52 close-out); maps, context, bufio, os/exec, os/signal, io/fs stay GBC"
       - "exported signatures of math and runtime identical to the GBC originals; TestLoweredCurrent PASS; TestRunFixtures/(sched_gosched|std_math|std_strconv|std_sort) and TestStdDifferential PASS"
-      - "make check at 612a192: green (rc=0, 2026-12-04); make sanitize RUN='TestStdDifferential|TestRunFixtures/(std_math|sched_gosched|std_strconv|testing)' at 612a192: ok"
+      - "make check at 751e8f7: green (rc=0, 2026-12-04); make sanitize RUN='TestStdDifferential|TestRunFixtures/(std_math|sched_gosched|std_strconv|testing)' at 751e8f7: ok"
   - id: T6
     description: "Convert the fixtures to Go + directives: run, fail (every `// ERROR` line re-anchored to the Go line and directive), sched, pkgs. The 39 `// gocompat` fixtures switch from the GBC path to the Go path here (until now read as GBC, M47 review)."
     deps: [T2]
@@ -87,13 +87,13 @@ tasks:
     owner: agent
     since: 2026-12-04
     evidence:
-      - "harness (3043ca4, 4f5a812, e4fd2af): every run, fail, sched and pkgs fixture compiles as gbc run/check do (gosrc.Compile, language detected, no GBC fallback for Go syntax); testdata/gbcsyntax (P7) compiled with -lang gbc, every file //go:build gbc; TestGoStillBuilds builds every Go fixture and pkgs module with //gbc: lines with go vet/go build"
+      - "harness (19cb557, ced524f, e28ad4b): every run, fail, sched and pkgs fixture compiles as gbc run/check do (gosrc.Compile, language detected, no GBC fallback for Go syntax); testdata/gbcsyntax (P7) compiled with -lang gbc, every file //go:build gbc; TestGoStillBuilds builds every Go fixture and pkgs module with //gbc: lines with go vet/go build"
       - "converted (waves 1, 2a, 2b): run 46 + 72 to Go (119 of 149 in testdata/run, 79 gocompat, the 39 earlier // gocompat fixtures now on the Go path), all 5 sched, 8 of 10 pkgs run modules + the lib, fail: 12 + 23 converted whole + 17 split (Go part in testdata/fail, GBC-syntax rule part in gbcsyntax/fail/NAME_gbc.go), libfail and 1 pkgs fail module in Go"
       - "stay GBC with reasons (0040 'Fixtures in Go (M53 T6)'; docs/limitations.md): 30 run, 65 fail files, 6 pkgs fail modules in testdata/gbcsyntax (GBC-syntax rules, rwmutex, guards held across statements, function types with borrowed parameters, consuming value receivers, borrows on generics, two lifetimes (M55), ...); multi_value_args_drop, pkgs/run/globals, pkgs/run/ownership still GBC syntax in place (translator gaps / no GBC-syntax pkgs harness)"
       - "fixture counts unchanged: 149 run, 5 sched, 10 pkgs run + 1 lib, 756 fail annotations (categories: type 298, borrow 132, move 91, unsupported 85, lifetime 69, mutability 44, send 23, init 11, translate 3), 56 pkgs annotations; fail files 100 -> 118 because 17 fixtures were split and errors_global separated (annotations conserved)"
-      - "the same errors at the same lines: every annotation keeps its statement, category (checker's category kept as Diagnostic.Cause, d00bf27) and message substring; 5 exceptions documented in 0040 (3 now the translator's own rejection, 2 send messages naming the Go form's type); no error moved to a directive line; none needed go/types' wording (go/types-first errors went to gbcsyntax); //gbc:move added at 80 sites"
-      - "translator fixes on the way (progress/maintenance.md): 0480ef5, 0d4262b, c11731a, d2fe5f7, 4c595b2, d540b64, 3ea79de, 90f2cf2, e8b3f2b, ef5329e"
-      - "make check at 9249ed2: green (rc=0, 2026-12-04; driver 616s); make sanitize RUN='TestRunFixtures|TestPkgRunFixtures|TestGBCSyntaxRun': ok; make tsan RUN='TestRunFixtures/(conc_|sync_|sched_|shared_|chan|select|go_)|TestSched(Stress|BlockingRead|BlockingFIFO|IdleFlush)': ok"
+      - "the same errors at the same lines: every annotation keeps its statement, category (checker's category kept as Diagnostic.Cause, 4917fc3) and message substring; 5 exceptions documented in 0040 (3 now the translator's own rejection, 2 send messages naming the Go form's type); no error moved to a directive line; none needed go/types' wording (go/types-first errors went to gbcsyntax); //gbc:move added at 80 sites"
+      - "translator fixes on the way (progress/maintenance.md): 494ad0f, df1688c, 82658b1, 9fa49b4, 34818bd, 3b20305, 924fba7, b2e516c, 2041b04, d269b1c"
+      - "make check at 24124e2: green (rc=0, 2026-12-04; driver 616s); make sanitize RUN='TestRunFixtures|TestPkgRunFixtures|TestGBCSyntaxRun': ok; make tsan RUN='TestRunFixtures/(conc_|sync_|sched_|shared_|chan|select|go_)|TestSched(Stress|BlockingRead|BlockingFIFO|IdleFlush)': ok"
   - id: T7
     description: "Deprecate, then reject untagged GBC syntax (review: warning first). Step 1: a warning pointing to `//go:build gbc` or the replacing directive, silenced by `-gbc-syntax`. Step 2 (a later task or milestone, human's call): the warning becomes an error."
     deps: [T3, T4, T5, T6]
@@ -103,11 +103,11 @@ tasks:
     owner: agent
     since: 2026-12-04
     evidence:
-      - "warning (step 1, c06d85d): a root-package file with GBC syntax outside a //go:build gbc file compiles with one warning[gbc-syntax] per file at its first GBC-only construct (translate.GBCSyntaxUses), pointing to //gbc: directives or a gbc-tagged twin; gbc check/build/run/emit-c/ir, -lang=auto and -lang=gbc; TestGBCSyntaxWarning (internal/gosrc): warning per file in file order (ref, &literal, mut), with and without -lang=gbc"
+      - "warning (step 1, 9fe8e08): a root-package file with GBC syntax outside a //go:build gbc file compiles with one warning[gbc-syntax] per file at its first GBC-only construct (translate.GBCSyntaxUses), pointing to //gbc: directives or a gbc-tagged twin; gbc check/build/run/emit-c/ir, -lang=auto and -lang=gbc; TestGBCSyntaxWarning (internal/gosrc): warning per file in file order (ref, &literal, mut), with and without -lang=gbc"
       - "silenced warning: -gbc-syntax (TestGBCSyntaxWarning); none for a gbc-tagged file, for Go input with a gbc-tagged twin (testdata/gosrc/detect/mixed), or for GBC input in plain Go syntax; bench/run.sh and bench/translate.sh pass -gbc-syntax"
-      - "(step 2) error (215784c): with -strict the deprecation is an error[gbc-syntax] and the build fails; -gbc-syntax still allows it; TestGBCSyntaxStrict (internal/gosrc); the default stays a warning (human, 2026-12-04: keep the error opt-in until the directive gaps close; making it the default is a later milestone); make check at 215784c: green (rc=0, 2026-12-04)"
+      - "(step 2) error (7f91bc3): with -strict the deprecation is an error[gbc-syntax] and the build fails; -gbc-syntax still allows it; TestGBCSyntaxStrict (internal/gosrc); the default stays a warning (human, 2026-12-04: keep the error opt-in until the directive gaps close; making it the default is a later milestone); make check at 7f91bc3: green (rc=0, 2026-12-04)"
       - "docs: 0040 'Untagged GBC syntax is deprecated (M53 T7, step 1)', README, docs/limitations.md (root package only; not yet an error), docs/testing.md"
-      - "make check at c06d85d: green (rc=0, 2026-12-04)"
+      - "make check at 9fe8e08: green (rc=0, 2026-12-04)"
   - id: T8
     description: "Docs rewrite. README, gbc_vs_go.md, gbc_vs_rust.md, 0001 and the design docs' examples shown as Go + directives; GBC syntax documented only as the escape-hatch dialect."
     deps: [T7]
@@ -117,7 +117,7 @@ tasks:
     owner: agent
     since: 2026-12-04
     evidence:
-      - "user-facing docs in Go + directives (worktree agent, 73e1964 directives.md, 5f44a36 README, 28b2e6e gbc_vs_go.md, c0284f7 gbc_vs_rust.md, e4053d4 0001): every example a user writes is Go with //gbc: directives; GBC shown only as labelled inferred output (gbc translate -emit-gbc, -explain) or in one escape-hatch section (gbc-tagged file beside a !gbc twin, the cases no directive expresses, the deprecation warning); docs/directives.md has every directive with an example; 59 examples verified against gbc (and go run where compared): 0 failed"
-      - "design docs 0002-0042 (worktree agent, cherry-picked 11 commits up to f9f274e): user-code examples as Go + directives, inferred GBC labelled, constructs without a Go form kept as labelled escape-hatch dialect with a pointer to docs/limitations.md; 99 examples verified: 0 failed; 0002, 0016, 0017, 0025, 0027, 0031, 0041 unchanged (internals, or already Go beside its translation)"
-      - "bugs found verifying the docs: fixed d2025ec (//gbc:closer on a one-line struct), 8a61038 (gbc build . output name), df3736b + 338581a (escaping closures and goroutine literals copied captured variables Go shares: now rejected, was a silent miscompilation), 3b44a29 + a6866c2 (gbc -h lists -gbc-syntax; TestUsageListsFlags); the rest listed in docs/limitations.md and progress/maintenance.md"
-      - "make check at ae040d5: green (rc=0, 2026-12-04); make sanitize RUN='TestRunFixtures|TestPkgRunFixtures' and make tsan RUN='TestRunFixtures/(conc_|sync_|sched_|shared_|chan|select|go_)' at ae040d5: ok; make check at 9209091: green (rc=0, 2026-12-04)"
+      - "user-facing docs in Go + directives (worktree agent, bcdee11 directives.md, 20c74b4 README, 7ffa260 gbc_vs_go.md, 4b2d843 gbc_vs_rust.md, c7c06eb 0001): every example a user writes is Go with //gbc: directives; GBC shown only as labelled inferred output (gbc translate -emit-gbc, -explain) or in one escape-hatch section (gbc-tagged file beside a !gbc twin, the cases no directive expresses, the deprecation warning); docs/directives.md has every directive with an example; 59 examples verified against gbc (and go run where compared): 0 failed"
+      - "design docs 0002-0042 (worktree agent, cherry-picked 11 commits up to 999ad2d): user-code examples as Go + directives, inferred GBC labelled, constructs without a Go form kept as labelled escape-hatch dialect with a pointer to docs/limitations.md; 99 examples verified: 0 failed; 0002, 0016, 0017, 0025, 0027, 0031, 0041 unchanged (internals, or already Go beside its translation)"
+      - "bugs found verifying the docs: fixed ac2add7 (//gbc:closer on a one-line struct), e2473b7 (gbc build . output name), f6decc6 + 50453cc (escaping closures and goroutine literals copied captured variables Go shares: now rejected, was a silent miscompilation), 83e9678 + 0567a6a (gbc -h lists -gbc-syntax; TestUsageListsFlags); the rest listed in docs/limitations.md and progress/maintenance.md"
+      - "make check at f42c27a: green (rc=0, 2026-12-04); make sanitize RUN='TestRunFixtures|TestPkgRunFixtures' and make tsan RUN='TestRunFixtures/(conc_|sync_|sched_|shared_|chan|select|go_)' at f42c27a: ok; make check at 9209091: green (rc=0, 2026-12-04)"

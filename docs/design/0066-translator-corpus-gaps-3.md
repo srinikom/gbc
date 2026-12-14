@@ -16,7 +16,7 @@ order).
 The Wave 1-3 plans (M64, M65, M70, M71, M72, M86, M87, M88, M89, M90)
 recorded translator and library bugs they worked around instead of
 fixing ("bugs found, not fixed" in their progress files, "Follow-ups"
-in their retrospectives). The corpus re-run on main 6c5a97a
+in their retrospectives). The corpus re-run on main 8891e8c
 (`GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1`, 1255 distinct error lines, 717
 in package code) shows which of them block corpus packages:
 `x/mod/sumdb/dirhash` (a range over `[]*zip.File`, an `append` of

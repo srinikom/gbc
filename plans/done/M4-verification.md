@@ -18,5 +18,5 @@ cross-check, fuzzing, mutation tests and a GC-free dependency test.
 
 ---
 ## Retrospective
-- **Shipped:** `TestRunFixtures`, `TestFailFixtures`, `TestGoCompat`, `FuzzCompile`, `TestMutations`, `TestNoGCDependencies` (`d7284df`, `15c4239`).
+- **Shipped:** `TestRunFixtures`, `TestFailFixtures`, `TestGoCompat`, `FuzzCompile`, `TestMutations`, `TestNoGCDependencies` (`20087ae`, `ad04c5b`).
 - **Surprises (fuzzing):** stack overflow on self-containing struct types; no diagnostic when calling a struct field.

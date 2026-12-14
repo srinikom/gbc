@@ -13,7 +13,7 @@ tasks:
       - "testdata/fail/generics_lifetimes_types.go: 8 annotations: lifetimes before type parameters (type and func) -> 'lifetime parameters must follow type parameters'; Iter[int, a, a] -> 'Iter has 1 lifetime parameter(s), got 2'; Iter[ref[int]] and Iter[view[int]] -> 'type arguments must be owned types'; duplicate names, undefined lifetime, receiver arity; TestFailFixtures/generics_lifetimes_types PASS"
       - "'cannot have both type parameters and lifetime parameters' removed from internal/types/generics.go; its annotations in fail/generics_types.go and fail/lifetime_annots_types.go removed (those declarations now compile); run/gocompat generics fixtures and their goldens unchanged (TestRunFixtures/generics*, TestGoCompat/generics PASS)"
       - "probe: Iter[T any, a lifetime] with Next() (ref[T, a], bool) and Larger[T cmp.Ordered, a lifetime] compile and run (fixtures in T2)"
-      - "make check green; commit d5124c1"
+      - "make check green; commit 01c4106"
   - id: T2
     description: "Borrow checking of generic borrowing code: archetype instances with lifetime origins, borrowing generic structs under 0008's rules (0026 decision 4)"
     deps: [T1]
@@ -27,8 +27,8 @@ tasks:
       - "testdata/run/generics_borrow.go: Iter[int] yields first/second/third still in use after advancing; Iter[Word] over Drop elements; Larger(&n, &m) then m = 20 accepted (result borrows only x); Tally[K comparable, a lifetime] with Drop writing through mut[Log, a], one block per tally; golden records the Drop lines; TestRunFixtures/generics_borrow PASS, also with GBC_SANITIZE=1 -count=1"
       - "testdata/fail/generics_borrow.go: Reset storing an elided view into a[T, a] field and Pick returning y each reported once at the definition although Iter and Pick have two instances (int and string); gbc check prints each of the two errors exactly once (lines 15 and 20); xs does not live long enough; ys reassigned while borrowed"
       - "testdata/fail/generics_borrow_types.go: borrowing generic structs in a slice, map, box (&Iter[string]{...}) and channel; ref[Iter[T, a], a] field (one level of borrowing)"
-      - "found and fixed separately: &S{...} of a borrowing struct was accepted (use-after-free under ASan): commit 00afdbd, fail/borrow_box_lit.go, progress/maintenance.md"
-      - "make check green; commit 3b59990"
+      - "found and fixed separately: &S{...} of a borrowing struct was accepted (use-after-free under ASan): commit 223dbf2, fail/borrow_box_lit.go, progress/maintenance.md"
+      - "make check green; commit f18ea5c"
   - id: T3
     description: "Constraints that refer to type parameters: type-set terms (~[]E, ~map[K]V), methods mentioning them, instantiated generic interfaces, core-type inference (0026 decisions 5 and 6)"
     deps: []
@@ -44,7 +44,7 @@ tasks:
       - "testdata/run/generics_constraints_gbc.go (not Go-compatible: GBC strings are not Copy, so Go's Max returning s[0] and Min(a, b T) moving a cannot be written as in Go): Max[S ~[]E, E cmp.Ordered](s ref[S]) E with clone, Min[T Lesser[T]](a, b ref[T]) ref[T], Largest[S ~[]E, E cmp.Ordered, a lifetime]; output identical to a hand-written Go twin (scratch twin.go, diff empty)"
       - "testdata/fail/generics_constraints.go: 8 annotations: []int does not satisfy ~[]E (explicit Sum[[]int, float64]), string does not satisfy Number, cannot infer E (Sum(5)), P does not satisfy Lesser[T], cannot infer S, operator + not defined on E, s.Len undefined on S, Wrap calling Sum with E any: E does not satisfy Number (implication)"
       - "SumBoth[S ~[]E, E Number] calling Sum with archetype arguments checks by implication (run fixture)"
-      - "generics_types.go's 'constraints that refer to type parameters' annotation removed (SelfRef now compiles); make check green; commit 911d52e"
+      - "generics_types.go's 'constraints that refer to type parameters' annotation removed (SelfRef now compiles); make check green; commit dd6d30e"
   - id: T4
     description: "Translator: generic Go structs that borrow become borrowing generic structs (lifts 0025's generic-struct rejection); constraints using type parameters pass through"
     deps: [T2, T3]
@@ -56,10 +56,10 @@ tasks:
     owner: agent
     since: 2026-11-16
     evidence:
-      - "cross-plan dependency met: M23 T1 done (45a2faf)"
+      - "cross-plan dependency met: M23 T1 done (d27abc6)"
       - "testdata/translate/generic_iter.go -> generic_iter.gbc.golden: type Iter[T any, a lifetime] struct{ s view[T, a] }, func (it mut[Iter[T, a]]) Next() (ref[T, a], bool), Rest() view[T, a]; IsSorted[S ~[]E, E cmp.Ordered](s ref[S]) keeps its constraints; translates without flags; TestTranslateRun/generic_iter PASS (matches go run), also with GBC_SANITIZE=1 -count=1"
       - "the Gen[T] case removed from testdata/translate/fail/borrowing.go (12 annotations remain); TestTranslateFail PASS"
-      - "make check green; commit b08aa8e"
+      - "make check green; commit 1350d25"
   - id: T5
     description: "Performance tracking, docs, fuzzing"
     deps: [T1, T2, T3, T4]
@@ -71,8 +71,8 @@ tasks:
     owner: agent
     since: 2026-11-16
     evidence:
-      - "against the M23 compiler (3e94c75, temporary worktree): bench/generics.go emit-c output identical; binary 39432 bytes both; run 0.64-0.67 s both (5 runs each); emit-c over the 100 M23 fixtures ~0.70 s both; BenchmarkCompile 1.28-1.32 s/op (M23, 100 fixtures) vs 1.24-1.36 s/op (M24, 103 fixtures), 10x3 runs; recorded in docs/performance.md"
+      - "against the M23 compiler (d6b924d, temporary worktree): bench/generics.go emit-c output identical; binary 39432 bytes both; run 0.64-0.67 s both (5 runs each); emit-c over the 100 M23 fixtures ~0.70 s both; BenchmarkCompile 1.28-1.32 s/op (M23, 100 fixtures) vs 1.24-1.36 s/op (M24, 103 fixtures), 10x3 runs; recorded in docs/performance.md"
       - "0023 (example and limitations), 0026 (Status: implemented, implementation notes, Tests), docs/limitations.md, gbc_vs_go.md (Generics section and porting table), gbc_vs_rust.md updated"
       - "make fuzz FUZZTIME=120s: PASS (1714423 execs)"
       - "make sanitize: new fixtures pass; 2 failures, both the known intermittent 96-byte LeakSanitizer report in conc_abort/user and conc_goroutine_panic/user (pre-existing, seen in M22; no generics involved); those two plus generics* re-run alone 6/6 PASS with GBC_SANITIZE=1"
-      - "make check green; commit 8471f8f"
+      - "make check green; commit 29eed90"

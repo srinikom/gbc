@@ -27,4 +27,4 @@ and invalidation on growth.
 ## Retrospective
 - **Shipped:** types, `s[a:b]` / `mut(s[a:b])` borrows with run-time bounds checks, coercions (mutview→view, ref/mut of slice→view), implicit mutview reborrows, `copy`, `clone(view)`, range/len/index/fmt on views.
 - **Evidence:** 2 run and 2 fail fixtures (34 annotations); mergesort benchmark with a Go twin in `bench/go/`; sanitizer and fuzz runs clean.
-- Commits: `c1d2ef4` (proposal), `6fbdb95`, `ca557db`.
+- Commits: `706b147` (proposal), `f58f3ab`, `e0ce97a`.

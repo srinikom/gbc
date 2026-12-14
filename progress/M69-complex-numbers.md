@@ -1,7 +1,7 @@
 # Progress: M69-complex-numbers
 
 ## Current State  (rewritten each session)
-**Closed 2026-12-05** (close-out under the human's delegation): full test suite green at d54fcd5; plan in plans/done/ with a retrospective.
+**Closed 2026-12-05** (close-out under the human's delegation): full test suite green at d5468b9; plan in plans/done/ with a retrospective.
 
 - Plan approved 2026-12-05 under the human's delegation; design 0053 accepted (delegated).
 - T1 done (language core: checker, codegen, runtime; GBC-syntax fixtures).

@@ -27,6 +27,6 @@ embedded interfaces; translator support.
 
 ---
 ## Retrospective
-- **Shipped:** method-table trampolines follow the path; nil boxes panic as in Go; `fmt` `Error`/`String` through promoted methods; `Drop` never promoted. The translator keeps embedding as written (the old flattening pass was removed, `b9ba4e4`).
+- **Shipped:** method-table trampolines follow the path; nil boxes panic as in Go; `fmt` `Error`/`String` through promoted methods; `Drop` never promoted. The translator keeps embedding as written (the old flattening pass was removed, `72e48c1`).
 - **Evidence:** fixtures `embed` (gocompat), `embed_own`, two fail files, translator corpus entry `embed`.
-- Commits: `bf9af92`, `b9ba4e4`, `b99ad2a`.
+- Commits: `def3ca8`, `72e48c1`, `69bdf87`.

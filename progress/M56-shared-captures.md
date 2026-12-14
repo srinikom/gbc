@@ -1,7 +1,7 @@
 # Progress: M56-shared-captures
 
 ## Current State  (rewritten each session)
-- All tasks done: T1 72ca61f (atomics), T2 cd7fc3a (//gbc:shared locked), T3 5eb72df (guard clone bug), T4 (docs, ecosystem). Left for the coordinator: full make check on merge, manifest flips for the backoff/pflag tests (corpus run, M61: tests:blocked:errors-as and tests:blocked:global-mutation), close-out.
+- All tasks done: T1 690edf4 (atomics), T2 cc40136 (//gbc:shared locked), T3 16454fe (guard clone bug), T4 (docs, ecosystem). Left for the coordinator: full make check on merge, manifest flips for the backoff/pflag tests (corpus run, M61: tests:blocked:errors-as and tests:blocked:global-mutation), close-out.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): integers and bools are shared by inference as arc[atomic.T] (no behaviour difference, so no directive); other Copy types need //gbc:shared and lower to arc[mutex[T]] locked per statement (class 2, listed by -explain).

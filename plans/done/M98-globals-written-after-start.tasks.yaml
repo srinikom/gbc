@@ -20,7 +20,7 @@ tasks:
       - "make fmt-check, go vet ./..., genroadmap -check: ok; go test ./internal/translate -parallel 6 -timeout 60m: ok except the new fixture's then-missing goldens (report, corpus .out), regenerated and re-run ok; go test ./stdlib/lower ./internal/gotest: ok"
       - "google/uuid v1.6.0 scratch copy (tests removed), gbc check: 7 errors, all of 0074 Motivation's helper/rander kind: node.go:36, node.go:64, version1.go:38, version6.go:50 (nodeMu is locked here and this call may lock it again), node_net.go:22 interfaces, time.go:63 clockSeq, uuid.go:321 rander (modified after initialization); the defer-first errors are gone"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
-      - "full make check: green at e5bda862 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 6221s; log gbc_lanes/coordcheck-e5bda862.log)"
+      - "full make check: green at e2e2e1b6 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 6221s; log gbc_lanes/coordcheck-e2e2e1b6.log)"
   - id: T2
     description: "0074 decision 2: //gbc:locked mu on package-level functions for a package-level mutex, inferred for unexported functions used only by direct calls inside lock regions of mu or other locked helpers (greatest fixed point); variables written in locked helpers join mu's guarded set (uuid's interfaces, clockSeq, lasttime, lastV7time)"
     deps: [T1]
@@ -44,7 +44,7 @@ tasks:
       - "google/uuid v1.6.0 scratch copy (tests removed), gbc check: 1 error left, uuid.go:321 rander (modified after initialization), as expected"
       - "make fmt-check, go vet ./..., genroadmap -check: ok; go test ./internal/translate -parallel 6 -timeout 60m: ok after two fixture updates (translate/fail/held_locks.go: count, called inside and outside logMu regions, is now reported at its outside call with the new message; a new exported Count() called inside the region keeps the old message; locked_pkg_exported_bad.go expectation matches the directive validator wording), re-run ok; go test ./stdlib/lower ./internal/gotest ./internal/directive: ok"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
-      - "full make check: green at e5bda862 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 6221s; log gbc_lanes/coordcheck-e5bda862.log)"
+      - "full make check: green at e2e2e1b6 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 6221s; log gbc_lanes/coordcheck-e2e2e1b6.log)"
   - id: T3
     description: "0074 decision 3 (B), the human 2026-12-09: owned interface types nested in a package-level variable's type (mutex[I], rwmutex[I], []I, map[K]I, structs) are accepted in every package, as in the standard library; borrowed interfaces stay rejected"
     deps: []
@@ -66,7 +66,7 @@ tasks:
       - "docs/design/0013 amended (Types rule and Unresolved questions)"
       - "make fmt-check, go vet ./..., genroadmap -check: ok; go test ./internal/types ./internal/translate (-parallel 6 -timeout 60m) ./stdlib/lower ./internal/gotest: ok; go test ./internal/driver -run 'TestGBCSyntax|TestPkgFailFixtures|TestTranslateFail': ok"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
-      - "full make check: green at e5bda862 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 6221s; log gbc_lanes/coordcheck-e5bda862.log)"
+      - "full make check: green at e2e2e1b6 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 6221s; log gbc_lanes/coordcheck-e2e2e1b6.log)"
   - id: T4
     description: "0074 decision 4 (B), the human 2026-12-09: an unexported package-level variable written after initialization only by functions of its package, of a Send type, whose address does not escape and whose borrows do not outlive a statement, becomes a mutex[T] (rwmutex[T] when every non-write use is shared) global with every access outside a lock region locked for the statement (xtime.clock, uuid.rander, function-typed hooks such as uuid's timeNow)"
     deps: [T2, T3]
@@ -90,7 +90,7 @@ tasks:
       - "corpus: GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/github.com_(google_uuid|samber_lo)$' -count=1 -v: lo/internal/xtime blocked:global-mutation -> ok; samber/lo blocked:global-mutation -> blocked:translate (all its errors in golang.org/x/text v0.22.0, no plan); lo/it blocked:global-mutation -> blocked:translate (//gbc:param suggestions in it/seq.go, then x/text); google/uuid blocked:translate -> needs-hints (5 //gbc:clone sub-slice returns; next null.go jsonNull, then net.Interfaces, M99); ecosystem/manifest.txt edited by hand for these four lines (partial run)"
       - "make fmt-check, go vet ./..., genroadmap -check: ok; go test ./internal/types ./internal/directive ./stdlib/lower ./internal/gotest: ok; go test ./internal/driver -run 'TestGBCSyntax|TestFailFixtures|TestPkgFailFixtures|TestPkgRunFixtures/hookglobals$|TestGoCompat/pkgs/hookglobals$|TestPkgLibFixtures|TestRunFixtures/flag_usage|TestRunFixtures/rand_reader_copy$|TestRunFixtures/global_iface_mutex$': ok; go test ./internal/translate -parallel 6 -timeout 60m: ok (after the freshName change; the first run failed TestBottomUp on hookglobals, fixed); go test ./internal/gosrc: ok; go test ./internal/driver -run 'TestPkgRunFixtures|TestPkgFailFixtures|TestPkgLibFixtures|TestGoCompat/pkgs' re-run after the freshName change: ok"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
-      - "full make check: green at e5bda862 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 6221s; log gbc_lanes/coordcheck-e5bda862.log)"
+      - "full make check: green at e2e2e1b6 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 6221s; log gbc_lanes/coordcheck-e2e2e1b6.log)"
   - id: T5
     description: "0074 decision 5 (a), delegated 2026-12-09: crypto/rand.Reader read where an owned value is needed (a package-level initializer, an assignment) is a fresh equivalent reader; a library annotation names such stateless singletons"
     deps: []
@@ -112,7 +112,7 @@ tasks:
       - "docs/limitations.md (crypto/rand: a copy of Reader is a fresh reader, identity differs), docs/design/0014 crypto/rand row (NewReader), go run ./scripts/stdcov (docs/stdlib-coverage.md refreshed: crypto/rand 1 GBC extra)"
       - "make fmt-check, go vet ./..., genroadmap -check: ok; go test ./internal/types ./internal/translate (-parallel 6 -timeout 60m) ./stdlib/... ./internal/gotest: ok; go test ./internal/driver -run 'TestGBCSyntax|TestStdDifferential.*Rand|TestNoGCDependencies|TestRunFixtures/crypto_rand': ok"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
-      - "full make check: green at e5bda862 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 6221s; log gbc_lanes/coordcheck-e5bda862.log)"
+      - "full make check: green at e2e2e1b6 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 6221s; log gbc_lanes/coordcheck-e2e2e1b6.log)"
   - id: T6
     description: "0074 decision 7 (bug): 0055 decision 4's 'no other initializer reads the variable' counts only initializers of the variable's own package (yaml.v3's resolveTable/longTags/shortTags rejected when an importing package's global initializer reaches them)"
     deps: []
@@ -130,7 +130,7 @@ tasks:
       - "gopkg.in/yaml.v3 v3.0.1 scratch copy (tests removed) alone: 33 errors, none in resolve.go, before and after; through an importing scratch module (var runE func() error = run, run calls yaml.Unmarshal; replace to the scratch copy): before 27 errors including resolve.go:36:7 resolveTable, 88:26 longTags, 90:3 shortTags; after 23, none in resolve.go. github.com/jaypipes/ghw/cmd/ghwc (0074's report) cannot be re-run here: cobra is not in the module cache"
       - "make fmt-check, go vet ./..., genroadmap -check: ok; go test ./internal/translate (-parallel 6 -timeout 60m) ./stdlib/lower ./internal/gotest: ok"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
-      - "full make check: green at e5bda862 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 6221s; log gbc_lanes/coordcheck-e5bda862.log)"
+      - "full make check: green at e2e2e1b6 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 6221s; log gbc_lanes/coordcheck-e2e2e1b6.log)"
   - id: T7
     description: "Close the loop: full corpus re-run, ecosystem manifest and docs; full make check"
     deps: [T1, T2, T3, T4, T5, T6]
@@ -144,10 +144,10 @@ tasks:
     owner: "agent (lane f)"
     since: 2026-12-11
     evidence:
-      - "GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$' -count=1 -v -timeout 60m -update-ecosystem on main 0fc37893 (lane f, CC ccache wrapper): ok, ecosystem/manifest.txt rewritten (4 lines beyond T4's hand edit: go-homedir needs-hints -> ok; blackfriday tests blocked:global-mutation -> needs-hints; x/mod/zip tests -> blocked:translate; doublestar tests -> blocked:stdlib:os.DirFS); make ecosystem against it: ok"
+      - "GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$' -count=1 -v -timeout 60m -update-ecosystem on main 82c37219 (lane f, CC ccache wrapper): ok, ecosystem/manifest.txt rewritten (4 lines beyond T4's hand edit: go-homedir needs-hints -> ok; blackfriday tests blocked:global-mutation -> needs-hints; x/mod/zip tests -> blocked:translate; doublestar tests -> blocked:stdlib:os.DirFS); make ecosystem against it: ok"
       - "docs/ecosystem.md 'M98 re-run' section: xtime blocked:global-mutation -> ok; lo and lo/it blocked:global-mutation -> blocked:translate (x/text v0.22.0, no plan; lo/it first needs //gbc:param suggestions); uuid blocked:translate -> needs-hints (then jsonNull in a two-value return, no plan; net.Interfaces, M99); homedir -> ok; the three test columns that moved, each with its next blocker and owner"
       - "docs/design/0074 Status: implemented; 0013 (function-pointer section: amended by 0074 decision 4, function hooks), 0055 decision 4 (own package's initializers, 0074 decision 7), 0047 decision 5 (amended in T2) cross-references; docs/limitations.md in step since T4; docs/testing.md counts recounted (run 306, fail 187 / 623 annotations, gbcsyntax 64 run / 131 fail / 951 annotations, pkgs 19 run / 7 fail with 23 annotations, translate 97, 13 modules)"
       - "progress/M98: the x/text finding, the uuid jsonNull gap, function hooks with captures (follow-up) and package main hooks (M105) recorded for the close-out"
       - "make fmt-check, go vet ./..., genroadmap -check: ok (docs and manifest only in this task)"
       - "full make check: batched (human 2026-12-10), see coordinator batch run; it covers T1-T7"
-      - "full make check: green at e5bda862 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 6221s; log gbc_lanes/coordcheck-e5bda862.log)"
+      - "full make check: green at e2e2e1b6 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 6221s; log gbc_lanes/coordcheck-e2e2e1b6.log)"

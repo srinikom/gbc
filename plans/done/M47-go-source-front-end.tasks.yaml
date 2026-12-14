@@ -10,8 +10,8 @@ tasks:
     owner: agent
     since: 2026-12-02
     evidence:
-      - "rule: translate.DetectLang; recorded in docs/design/0040-go-source-mode.md 'Implementation notes (M47)' (aa0b6ae)"
-      - "fixtures testdata/gosrc/detect/{go,gbc,mixed}; TestDetectLang (16 cases) and TestDetectLangFixtures pass, incl. all 36 testdata/translate inputs detected as Go (aa0b6ae)"
+      - "rule: translate.DetectLang; recorded in docs/design/0040-go-source-mode.md 'Implementation notes (M47)' (b3c73d8)"
+      - "fixtures testdata/gosrc/detect/{go,gbc,mixed}; TestDetectLang (16 cases) and TestDetectLangFixtures pass, incl. all 36 testdata/translate inputs detected as Go (b3c73d8)"
       - "make check green on 2026-12-02 (driver 1398 s, translate 56 s) with this change"
   - id: T2
     description: "Build constraints: one shared file-selection function (go/build/constraint, GOOS/GOARCH suffixes, the gbc tag) used by frontend/load.go, translate/module.go and the translator loader"
@@ -23,8 +23,8 @@ tasks:
     owner: agent
     since: 2026-12-02
     evidence:
-      - "internal/gofiles.List (go/build MatchFile) used by frontend.ParsePaths, frontend.Loader and translate.goFilesIn (a9ffced)"
-      - "testdata/gosrc/constraints: TestList (gofiles) checks the gbc/!gbc pair, os_linux/os_windows, ignore, _test and _ files; TestBuildConstraints (driver) runs it as 'gbc linux gbc' incl. a local import with twins; go run . prints 'go linux go' (a9ffced)"
+      - "internal/gofiles.List (go/build MatchFile) used by frontend.ParsePaths, frontend.Loader and translate.goFilesIn (fe0c190)"
+      - "testdata/gosrc/constraints: TestList (gofiles) checks the gbc/!gbc pair, os_linux/os_windows, ignore, _test and _ files; TestBuildConstraints (driver) runs it as 'gbc linux gbc' incl. a local import with twins; go run . prints 'go linux go' (fe0c190)"
       - "make check green on 2026-12-02 (driver 1461 s, translate 57 s): GBC-syntax inputs unchanged"
   - id: T3
     description: "In-memory translation API returning lowered GBC source per file plus a GBC-to-Go position map; gbc translate uses it"
@@ -36,8 +36,8 @@ tasks:
     owner: agent
     since: 2026-12-02
     evidence:
-      - "translate.Result.Lowered (internal/translate/lowered.go): unformatted output, Go file, output name, package path, GoOffset/GoPosition; Translate fills it, Result.Files unchanged (09894c3)"
-      - "TestLoweredPositionMap (36 translate inputs, with their flags) and TestLoweredMultiPackage (all mod fixtures): every copied byte maps to the same Go byte, inserted text to its anchor, func main lines to the Go declaration line (09894c3)"
+      - "translate.Result.Lowered (internal/translate/lowered.go): unformatted output, Go file, output name, package path, GoOffset/GoPosition; Translate fills it, Result.Files unchanged (6589cef)"
+      - "TestLoweredPositionMap (36 translate inputs, with their flags) and TestLoweredMultiPackage (all mod fixtures): every copied byte maps to the same Go byte, inserted text to its anchor, func main lines to the Go declaration line (6589cef)"
       - "translate goldens unchanged: make check green on 2026-12-02 (translate 36 s)"
   - id: T4
     description: "Driver wiring: gbc check/build/run on Go input type-check, translate in memory and pass the lowered files to the frontend through an overlay"
@@ -49,10 +49,10 @@ tasks:
     owner: agent
     since: 2026-12-02
     evidence:
-      - "internal/gosrc.Compile + frontend.Overlay + driver.CompilePathsOverlay/CheckPathsOverlay; CLI -lang (auto default), -clone/-rc for Go input (d632d4b)"
-      - "TestCompileGoInput: gbc on testdata/translate/basics.go prints go run's output; manual: closures.go, bank.go (-rc) identical too (d632d4b)"
-      - "TestCompileWritesNothing: TMPDIR empty and source directory unchanged after compiling Go input; the translator's check no longer writes a temporary copy (d632d4b)"
-      - "TestCompileLang, TestCompileTranslateErrors, TestCompileFallback (d632d4b)"
+      - "internal/gosrc.Compile + frontend.Overlay + driver.CompilePathsOverlay/CheckPathsOverlay; CLI -lang (auto default), -clone/-rc for Go input (ccec4f3)"
+      - "TestCompileGoInput: gbc on testdata/translate/basics.go prints go run's output; manual: closures.go, bank.go (-rc) identical too (ccec4f3)"
+      - "TestCompileWritesNothing: TMPDIR empty and source directory unchanged after compiling Go input; the translator's check no longer writes a temporary copy (ccec4f3)"
+      - "TestCompileLang, TestCompileTranslateErrors, TestCompileFallback (ccec4f3)"
       - "make check green on 2026-12-02 (driver 1465 s, translate 96 s under load; alone 37.4 s vs 37.7 s before T4)"
   - id: T5
     description: "Mixed packages: gbc-tagged GBC-syntax files checked together with lowered Go files"
@@ -63,10 +63,10 @@ tasks:
     owner: agent
     since: 2026-12-02
     evidence:
-      - "testdata/gosrc/mixed (counter_gbc.go GBC syntax + counter_go.go twin): go run . and gbc run (auto and -lang=go) both print '9 alpha'; TestMixedPackages also runs constraints and detect/mixed through the Go path against go run (3c5e418)"
-      - "TestMixedErrors: an error in the gbc file at counter_gbc.go:17:24 (was <unknown>); a twin with different modes rejected at main.go:16:8 (3c5e418)"
+      - "testdata/gosrc/mixed (counter_gbc.go GBC syntax + counter_go.go twin): go run . and gbc run (auto and -lang=go) both print '9 alpha'; TestMixedPackages also runs constraints and detect/mixed through the Go path against go run (099ca28)"
+      - "TestMixedErrors: an error in the gbc file at counter_gbc.go:17:24 (was <unknown>); a twin with different modes rejected at main.go:16:8 (099ca28)"
       - "make check green on 2026-12-02 (driver 1457 s, gosrc 12.6 s)"
-      - "twin mode mismatch reported once at the Go declaration with both signatures (human decision 2026-12-02): twinmodes fixture counter_go.go:5, TestMixedErrors, TestTwinSignatures; make check green (85f4c62)"
+      - "twin mode mismatch reported once at the Go declaration with both signatures (human decision 2026-12-02): twinmodes fixture counter_go.go:5, TestMixedErrors, TestTwinSignatures; make check green (ae8987a)"
   - id: T6
     description: "Diagnostics at Go positions: every checker and borrow error of lowered code maps back to its Go position; errors in lowering-only code map to the statement that produced it"
     deps: [T3, T4]
@@ -77,9 +77,9 @@ tasks:
     owner: agent
     since: 2026-12-02
     evidence:
-      - "fail fixtures written in Go: testdata/gosrc/fail/pkgerr (store/store.go:13 'v is used after it was moved (at line 12)') and twinmodes (main.go:14, 15), plus the 14 translate/fail programs, all through gosrc.Compile (270349f)"
-      - "TestGoSourceDiagPositions: every // CANNOT line in any file of the program gets a matching diagnostic, no other line does; verified to fail on a removed and an extra annotation (270349f)"
-      - "TestToGoPositions: compile diagnostics in lowered text remapped (inserted & to the Go offset of its argument; other files untouched) (270349f)"
+      - "fail fixtures written in Go: testdata/gosrc/fail/pkgerr (store/store.go:13 'v is used after it was moved (at line 12)') and twinmodes (main.go:14, 15), plus the 14 translate/fail programs, all through gosrc.Compile (c0d23e9)"
+      - "TestGoSourceDiagPositions: every // CANNOT line in any file of the program gets a matching diagnostic, no other line does; verified to fail on a removed and an extra annotation (c0d23e9)"
+      - "TestToGoPositions: compile diagnostics in lowered text remapped (inserted & to the Go offset of its argument; other files untouched) (c0d23e9)"
       - "make check green on 2026-12-02 (driver 1334 s); the run before failed once in TestRunFixtures/time_timers/threads (leak 6056/6053), unrelated to gosrc and not reproduced in 35 reruns (Progress, Blockers)"
   - id: T7
     description: "Never modify sources: Go-source builds open user files read-only"
@@ -90,7 +90,7 @@ tasks:
     owner: agent
     since: 2026-12-02
     evidence:
-      - "TestGoSourceUnchanged: the gbc CLI runs check, build -o, build (default output) and run on a read-only (0444/0555) copy of testdata/gosrc/mixed; hashes, sizes, modes, mtimes and listing identical after each (a86353a)"
+      - "TestGoSourceUnchanged: the gbc CLI runs check, build -o, build (default output) and run on a read-only (0444/0555) copy of testdata/gosrc/mixed; hashes, sizes, modes, mtimes and listing identical after each (9a95335)"
       - "make check green on 2026-12-02 (gosrc 8.8 s)"
   - id: T8
     description: "#line directives pointing at the Go files for Go input"
@@ -102,8 +102,8 @@ tasks:
     owner: agent
     since: 2026-12-02
     evidence:
-      - "TestLinePanic: testdata/gosrc/lines/panic built with -panic=abort and -g; the panicking call's address (gdb at _exit, minus the load base) given to addr2line names testdata/gosrc/lines/panic/main.go:9; gdb's backtrace shows F_pick main.go:9, F_main main.go:15 (9eb04e5)"
-      - "TestLineASan: testdata/gosrc/lines/cycle (-rc cycle) under -sanitize; LeakSanitizer names F_main main.go:15 and main.go:16, the two allocations (9eb04e5)"
+      - "TestLinePanic: testdata/gosrc/lines/panic built with -panic=abort and -g; the panicking call's address (gdb at _exit, minus the load base) given to addr2line names testdata/gosrc/lines/panic/main.go:9; gdb's backtrace shows F_pick main.go:9, F_main main.go:15 (53cb476)"
+      - "TestLineASan: testdata/gosrc/lines/cycle (-rc cycle) under -sanitize; LeakSanitizer names F_main main.go:15 and main.go:16, the two allocations (53cb476)"
       - "GBC input unchanged: emit-c -lang=gbc byte-identical before/after on 11 programs (run, bench, pkgs fixtures)"
       - "make check green on 2026-12-02 (driver 1464 s, gosrc 23 s)"
   - id: T9
@@ -115,7 +115,7 @@ tasks:
     owner: agent
     since: 2026-12-02
     evidence:
-      - "TestGoStillBuilds: go vet + go build pass for 5 modules (constraints, detect/mixed, mixed, fail/pkgerr, fail/twinmodes; gbc-tagged files excluded by Go) and 51 single-file programs (testdata/gosrc, translate, translate/fail); 56 subtests (24414e2)"
+      - "TestGoStillBuilds: go vet + go build pass for 5 modules (constraints, detect/mixed, mixed, fail/pkgerr, fail/twinmodes; gbc-tagged files excluded by Go) and 51 single-file programs (testdata/gosrc, translate, translate/fail); 56 subtests (22591df)"
       - "make check green on 2026-12-02 (gosrc 14.7 s)"
   - id: T10
     description: "Port the translate fixtures: every testdata/translate input (files, mod/, lib/) also runs as a Go-source fixture"
@@ -126,7 +126,7 @@ tasks:
     owner: agent
     since: 2026-12-02
     evidence:
-      - "TestTranslateInputsAsGo: 36 testdata/translate files, 9 mod/ modules and lib/textkit (Go client textkit.gomain + gbc check on the library), 47 subtests; each read as Go with no GBC fallback and identical to go run's output; no failures to list (2bda7e4)"
+      - "TestTranslateInputsAsGo: 36 testdata/translate files, 9 mod/ modules and lib/textkit (Go client textkit.gomain + gbc check on the library), 47 subtests; each read as Go with no GBC fallback and identical to go run's output; no failures to list (64bc9ae)"
       - "make check green on 2026-12-02 (gosrc 23 s)"
   - id: T11
     description: "Go by Example through Go-source mode: make gobyexample builds each example directly"
@@ -138,8 +138,8 @@ tasks:
     owner: agent
     since: 2026-12-02
     evidence:
-      - "manifest statuses unchanged: make gobyexample before (translate path) and after (Go-source path) report the same five failures, all 'compiles now (expected rejected until M40-files-and-processes)': panic, writing-files, temporary-files-and-directories, signals, environment-variables (stale since M40 T5/T6, before this branch; M40 owns them); every other entry matches (c3e998f)"
-      - "run time recorded in docs/testing.md: before 17.2/13.5/11.0 s, after 11.6/11.6/12.2 s (go test's time, 2026-12-02) (c3e998f)"
+      - "manifest statuses unchanged: make gobyexample before (translate path) and after (Go-source path) report the same five failures, all 'compiles now (expected rejected until M40-files-and-processes)': panic, writing-files, temporary-files-and-directories, signals, environment-variables (stale since M40 T5/T6, before this branch; M40 owns them); every other entry matches (83ab138)"
+      - "run time recorded in docs/testing.md: before 17.2/13.5/11.0 s, after 11.6/11.6/12.2 s (go test's time, 2026-12-02) (83ab138)"
       - "make check green on 2026-12-02 (driver 1474 s, gosrc 64 s, translate 104 s)"
   - id: T12
     description: "Cache for lowered packages keyed by Go file hashes, flags and tool version"
@@ -151,9 +151,9 @@ tasks:
     owner: agent
     since: 2026-12-02
     evidence:
-      - "a warm build skips translation: TestLoweringCache/cli, gbc build -x prints 'lowering cache miss <dir>' then 'lowering cache hit  <dir>'; manual: testdata/gosrc/mixed miss then hit (779702a)"
-      - "cold and warm builds produce identical binaries: TestLoweringCache compares the bytes (Debug builds); manual: cold, warm and GBC_CACHE=off builds of testdata/gosrc/mixed identical after -fdebug-prefix-map (779702a)"
-      - "invalidation: same-content rewrite hits; edited Go file, edited gbc twin, new/removed file, other flags, edited go.mod each miss once then hit (TestLoweringCache) (779702a)"
+      - "a warm build skips translation: TestLoweringCache/cli, gbc build -x prints 'lowering cache miss <dir>' then 'lowering cache hit  <dir>'; manual: testdata/gosrc/mixed miss then hit (fd00850)"
+      - "cold and warm builds produce identical binaries: TestLoweringCache compares the bytes (Debug builds); manual: cold, warm and GBC_CACHE=off builds of testdata/gosrc/mixed identical after -fdebug-prefix-map (fd00850)"
+      - "invalidation: same-content rewrite hits; edited Go file, edited gbc twin, new/removed file, other flags, edited go.mod each miss once then hit (TestLoweringCache) (fd00850)"
       - "docs/performance.md: warm gbc check 0.33-0.37 s vs 1.22 s cold (mod/inventory); make check green on 2026-12-02 (driver 1473 s)"
   - id: T13
     description: "Docs: README quick start for Go input, 0040 implementation notes, gbc_vs_go.md, limitations.md, testing.md"
@@ -164,8 +164,8 @@ tasks:
     owner: agent
     since: 2026-12-02
     evidence:
-      - "README 'Compiling Go source' (example run with go run and gbc run: both print '4 [OWNERSHIP WITHOUT A COLLECTOR]'; the check error and the -x cache lines copied from real runs), layout entries for internal/gosrc, internal/gofiles, testdata/gosrc, testdata/gobyexample (09d7308)"
-      - "docs/design/gbc_vs_go.md 'Compiling Go source directly (M47)'; docs/limitations.md 'Go source mode'; 0040 implementation notes per task T1-T13; docs/testing.md per task; docs/performance.md lowering cache (09d7308)"
+      - "README 'Compiling Go source' (example run with go run and gbc run: both print '4 [OWNERSHIP WITHOUT A COLLECTOR]'; the check error and the -x cache lines copied from real runs), layout entries for internal/gosrc, internal/gofiles, testdata/gosrc, testdata/gobyexample (9f9d37a)"
+      - "docs/design/gbc_vs_go.md 'Compiling Go source directly (M47)'; docs/limitations.md 'Go source mode'; 0040 implementation notes per task T1-T13; docs/testing.md per task; docs/performance.md lowering cache (9f9d37a)"
       - "make check green on 2026-12-02"
   - id: T14
     description: "-explain: errors stay Go-only by default; -explain adds the inferred GBC form of the code involved"

@@ -213,7 +213,7 @@ imports (new wording).
 * Found on the way: the translator's borrowing-struct planner rejected a
   qualified composite literal (`lex.Lexer{Src: buf}`); and the GBC
   checker could not infer the type parameters of a generic declared in
-  another package (`coll.Top(&s)`), fixed as maintenance (2acf051).
+  another package (`coll.Top(&s)`), fixed as maintenance (4ca3fd5).
 * Third-party imports are rejected before type checking, so the message
   does not depend on whether the module is in the Go module cache.
 

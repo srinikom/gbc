@@ -8,11 +8,11 @@ tasks:
       - "same package set as `go list -deps`"
     status: done
     evidence:
-      - "25a04ae (+64551f3 gofmt): internal/gomod runs go list -e -deps -json in the module root (GOPROXY=off, -mod=mod stripped from GOFLAGS), cached per process; translate and frontend loader resolve required packages through it; dependencies translate as _deps/<importpath>"
+      - "91f8009 (+07757e1 gofmt): internal/gomod runs go list -e -deps -json in the module root (GOPROXY=off, -mod=mod stripped from GOFLAGS), cached per process; translate and frontend loader resolve required packages through it; dependencies translate as _deps/<importpath>"
       - "fixture module with a local replace dependency: testdata/gosrc/deps/{app,greet,greet/words}; TestModuleDeps PASS (builds and runs, output equals go run)"
       - "same package set as go list -deps: TestModuleDeps compares the translated package set with go list -deps output; internal/gomod/gomod_test.go PASS"
-      - "make check for 25a04ae: all packages PASS except internal/driver, which hit the 30m test timeout under external CPU load (TestMutations); re-run alone: go test -timeout 60m ./internal/driver ok (1554.9s); the milestone-wide make check will cover it"
-      - "make check (milestone-wide, AGENTS.md batching) at 29a812f: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
+      - "make check for 91f8009: all packages PASS except internal/driver, which hit the 30m test timeout under external CPU load (TestMutations); re-run alone: go test -timeout 60m ./internal/driver ok (1554.9s); the milestone-wide make check will cover it"
+      - "make check (milestone-wide, AGENTS.md batching) at 3adef4b: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
   - id: T2
     description: "Vendor directories (`-mod=vendor`)."
     deps: [T1]
@@ -20,9 +20,9 @@ tasks:
       - "fixture"
     status: done
     evidence:
-      - "19eac21: vendor/modules.txt is honoured through go list defaults"
+      - "7fd1b0b: vendor/modules.txt is honoured through go list defaults"
       - "fixture: testdata/gosrc/vendored/app (vendor/ with modules.txt); TestVendoredDeps PASS; gobuild_test goFlagsFor uses -mod=vendor there"
-      - "make check (milestone-wide, AGENTS.md batching) at 29a812f: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
+      - "make check (milestone-wide, AGENTS.md batching) at 3adef4b: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
   - id: T3
     description: "Read-only dependencies. Dependency sources are never written; the lowering cache (M47 T12) holds their results keyed by module@version."
     deps: [T1]
@@ -30,9 +30,9 @@ tasks:
       - "`TestGoSourceUnchanged` covers the module cache"
     status: done
     evidence:
-      - "bdaff92: dependencies are only read; written output goes to the build directory"
+      - "5405fc5: dependencies are only read; written output goes to the build directory"
       - "TestGoSourceUnchanged covers the module cache: TestGoSourceUnchangedModCache (module zip served by a file GOPROXY into a fresh read-only GOMODCACHE, go mod tidy, gbc build, cache tree hashes unchanged) PASS; 0040 \"Read-only dependencies (T3)\""
-      - "make check (milestone-wide, AGENTS.md batching) at 29a812f: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
+      - "make check (milestone-wide, AGENTS.md batching) at 3adef4b: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
   - id: T4
     description: "Dependency diagnostics. Errors in dependencies are reported at their module path and line, grouped per package, with the hint (T6) that would fix them."
     deps: [T1]
@@ -40,9 +40,9 @@ tasks:
       - "fixture"
     status: done
     evidence:
-      - "a644c50: diagnostics in required modules reported at module@version/path:line, sorted together per package; suggestions rewritten to gbc.hints entries, or say a statement fix cannot be a hint; hint targets must match the directive catalog placement (directive.Applies)"
+      - "581f7f3: diagnostics in required modules reported at module@version/path:line, sorted together per package; suggestions rewritten to gbc.hints entries, or say a statement fix cannot be a hint; hint targets must match the directive catalog placement (directive.Applies)"
       - "fixture: testdata/gosrc/depdiag (errors in lib/pair, lib/dup and main); TestDepDiagnostics PASS; TestHintsApplied updated"
-      - "make check (milestone-wide, AGENTS.md batching) at 29a812f: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
+      - "make check (milestone-wide, AGENTS.md batching) at 3adef4b: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
   - id: T5
     description: "Hints file format. One `gbc.hints` per main module, keyed by module@version (review Q6); syntax details recorded in 0040; parser and validator sharing M48's directive code. Needs first: M48."
     deps: []
@@ -51,10 +51,10 @@ tasks:
       - "fail fixtures for bad hints"
     status: done
     evidence:
-      - "0c17849: design recorded in 0040 'Hints file format (T5)': gbc.hints next to go.mod; IMPORT/PATH@VERSION headers (module version from the build list); indented 'TARGET //gbc:NAME args' entries; targets func F / func (T).M / func (*T).M / type T / field T.f / method I.M; what is checked when read vs when applied (T6)"
+      - "611705d: design recorded in 0040 'Hints file format (T5)': gbc.hints next to go.mod; IMPORT/PATH@VERSION headers (module version from the build list); indented 'TARGET //gbc:NAME args' entries; targets func F / func (T).M / func (*T).M / type T / field T.f / method I.M; what is checked when read vs when applied (T6)"
       - "directive.ParseHints (internal/directive/hints.go) shares parse() and the catalog (unknown name with did-you-mean, placement, declaration-independent arguments); statement directives rejected"
       - "fail fixtures for bad hints: testdata/hints/fail/{syntax,catalog}.hints with .errors goldens (13 + 8 errors), TestHintsFail PASS; testdata/hints/ok.hints (every target form) TestParseHints PASS; go vet, gofmt clean"
-      - "make check (milestone-wide, AGENTS.md batching) at 29a812f: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
+      - "make check (milestone-wide, AGENTS.md batching) at 3adef4b: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
   - id: T6
     description: "Apply hints to dependency packages as if they were in-source directives; stale hints after a version bump are reported."
     deps: [T5]
@@ -62,9 +62,9 @@ tasks:
       - "fixture: a dependency needs `//gbc:shared`, provided by a hint"
     status: done
     evidence:
-      - "26694e1: gbc.hints applied to dependency packages as in-source directives (translate/hints.go applyHints); stale sections (version not in the build list) warned and not applied; gbc.hints is a cache input"
+      - "e3813c4: gbc.hints applied to dependency packages as in-source directives (translate/hints.go applyHints); stale sections (version not in the build list) warned and not applied; gbc.hints is a cache input"
       - "fixture: a dependency needs //gbc:shared, provided by a hint: testdata/gosrc/hints/{app with gbc.hints, counter}; TestHintsApplied PASS (without the hint: the error naming the hint; with it: builds, output equals go run; stale version warned)"
-      - "make check (milestone-wide, AGENTS.md batching) at 29a812f: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
+      - "make check (milestone-wide, AGENTS.md batching) at 3adef4b: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
   - id: T7
     description: "`gbc translate -hints` writes suggested hints for dependencies. Needs first: M48 T19."
     deps: [T5]
@@ -72,9 +72,9 @@ tasks:
       - "fixture"
     status: done
     evidence:
-      - "7973e05: gbc translate -hints writes the directives dependency packages need into the main module gbc.hints (translate/writehints.go WriteHints, addHint); -w skips fixes in dependencies"
+      - "1459c08: gbc translate -hints writes the directives dependency packages need into the main module gbc.hints (translate/writehints.go WriteHints, addHint); -w skips fixes in dependencies"
       - "fixture: testdata/gosrc/hints (hint removed then regenerated); TestTranslateHints, TestAddHint PASS"
-      - "make check (milestone-wide, AGENTS.md batching) at 29a812f: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
+      - "make check (milestone-wide, AGENTS.md batching) at 3adef4b: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
   - id: T8
     description: "Reachability pruning (review Q7). Compile only functions reachable from `main` (call graph plus method sets of types converted to interfaces, like Go's linker); unreachable functions are not translated, so their `reflect`/`unsafe` use does not block. Needs first: M49."
     deps: []
@@ -82,9 +82,9 @@ tasks:
       - "fixture: a dependency with an unused `reflect` function builds"
     status: done
     evidence:
-      - "73a7cec: unreachable functions and methods of required modules are removed before inference and from the output, with imports only they used (translate/prune.go); main module translated whole"
+      - "42771cc: unreachable functions and methods of required modules are removed before inference and from the output, with imports only they used (translate/prune.go); main module translated whole"
       - "fixture: a dependency with an unused reflect function builds: testdata/gosrc/prune; TestPruneUnreachable PASS (builds, output equals go run; lowered lib.go has no Kind/Type/reflect; calling lib.Kind is rejected; main module not pruned)"
-      - "make check (milestone-wide, AGENTS.md batching) at 29a812f: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
+      - "make check (milestone-wide, AGENTS.md batching) at 3adef4b: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
   - id: T9
     description: "Unsupported code (review Q10). A reachable use of `unsafe`, `reflect`, cgo or a missing stdlib function is one diagnostic naming the call chain from `main`; a `//gbc:unsupported` hint or a `gbc`-tagged twin replaces the function."
     deps: [T8]
@@ -94,11 +94,11 @@ tasks:
       - "replaced by a twin"
     status: done
     evidence:
-      - "6c33cb1: a reachable function using unsafe/reflect/cgo is one error with the call chain and remedy (translate/uses.go); missing stdlib function errors gain the chain; !gbc twin files skipped"
+      - "4cd228d: a reachable function using unsafe/reflect/cgo is one error with the call chain and remedy (translate/uses.go); missing stdlib function errors gain the chain; !gbc twin files skipped"
       - "fixtures: rejected: testdata/gosrc/unsup/app, TestUnsupportedReached (exact diagnostic \"lib.Equal uses package reflect ... (main → same → lib.Equal) ...\") PASS; TestMissingStdlibChain PASS"
       - "replaced by a hint: gbc.hints \"func Equal //gbc:unsupported \\\"uses reflect\\\"\" drops the body; the single error moves to the program call with the reason (TestUnsupportedReached). A reachable unsupported function stays an error (M48 T16 rule); see progress Decisions"
       - "replaced by a twin: testdata/gosrc/unsup/twin (equal_gbc.go / equal_go.go, replace ../twin) builds and prints what go run prints (TestUnsupportedReached)"
-      - "make check (milestone-wide, AGENTS.md batching) at 29a812f: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
+      - "make check (milestone-wide, AGENTS.md batching) at 3adef4b: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
   - id: T10
     description: "Corpus selection (delegated, review 2026-12-02). 20-30 modules picked by fixed criteria: pure Go, no cgo or `unsafe` in the module itself, permissive licence (MIT, BSD, Apache-2.0), widely imported, small (under ~20k lines); list and reasons recorded in this plan's Plan changes table; the human may change it later. Downloaded at pinned versions by `make ecosystem` through the go command, not vendored, not part of `make check` (review)."
     deps: []
@@ -106,9 +106,9 @@ tasks:
       - "list and criteria recorded"
     status: done
     evidence:
-      - "abc7c5d: list and criteria recorded: docs/ecosystem.md (criteria; 28 modules with pinned version, non-test line count, licence and reason; excluded modules with reasons) and ecosystem/corpus.txt (pinned list read by the harness). Licence, size and absence of unsafe/cgo checked on the downloaded modules; \"widely imported\" judged, not measured"
+      - "2e9482c: list and criteria recorded: docs/ecosystem.md (criteria; 28 modules with pinned version, non-test line count, licence and reason; excluded modules with reasons) and ecosystem/corpus.txt (pinned list read by the harness). Licence, size and absence of unsafe/cgo checked on the downloaded modules; \"widely imported\" judged, not measured"
       - "the plan asks for the list in its Plan changes table, which an implementation session may not edit: Plan change request filed in progress/M50 (a planning session adds the row or accepts docs/ecosystem.md as the record)"
-      - "make check (milestone-wide, AGENTS.md batching) at 29a812f: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
+      - "make check (milestone-wide, AGENTS.md batching) at 3adef4b: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
   - id: T11
     description: "Corpus harness (`make ecosystem`): for each module, build each package and its tests' non-test code in Go-source mode; record per package `ok` / `needs-hints` / `blocked:<reason>` in a manifest like Go by Example's."
     deps: [T1, T8, T9, T10]
@@ -117,10 +117,10 @@ tasks:
       - "the harness fails when a status changes"
     status: done
     evidence:
-      - "c98860f: make ecosystem (GBC_ECOSYSTEM=1 TestEcosystem, internal/gosrc/ecosystem_test.go): download pinned versions, copy out of the module cache (go mod init for pre-module versions), go mod tidy, compile each package of go list ./... in Go-source check mode; statuses ok / needs-hints / crash / blocked:REASON"
-      - "manifest checked in: ecosystem/manifest.txt (57 packages, regenerated in 493c251, 6d5fc0e after the fixes the runs found: 3c81000, 4bd4dfc, d9327b0)"
-      - "the harness fails when a status changes: editing BurntSushi/toml/internal to needs-hints made make ecosystem FAIL (\"status ok, manifest needs-hints\"); restoring it PASS; the logfmt status change after 4bd4dfc was also caught. TestEcoStatus (classifier) runs in make check"
-      - "make check (milestone-wide, AGENTS.md batching) at 29a812f: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
+      - "e1cba3b: make ecosystem (GBC_ECOSYSTEM=1 TestEcosystem, internal/gosrc/ecosystem_test.go): download pinned versions, copy out of the module cache (go mod init for pre-module versions), go mod tidy, compile each package of go list ./... in Go-source check mode; statuses ok / needs-hints / crash / blocked:REASON"
+      - "manifest checked in: ecosystem/manifest.txt (57 packages, regenerated in 94887f4, ffa28ee after the fixes the runs found: c994f61, 1e07d21, cec42d2)"
+      - "the harness fails when a status changes: editing BurntSushi/toml/internal to needs-hints made make ecosystem FAIL (\"status ok, manifest needs-hints\"); restoring it PASS; the logfmt status change after 1e07d21 was also caught. TestEcoStatus (classifier) runs in make check"
+      - "make check (milestone-wide, AGENTS.md batching) at 3adef4b: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
   - id: T12
     description: "Blocker report. Aggregate blockers across the corpus: missing stdlib functions by frequency, unsupported features, inference failures. Output feeds stdlib priorities."
     deps: [T11]
@@ -128,8 +128,8 @@ tasks:
       - "report in docs/performance.md or a new docs/ecosystem.md"
     status: done
     evidence:
-      - "493c251, refreshed in 6d5fc0e: report in docs/ecosystem.md \"Blocker report (T12)\": every error counted by blocker (missing stdlib packages: bytes 9 packages first; missing functions; reflect 13 packages / 219 errors; translator rejection kinds: not-addressable 21, fmt-interface 17, borrowing-struct 16, ...; directive-fixable 541 errors in 21 packages) with \"what to do first\"; reproducible with GBC_ECOSYSTEM_REPORT=FILE make ecosystem"
-      - "make check (milestone-wide, AGENTS.md batching) at 29a812f: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
+      - "94887f4, refreshed in ffa28ee: report in docs/ecosystem.md \"Blocker report (T12)\": every error counted by blocker (missing stdlib packages: bytes 9 packages first; missing functions; reflect 13 packages / 219 errors; translator rejection kinds: not-addressable 21, fmt-interface 17, borrowing-struct 16, ...; directive-fixable 541 errors in 21 packages) with \"what to do first\"; reproducible with GBC_ECOSYSTEM_REPORT=FILE make ecosystem"
+      - "make check (milestone-wide, AGENTS.md batching) at 3adef4b: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
   - id: T13
     description: "Hints for the corpus. Write hints for corpus packages that need them; count hints per KLOC as the theory's cost metric."
     deps: [T6, T11]
@@ -137,9 +137,9 @@ tasks:
       - "numbers recorded"
     status: done
     evidence:
-      - "6d5fc0e: numbers recorded in docs/ecosystem.md \"Directives per KLOC (T13)\": the -w loop (GBC_ECOSYSTEM_DIRECTIVES=1) inserts 151 directives in 75,146 lines (2.0/KLOC; logfmt 10.5, x/mod 6.7, go-diff 4.0, yaml 3.9, ...); no package is needs-hints, so the counts are lower bounds; no status changes after the directives once the suggestion bugs were fixed"
-      - "the measurement found 2 suggestion bugs (misplaced //gbc:clone, invalid //gbc:result borrows), fixed as maintenance 4bd4dfc, d9327b0 with regression tests"
-      - "make check (milestone-wide, AGENTS.md batching) at 29a812f: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
+      - "ffa28ee: numbers recorded in docs/ecosystem.md \"Directives per KLOC (T13)\": the -w loop (GBC_ECOSYSTEM_DIRECTIVES=1) inserts 151 directives in 75,146 lines (2.0/KLOC; logfmt 10.5, x/mod 6.7, go-diff 4.0, yaml 3.9, ...); no package is needs-hints, so the counts are lower bounds; no status changes after the directives once the suggestion bugs were fixed"
+      - "the measurement found 2 suggestion bugs (misplaced //gbc:clone, invalid //gbc:result borrows), fixed as maintenance 1e07d21, cec42d2 with regression tests"
+      - "make check (milestone-wide, AGENTS.md batching) at 3adef4b: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
   - id: T14
     description: "Differential runs. For corpus modules with runnable examples or small programs, `go run` vs `gbc run` output equality."
     deps: [T11]
@@ -147,8 +147,8 @@ tasks:
       - "manifest status `ok` means equal output"
     status: done
     evidence:
-      - "3a6f3f0: manifest status ok means equal output: ecoDiff builds a compiling main package with gbc and go, runs both (no args, empty stdin, 20 s), compares stdout and exit status; unequal is \"wrong\". TestEcoDiff PASS (prune/app equal -> ok; a library -> ok, not run; a //gbc:clone divergence -> wrong). No corpus main package (6) compiles yet, so none was compared (docs/ecosystem.md)"
-      - "make check (milestone-wide, AGENTS.md batching) at 29a812f: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
+      - "630ab3e: manifest status ok means equal output: ecoDiff builds a compiling main package with gbc and go, runs both (no args, empty stdin, 20 s), compares stdout and exit status; unequal is \"wrong\". TestEcoDiff PASS (prune/app equal -> ok; a library -> ok, not run; a //gbc:clone divergence -> wrong). No corpus main package (6) compiles yet, so none was compared (docs/ecosystem.md)"
+      - "make check (milestone-wide, AGENTS.md batching) at 3adef4b: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
   - id: T15
     description: "Docs. README (using dependencies), 0040 implementation notes, limitations, testing.md."
     deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14]
@@ -156,5 +156,5 @@ tasks:
       - "docs"
     status: done
     evidence:
-      - "1b8bec9: docs: README \"Using dependencies\" and make ecosystem under Testing; 0040 implementation notes (M50) per task incl. \"Ecosystem corpus (T10-T14)\"; docs/limitations.md (module dependencies, pruning scope, ecosystem results); docs/testing.md (TestModuleDeps ... TestEcosystem, TestEcoStatus, TestEcoDiff); docs/ecosystem.md"
-      - "make check (milestone-wide, AGENTS.md batching) at 29a812f: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"
+      - "91d26a2: docs: README \"Using dependencies\" and make ecosystem under Testing; 0040 implementation notes (M50) per task incl. \"Ecosystem corpus (T10-T14)\"; docs/limitations.md (module dependencies, pruning scope, ecosystem results); docs/testing.md (TestModuleDeps ... TestEcosystem, TestEcoStatus, TestEcoDiff); docs/ecosystem.md"
+      - "make check (milestone-wide, AGENTS.md batching) at 3adef4b: green (gofmt, go vet, roadmap check, go test -timeout 30m ./...: internal/driver ok 1658.4s, internal/gosrc ok 169.7s, internal/translate ok 168.9s; make check rc=0), 2026-12-04"

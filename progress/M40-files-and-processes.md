@@ -66,7 +66,7 @@
 - os/signal implemented (self-pipe and dispatcher goroutine); fixture equals Go's output in plain/ASan builds; tsan + user scheduler hangs (Blockers). Three fix attempts reverted; T6 back to todo; stopped.
 
 ### Session: 2026-11-22, decisions review with the human, then T6
-- Human chose: tsan threads-only directive for signal_notify (plan change), keep embedded []byte read-only (0036 amended), borrowed-interface fix A now with B queued, plus housekeeping (tsan timeout, M39 bugs, queue ErrX = pkg.Sentinel, close out M37-M39). T6 committed (98cf872); full tsan and ASan over run and release fixtures green.
+- Human chose: tsan threads-only directive for signal_notify (plan change), keep embedded []byte read-only (0036 amended), borrowed-interface fix A now with B queued, plus housekeeping (tsan timeout, M39 bugs, queue ErrX = pkg.Sentinel, close out M37-M39). T6 committed (cc1b48e); full tsan and ASan over run and release fixtures green.
 
 
 ### Session: 2026-12-05, planning (delegated)

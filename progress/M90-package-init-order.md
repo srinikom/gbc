@@ -1,7 +1,7 @@
 # Progress: M90-package-init-order
 
 ## Current State  (rewritten each session)
-**Closed 2026-12-05** (close-out under the human's delegation): all tasks done; full check, sanitize and tsan green on the Wave 2 merge (8c94cce); plan in plans/done/ with a retrospective.
+**Closed 2026-12-05** (close-out under the human's delegation): all tasks done; full check, sanitize and tsan green on the Wave 2 merge (681b7d1); plan in plans/done/ with a retrospective.
 
 - Plan approved 2026-12-05 under the human's delegation; design 0059 accepted (delegated). T1 done (runtime hold until main), T2 done (translator: an init starting goroutines that do not use its variables becomes their initializer), T3 done (//gbc:registry in GBC: rule F in the checker, W and R in internal/borrow/registry.go), T4 done (translator infers registries: internal/translate/registries.go), T5 done (survey, docs, tsan/sanitize sweep). All tasks done; the plan awaits a full make check (coordinator) and close-out in a planning session.
 

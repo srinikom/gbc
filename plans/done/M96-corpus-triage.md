@@ -13,16 +13,16 @@ summary: Re-run the 57-package corpus on current main and record each blocked pa
 
 Queued 2026-12-09 (the human agreed the sequence M96, M94, M97, M92,
 M98, M80/M99, M76, M100, then M77-M83). Approved 2026-12-09 under the
-human's delegation, on main 2495c41d. Measurement only: no design doc
+human's delegation, on main 4e5e0b1b. Measurement only: no design doc
 (no semantics change).
 
 ## Retrospective
 Closed 2026-12-09 (close-out under the human's delegation).
-- **Shipped:** corpus re-run on main 4dc27029 and a triage of all 51
-  blocked packages by first cause and owning plan (T1, b11a3d21); 14
+- **Shipped:** corpus re-run on main be4d15a2 and a triage of all 51
+  blocked packages by first cause and owning plan (T1, 32f6cfa1); 14
   repros (B1-B7 for M97, N1-N7 for causes no plan owned), the missing
   library members the corpus reaches, and re-scoping requests (T2,
-  024011ad).
+  0bfc53b7).
 - **Results:** statuses unchanged except go-humanize (math/big found;
   now blocked by `*big.Int` globals). Owners: M94 23, M92 8, M97 8,
   M98 4, M80 1, M76 1, out of scope 1, no plan 5.
@@ -33,13 +33,13 @@ Closed 2026-12-09 (close-out under the human's delegation).
   lifetime decision first.
 - **Surprises:** gorilla/mux's only error is the translator rejecting
   its own inferred `//gbc:result`, hiding 42 others; the harness missed
-  "mark ... //gbc:" suggestions (fixed as maintenance, 1b6f9fe5:
+  "mark ... //gbc:" suggestions (fixed as maintenance, f470cb3a:
   x/sync/semaphore is `needs-hints`).
 - **Lesson:** first-error triage understates the work; every fixing
   plan now re-measures and records the next blocker.
 - Checks: corpus re-run and `make ecosystem` ok; fmt, vet, roadmap
   check and the gosrc ecosystem tests ok after the commits; `make
-  check` green at 4dc27029 before them (no code changed after).
+  check` green at be4d15a2 before them (no code changed after).
 
 ## Goal
 The last full corpus run (docs/ecosystem.md "M91 re-run", 2026-12-06)

@@ -14,7 +14,7 @@ summary: Fix the translator and library bugs that Waves 1-3 recorded and worked 
 Queued 2026-12-06 (the human asked for a third gaps plan after Waves
 1-3, under the extended delegation). Planned and approved 2026-12-06
 under the human's delegation (design 0066, tasks below), on main
-6c5a97a.
+8891e8c.
 
 
 ## Retrospective
@@ -25,7 +25,7 @@ Closed 2026-12-06 (close-out under the human's delegation).
 - **Decisions beyond the brief:** nil function values are rejected wherever the zero value is itself a function (a nil code pointer cannot be called safely); empty map/slice/pointer globals accepted; function registries stay rejected (`//gbc:registry` is their route).
 - **Surprises:** the first T12 corpus run showed the main human-named case (semver's init-filled map) still rejected; fixed in a follow-up commit. dirhash is still blocked: it keeps borrowed `*zip.File` values in a map.
 - **Follow-ups (queued as M93, M94):** borrowing library structs as fields; semver's pointer-parameter functions vs a defined function type; `errors.ErrUnsupported`, `io.MultiWriter`, `ioutil.Discard` as `io.Discard`; a map-of-closures missing key's panic message; errgroup's `sync.Once`/`var g Group`; borrowed pointers stored in maps (dirhash); reflect build-then-store moved to M92.
-- Full check and sanitize green on 794d0c7e (sanitize at c63696eb: one load-dependent `sched_sleep/threads` ordering failure, 3/3 re-runs green).
+- Full check and sanitize green on 0371f4db (sanitize at be741109: one load-dependent `sched_sleep/threads` ordering failure, 3/3 re-runs green).
 - Commits: `git log --grep '^M91'`.
 
 ## Goal
@@ -46,7 +46,7 @@ capacity), then those that force library workarounds.
 - Any other fix that would weaken an existing rejection is not
   delegated: record "decision needed (soundness)" and skip it.
 
-## Bug list (collected 2026-12-06, re-checked on main 6c5a97a)
+## Bug list (collected 2026-12-06, re-checked on main 8891e8c)
 De-duplicated from the sources above; each re-run in isolation (scratch
 programs) or found in the corpus baseline (`GBC_ECOSYSTEM=1
 GBC_ECOSYSTEM_DIAGS=1`, 25 s, 1255 distinct error lines, 717 in package

@@ -17,7 +17,7 @@ approved 2026-12-05 under the human's delegation.
 ## Retrospective
 Closed 2026-12-05 (close-out under the human's delegation of 2026-12-05).
 - **Shipped:** pointer and slice locals declared without a value become references or views when every assignment borrows (T1); five gbcsyntax cases moved to Go (T2); locks held as Go does: nested `defer Unlock` and re-locking calls in a lock region are errors, guard names hidden (T3); `//gbc:locked mu` helpers run on the caller's guard (T4); docs (T5). Design 0047.
-- **Results:** adversarial fixtures for every soundness case (block-scoped referents, moved referents under deferred calls, captured helper calls, re-lock deadlocks); sanitize and tsan green on `locked_helpers` and `declrefs`; full test suite green on the merge at fdc5de3.
+- **Results:** adversarial fixtures for every soundness case (block-scoped referents, moved referents under deferred calls, captured helper calls, re-lock deadlocks); sanitize and tsan green on `locked_helpers` and `declrefs`; full test suite green on the merge at 1ba206a.
 - **Surprises:** two run-time bugs became compile errors: the common "Locked" helper on an inferred mutex deadlocked, and `defer mu.Unlock()` in a nested block unlocked at block end. The merge needed a rebase by the implementing agent.
 - **Follow-ups:** a `//gbc:locked` helper cannot return pointers into guarded data or be a method value; decision 6 does not follow function values or interfaces for mutex fields; borrowing structs declared without a value.
 - Commits: `git log --grep '^M60-deferred-refs-and-guards'`.
@@ -67,7 +67,7 @@ Unlock before Go does. The affected gbcsyntax fixtures are converted.
   6), and `defer Unlock` outside the function's top-level block an
   error (decision 7).
 - **The never-locked `//gbc:guards` mutex** (open question 3): fixed as
-  maintenance (6f394f8, `testdata/translate/guards_unlocked.go`);
+  maintenance (02a8ba8, `testdata/translate/guards_unlocked.go`);
   nothing left here.
 - **GBC library guard APIs** (`mutex[T]` values, `LockChecked`, `cell`,
   `Borrow`/`BorrowMut`, `rwmutex` in `arc`): out of scope; their

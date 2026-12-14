@@ -5,9 +5,9 @@ Benchmark results (moved from PROGRESS.md on 2026-11-16). `make bench` runs
 machine, and keep earlier rows when they show a trend. Benchmarks are
 performance evidence only, not evidence of memory safety.
 
-## Re-run on a quiet machine (2026-12-11, c67fa0be)
+## Re-run on a quiet machine (2026-12-11, 6118031f)
 
-The November tables below were re-measured on main at c67fa0be, x86-64
+The November tables below were re-measured on main at 6118031f, x86-64
 Linux, 8 CPUs, gcc 11.4, go1.26.2, with nothing else running (load
 average 0.2-1.0). `bench/run.sh` was run once (every output matches Go;
 its single runs vary, e.g. mutexcount 0.16-0.40 s), then the programs
@@ -156,7 +156,7 @@ access list in the borrow checker (it was rebuilt in every dataflow
 pass, the largest allocation site) saved ≈ 6%.
 
 M24 (borrowing generics, 2026-11-16), compared with the M23 compiler
-(3e94c75) on the same machine: `bench/generics.go` compiles to identical
+(d6b924d) on the same machine: `bench/generics.go` compiles to identical
 C, the binary is the same size (39432 bytes) and runs in 0.64–0.67 s with
 both (5 runs each); `gbc emit-c` over the 100 M23 run fixtures takes
 ≈ 0.70 s with both (3 runs each); `BenchmarkCompile` takes 1.28–1.32 s/op
@@ -184,7 +184,7 @@ original 19 fixtures the M6 and M7 compilers take the same time (≈ 53 ms per
 `emit-c` pass including process start), so the increase is the new fixtures.
 Benchmarks are performance evidence only, not evidence of memory safety.
 
-## Compile time (M26, 2026-11-17, fa50d0d)
+## Compile time (M26, 2026-11-17, 832facb)
 
 `gbc build` after M26 (docs/design/0027-build-cache.md), best of 3
 seconds, gcc 11.4, 4-core/8-thread i7-4770HQ. Cold: empty object cache;
@@ -230,9 +230,9 @@ the last runtime part (`rt#3`) so calls among them remain inlinable,
 and that part is the critical path. The generated big functions are
 dominated by their single package unit, which compiles serially.
 
-`go test ./internal/driver -count=1`: 143.5 s at T1 (9e336c8); 262.5 s
-just before the cache (520b70b, more tests and fixtures since T1); 211 s
-with the per-run cache (b7a43cd, 434 s user).
+`go test ./internal/driver -count=1`: 143.5 s at T1 (6514492); 262.5 s
+just before the cache (56cbb23, more tests and fixtures since T1); 211 s
+with the per-run cache (50f3d84, 434 s user).
 
 ### Borrow checking scale (M37 T6 finding, 2026-11-21)
 
@@ -242,7 +242,7 @@ borrows in one function: 400 loops of `g(&v, &v)` take 2.7 s; the
 16 s and 11 GB, so `TestStdDifferentialFmt/values` omits the 260-loop
 constant-format sample. Not yet planned.
 
-## Compile time (M26 T1 baseline, 2026-11-16, 9e336c8)
+## Compile time (M26 T1 baseline, 2026-11-16, 6514492)
 
 Where `gbc build` spends its time, best of 3, gcc 11.4 on 8 CPUs.
 `gbc` = `gbc emit-c` (parse, type and borrow check, C generation,
@@ -386,19 +386,19 @@ per such type that becomes an interface value.
 ### Per-package headers only (M54, 2026-12-05)
 
 Baselines (T1): the module part of `bench/buildtime.sh` (50-package
-module, medians of 3) with gbc at c2ed868 (before M51) and at 7a2a33f
+module, medians of 3) with gbc at 74df17d (before M51) and at e2cf067
 (M51 shipped), in one run so both see the same load. The machine was
 shared with other jobs (load average 4 to 8 on 8 cores), so the wall
 times are noisier than M51 T13's; a second run at load 11 to 24 was
-discarded (c2ed868's body edit took 22.6 s). Total CPU time (user +
+discarded (74df17d's body edit took 22.6 s). Total CPU time (user +
 system, `/usr/bin/time`) of one cold build is steadier under load.
 
 | program | gbc | cold (s) | warm (s) | body edit (s) | API edit (s) | cold CPU (s) |
 |---|---|---|---|---|---|---|
-| 50-package module | before M51 (c2ed868) | 6.04 | 4.69 | 5.79 | 5.39 | 33.8, 34.6 |
-| 50-package module | M51 (7a2a33f) | 7.00 | 1.06 | 1.63 | 7.24 | 43.5, 43.7 |
+| 50-package module | before M51 (74df17d) | 6.04 | 4.69 | 5.79 | 5.39 | 33.8, 34.6 |
+| 50-package module | M51 (e2cf067) | 7.00 | 1.06 | 1.63 | 7.24 | 43.5, 43.7 |
 
-After T2–T3 (T4, 8b63487), cold builds with an empty object and
+After T2–T3 (T4, d61f3b7), cold builds with an empty object and
 lowering cache, the three gbc versions interleaved, 3 runs each for the
 module and 1 for the instance program (`bench/instances_gen.py`, 3,002
 instances), load average 13 to 33. Total CPU is user + system of gbc
@@ -407,26 +407,26 @@ and its children; C compiler CPU is the sum over each `cc` call (a
 
 | program | gbc | wall (s) | total CPU (s) | C compiler CPU (s) | `cc` calls |
 |---|---|---|---|---|---|
-| 50-package module | before M51 (c2ed868) | 9.16 | 33.8 | 30.6 | 58 |
-| 50-package module | M51 (7a2a33f) | 10.58 | 41.1 | 35.3 | 160 |
+| 50-package module | before M51 (74df17d) | 9.16 | 33.8 | 30.6 | 58 |
+| 50-package module | M51 (e2cf067) | 10.58 | 41.1 | 35.3 | 160 |
 | 50-package module | M54 | 9.57 | 37.0 | 31.7 | 160 |
-| 3,002 instances | before M51 (c2ed868) | 64.7 | 181.7 | 163.7 | 31 |
-| 3,002 instances | M51 (7a2a33f) | 78.5 | 207.3 | 180.2 | 47 |
+| 3,002 instances | before M51 (74df17d) | 64.7 | 181.7 | 163.7 | 31 |
+| 3,002 instances | M51 (e2cf067) | 78.5 | 207.3 | 180.2 | 47 |
 | 3,002 instances | M54 | 159.4 | 196.0 | 162.7 | 44 |
 
 At this load wall times say little (the instance program's M54 wall
-time doubled while its CPU fell; c2ed868's module wall times ranged
+time doubled while its CPU fell; 74df17d's module wall times ranged
 6.6–11.1 s). By CPU, M54 removes about half of M51's cold-build
-regression on the module (+22% → +9% total CPU over c2ed868) and all of
+regression on the module (+22% → +9% total CPU over 74df17d) and all of
 it in the C compiler on the instance program. The C compiler's CPU on
-the module is within 4% of c2ed868's with three times the units; the
-rest of the gap is in gbc itself (total minus compiler CPU: c2ed868
+the module is within 4% of 74df17d's with three times the units; the
+rest of the gap is in gbc itself (total minus compiler CPU: 74df17d
 about 3 s, M51 and M54 about 5–6 s: the front end is 0.4–0.75 s slower
-than at c2ed868 on this module, the rest is the tree, its cache keys
+than at 74df17d on this module, the rest is the tree, its cache keys
 and build files; not profiled further). Whether the module's cold
 build is wall-clock faster than before M51 could not be shown on this
 machine: the full `bench/buildtime.sh` run (all bench programs, 01:48
-to 02:09, load 22–50) gave cold module medians of 18.5 s (c2ed868),
+to 02:09, load 22–50) gave cold module medians of 18.5 s (74df17d),
 12.8 s (M51) and 19.2 s (M54), and warm 12.4, 2.5 and 1.5 s, swings of
 2–3× between runs of the same binary. Warm and body-edit builds keep
 M51's gains; an exported-type edit now recompiles only the changed
@@ -434,14 +434,14 @@ package, its importers and their importers.
 
 Quiet-machine re-run (2026-12-05 09:29–09:45, load 2–4,
 `RUNS=5 bench/buildtime.sh` with all four binaries in one run, medians
-of 5; "main" is 02118ea, after M34, M42 and the rest of the queue):
+of 5; "main" is e769c3f, after M34, M42 and the rest of the queue):
 
 | 50-package module | cold (s) | warm (s) | body edit (s) | API edit (s) |
 |---|---|---|---|---|
-| c2ed868 (before M51) | 5.83 | 4.40 | 6.00 | 5.78 |
-| 7a2a33f (M51) | 6.89 | 1.38 | 1.71 | 7.10 |
-| 9f556bc (M54) | 6.51 | 0.92 | 1.51 | 4.79 |
-| 02118ea (main) | 7.89 | 1.04 | 1.70 | 5.20 |
+| 74df17d (before M51) | 5.83 | 4.40 | 6.00 | 5.78 |
+| e2cf067 (M51) | 6.89 | 1.38 | 1.71 | 7.10 |
+| c396d52 (M54) | 6.51 | 0.92 | 1.51 | 4.79 |
+| e769c3f (main) | 7.89 | 1.04 | 1.70 | 5.20 |
 
 M54 recovers about a third of M51's cold regression (+18% → +12%) and
 makes exported-type edits faster than before M51; the remaining gap is
@@ -458,58 +458,58 @@ object and lowering cache; warm: nothing changed; body edit: one line
 inside a function, `% 1000` to `% 999` in p25/ops.go for the module, a
 comment line after the package clause for bench programs, which moves
 every line of the file; API edit: a field added to p25's exported
-struct). "before" is gbc at c2ed868, just before M51; the module is
+struct). "before" is gbc at 74df17d, just before M51; the module is
 generated by `bench/module_gen.py` (50 packages, 150 Go files, Go input).
 
 | program | gbc | cold (s) | warm (s) | body edit (s) | API edit (s) |
 |---|---|---|---|---|---|
-| 50-package module | before (c2ed868) | 5.54 | 4.83 | 5.61 | 5.47 |
+| 50-package module | before (74df17d) | 5.54 | 4.83 | 5.61 | 5.47 |
 | 50-package module | M51 | 6.76 | 1.58 | 2.40 | 6.30 |
-| atomiccount | before (c2ed868) | 0.87 | 0.12 | 0.12 | - |
+| atomiccount | before (74df17d) | 0.87 | 0.12 | 0.12 | - |
 | atomiccount | M51 | 0.87 | 0.06 | 0.12 | - |
-| binarytrees | before (c2ed868) | 0.27 | 0.12 | 0.12 | - |
+| binarytrees | before (74df17d) | 0.27 | 0.12 | 0.12 | - |
 | binarytrees | M51 | 0.31 | 0.06 | 0.13 | - |
-| closures | before (c2ed868) | 0.27 | 0.16 | 0.15 | - |
+| closures | before (74df17d) | 0.27 | 0.16 | 0.15 | - |
 | closures | M51 | 0.32 | 0.06 | 0.16 | - |
-| daisy | before (c2ed868) | 0.87 | 0.13 | 0.13 | - |
+| daisy | before (74df17d) | 0.87 | 0.13 | 0.13 | - |
 | daisy | M51 | 0.87 | 0.06 | 0.13 | - |
-| deferloop | before (c2ed868) | 0.31 | 0.13 | 0.13 | - |
+| deferloop | before (74df17d) | 0.31 | 0.13 | 0.13 | - |
 | deferloop | M51 | 0.33 | 0.06 | 0.14 | - |
-| fanin | before (c2ed868) | 0.90 | 0.12 | 0.12 | - |
+| fanin | before (74df17d) | 0.90 | 0.12 | 0.12 | - |
 | fanin | M51 | 0.89 | 0.06 | 0.12 | - |
-| fib | before (c2ed868) | 0.31 | 0.12 | 0.12 | - |
+| fib | before (74df17d) | 0.31 | 0.12 | 0.12 | - |
 | fib | M51 | 0.32 | 0.05 | 0.13 | - |
-| fileio | before (c2ed868) | 1.95 | 0.89 | 0.87 | - |
+| fileio | before (74df17d) | 1.95 | 0.89 | 0.87 | - |
 | fileio | M51 | 2.15 | 0.33 | 0.63 | - |
-| generics | before (c2ed868) | 0.38 | 0.34 | 0.34 | - |
+| generics | before (74df17d) | 0.38 | 0.34 | 0.34 | - |
 | generics | M51 | 0.36 | 0.07 | 0.34 | - |
-| maps | before (c2ed868) | 0.36 | 0.21 | 0.20 | - |
+| maps | before (74df17d) | 0.36 | 0.21 | 0.20 | - |
 | maps | M51 | 0.35 | 0.06 | 0.16 | - |
-| mergesort | before (c2ed868) | 0.31 | 0.14 | 0.14 | - |
+| mergesort | before (74df17d) | 0.31 | 0.14 | 0.14 | - |
 | mergesort | M51 | 0.34 | 0.06 | 0.14 | - |
-| mutexcount | before (c2ed868) | 0.91 | 0.12 | 0.12 | - |
+| mutexcount | before (74df17d) | 0.91 | 0.12 | 0.12 | - |
 | mutexcount | M51 | 0.99 | 0.06 | 0.13 | - |
-| parsum | before (c2ed868) | 0.96 | 0.15 | 0.15 | - |
+| parsum | before (74df17d) | 0.96 | 0.15 | 0.15 | - |
 | parsum | M51 | 1.00 | 0.06 | 0.16 | - |
-| pingpong | before (c2ed868) | 0.95 | 0.13 | 0.13 | - |
+| pingpong | before (74df17d) | 0.95 | 0.13 | 0.13 | - |
 | pingpong | M51 | 0.96 | 0.06 | 0.13 | - |
-| rctree | before (c2ed868) | 0.32 | 0.15 | 0.15 | - |
+| rctree | before (74df17d) | 0.32 | 0.15 | 0.15 | - |
 | rctree | M51 | 0.35 | 0.06 | 0.14 | - |
-| shapes | before (c2ed868) | 0.39 | 0.27 | 0.25 | - |
+| shapes | before (74df17d) | 0.39 | 0.27 | 0.25 | - |
 | shapes | M51 | 0.37 | 0.06 | 0.23 | - |
-| sieve | before (c2ed868) | 0.30 | 0.11 | 0.10 | - |
+| sieve | before (74df17d) | 0.30 | 0.11 | 0.10 | - |
 | sieve | M51 | 0.32 | 0.05 | 0.10 | - |
-| sorting | before (c2ed868) | 2.26 | 1.40 | 1.36 | - |
+| sorting | before (74df17d) | 2.26 | 1.40 | 1.36 | - |
 | sorting | M51 | 2.48 | 0.62 | 1.25 | - |
-| spawn | before (c2ed868) | 0.87 | 0.13 | 0.13 | - |
+| spawn | before (74df17d) | 0.87 | 0.13 | 0.13 | - |
 | spawn | M51 | 0.88 | 0.06 | 0.14 | - |
-| strings | before (c2ed868) | 0.27 | 0.13 | 0.13 | - |
+| strings | before (74df17d) | 0.27 | 0.13 | 0.13 | - |
 | strings | M51 | 0.31 | 0.06 | 0.13 | - |
-| textproc | before (c2ed868) | 1.10 | 0.73 | 0.71 | - |
+| textproc | before (74df17d) | 1.10 | 0.73 | 0.71 | - |
 | textproc | M51 | 1.12 | 0.43 | 0.63 | - |
-| tokenize | before (c2ed868) | 0.27 | 0.15 | 0.15 | - |
+| tokenize | before (74df17d) | 0.27 | 0.15 | 0.15 | - |
 | tokenize | M51 | 0.32 | 0.06 | 0.14 | - |
-| workerpool | before (c2ed868) | 0.88 | 0.14 | 0.14 | - |
+| workerpool | before (74df17d) | 0.88 | 0.14 | 0.14 | - |
 | workerpool | M51 | 0.87 | 0.06 | 0.14 | - |
 
 Warm builds of the bench programs fall to 0.05–0.06 s except where the
@@ -570,7 +570,7 @@ goroutines will contend here. No benchmark yet.
 
 Per-worker run queues with work stealing, WaitGroup and timers off the
 scheduler lock, per-mutex wait queues (0017 "Implementation"). Best of
-3, 8 workers, seconds, on f276c6c; three best-of-3 sets show the
+3, 8 workers, seconds, on 96af0ea; three best-of-3 sets show the
 spread. Go 1.26 with `GOMAXPROCS=8`.
 
 | benchmark | M15 | M25 (three sets) | go | M25 bar |
@@ -754,7 +754,7 @@ host); six rounds (two boots × three) give the ranges below.
   (30 000, `mprotect`): 28 720 `munmap` calls, 61% of system-call time.
   Not a guard cost; see docs/limitations.md.
 
-### Goroutine stacks (M31, 2026-11-17, d416aaf)
+### Goroutine stacks (M31, 2026-11-17, a3c3661)
 
 Stacks carved from worker-local 8 MiB chunks (one `mmap` per chunk, an
 `mprotect` per guard; 0017 "Stacks"). The M25 table refreshed: 8
@@ -762,7 +762,7 @@ workers, `-release`, `perf stat` means in seconds (GBC before/after: 3
 interleaved rounds of `-r 30`, the range shown; after and Go: one more
 `-r 20` run). Go 1.26 with `GOMAXPROCS=8`.
 
-| benchmark | before (7a7dd61) | after | after, `-r 20` | go |
+| benchmark | before (2dba622) | after | after, `-r 20` | go |
 |---|---|---|---|---|
 | spawn | 0.555–0.585 | 0.546–0.570 | 0.539 | 0.915 |
 | daisy | 0.214–0.218 | 0.197–0.202 | 0.201 | 0.101 |
@@ -781,13 +781,13 @@ gap to Go. `pingpong` got faster without touching its path (two fields
 added to the worker structure move its later fields); treat it as
 layout, not as a stack effect.
 
-### Channel locks (M30, 2026-11-16, f7b70e5)
+### Channel locks (M30, 2026-11-16, efadf2a)
 
 A lock per channel; `select` locks its channels in address order; the
 channel lock word is padded to its own cache lines and its contended path
 spins with exponential backoff (0017 "Channel locks", "Contended channel
 locks"). The one-file build (`gbc emit-c` + `gcc -O2`; `-release` came
-with M26 T5) is used for GBC before (7d8b6a2,
+with M26 T5) is used for GBC before (c8e7bab,
 "M25") and after. Best of 3, milliseconds, GBC / Go 1.26
 (`GBC_MAXPROCS` = `GOMAXPROCS` = workers).
 
@@ -809,8 +809,8 @@ and `atomiccount` unchanged; on 1 worker every benchmark is within +3%
 98 → 82. `mutexcount` takes no channel lock; its medians against the M25
 build came out +26%, +3%, +17% and −2% in four comparisons. Recorded
 first as noise, it was a real 10–20% regression, found with `perf stat
--r 30` in M31: the deadlock-count fix 78ca491 put a counter written at
-every park on `gbc_tnext`'s cache line. Fixed in 0a31e8b (the counter
+-r 30` in M31: the deadlock-count fix 1bd055f put a counter written at
+every park on `gbc_tnext`'s cache line. Fixed in 7507489 (the counter
 has its own cache lines): `mutexcount` 0.203–0.226 s against the M25
 build's 0.208–0.223 s.
 
@@ -831,7 +831,7 @@ At close-out (2026-11-17, 7306450, `perf stat -r 30`, 8 workers, mean
 0.073 s, mutexcount 0.211 → 0.195 s, daisy 0.234 → 0.227 s, spawn
 0.543 → 0.576 s (±3%; medians 588 → 566 ms), atomiccount 0.574 → 0.571
 s, parsum 0.082 → 0.083 s, **pingpong 55.5 → 62.7 ms**. pingpong was
-level at T3 (f7b70e5: 56.7 ms); the maintenance fix 0a31e8b, which
+level at T3 (efadf2a: 56.7 ms); the maintenance fix 7507489, which
 padded the goroutine counter, moved the runtime's other hot globals
 onto different cache lines and cost it 12% on 8 workers (1 worker
 level). A layout fix for those globals follows (maintenance).
@@ -908,7 +908,7 @@ fib 0.16 → 0.18 s.
 
 `gbc build -release` compiles the whole program as one C file
 (docs/design/0027-build-cache.md decision 5). Against the one-file build of
-T1 (`T1`, main@ebc64d7), `perf stat -r 15` means, this machine (8 CPUs,
+T1 (`T1`, main@46036a3), `perf stat -r 15` means, this machine (8 CPUs,
 default `GBC_MAXPROCS`). The one-file C declares every runtime and
 generated function `static` and drops the `inline` the unit build needs on
 ten runtime fast paths (`@unit-inline`); `gbc_mutex_lock`/`unlock` are
@@ -948,11 +948,11 @@ the file grows 21% because `.text` crosses a 4 KB page. fanin, workerpool
 and strings are faster from M30 and later runtime changes, not from the
 build mode.
 
-### Unit builds (M26 T2, 2026-11-16, 88c71f7)
+### Unit builds (M26 T2, 2026-11-16, d4efb55)
 
 Default builds compile one C unit per package plus the runtime
 (docs/design/0027-build-cache.md); run time and size against the one-file
-build (`A`, main@ebc64d7), best of 5, this machine (8 CPUs). `-release`
+build (`A`, main@46036a3), best of 5, this machine (8 CPUs). `-release`
 (M26 T5) restores the one-file build.
 
 ```
@@ -987,7 +987,7 @@ Lowering a synthetic 20-package chain module, measured in process:
 `translate.Translate` against `translate.BottomUp` with an in-memory
 cache. Each package p<i> imports p<i-1> and has one struct, two methods
 and an exported function; main calls p19. go1.26.2, this machine
-(8 CPUs), single runs, on top of b7bd1aa.
+(8 CPUs), single runs, on top of 32bff9a.
 
 | step | packages analysed | time |
 |---|---|---|
@@ -1015,7 +1015,7 @@ module of 20 layers × 10 packages plus main (201 packages); each package
 imports two packages of the layer below. It times `gbc check` with a
 fresh summary cache directory, then edits and re-checks, and finally
 checks that the compiled program prints what `go run` prints. go1.26.2,
-this machine (8 CPUs), single runs, on top of 542e7be. `gbc check`
+this machine (8 CPUs), single runs, on top of fa81c2b. `gbc check`
 times include process start and type checking, not C compilation.
 
 | step | packages analysed | seconds |
@@ -1358,7 +1358,7 @@ an early version that did was quadratic).
 `docs/design/0038-type-descriptors.md` amendment A5: descriptors carry
 reflection data only in programs that link `reflect`. Measured with
 `size` on the 23 benchmark programs (`bench/*.go`), built by the
-compiler before M42 (c0419fc) and after T2: `text` is identical for
+compiler before M42 (b93eaa8) and after T2: `text` is identical for
 all 23; `data` is identical for 19 of them and grows by
 the descriptors' new `rt` pointer (8 bytes each, `NULL`) where they
 have dynamic types: fileio +232, textproc +104, sorting +72, shapes +40
@@ -1369,7 +1369,7 @@ KB of text and 8.9 KB of data.
 M64 T1 (0057): each reflection descriptor gains four pointers (`vt`,
 `mdel`, `clone`, `ovt`; the clone thunk and owned table only when the
 program calls `MutValue.SetFrom`), and map types a delete thunk.
-Measured with `size` against main before M64 (497c705):
+Measured with `size` against main before M64 (5bac075):
 `testdata/run/reflect_read.go` 169.8 KB text / 9.4 KB data before,
 172.2 KB / 10.4 KB after (the descriptors now also reference each
 type's `any` method table, so more of those tables are emitted);
@@ -1413,7 +1413,7 @@ was `NULL`), and `gbc_free` compares its argument with the sentinel. The
 cost is that comparison and one `mprotect` at start-up. Measured on a
 shared 8-CPU machine (load 20-30 from other jobs), so the full
 `bench/run.sh` table is noise-dominated: two M65 runs and one main
-(81c8336) run gave the same output for all 23 programs and run times
+(31c3d27) run gave the same output for all 23 programs and run times
 varying up to 2x in both directions between runs. An interleaved A/B
 of the `-release` builds by the two compilers (best of 7, seconds):
 

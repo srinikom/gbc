@@ -1,9 +1,9 @@
 # Progress: M89-translator-corpus-gaps-2
 
 ## Current State  (rewritten each session)
-**Closed 2026-12-05** (close-out under the human's delegation): all tasks done; full check, sanitize and tsan green on the merge (d9efb41) plus the lowered-reflect fix (7bc40a0); plan in plans/done/ with a retrospective.
+**Closed 2026-12-05** (close-out under the human's delegation): all tasks done; full check, sanitize and tsan green on the merge (2d6496d) plus the lowered-reflect fix (77dbe52); plan in plans/done/ with a retrospective.
 
-- T1-T9 done (rebased onto main e0fba05). Named function types are owning closure types; struct/array equality; constants in any order (ulid checker crash fixed); contextual shift types; comma-ok assertions on borrowed interfaces; //gbc:clone on guarded returns; calls of function values in package-level containers are reads. Corpus re-run: manifest rewritten, docs/ecosystem.md "M89 re-run". No package became ok: the packages the two classes blocked now stop at methods on named function types (0063 unresolved). Close-out (planning) remains: retrospective, move to plans/done; full make check by the coordinator.
+- T1-T9 done (rebased onto main dd48913). Named function types are owning closure types; struct/array equality; constants in any order (ulid checker crash fixed); contextual shift types; comma-ok assertions on borrowed interfaces; //gbc:clone on guarded returns; calls of function values in package-level containers are reads. Corpus re-run: manifest rewritten, docs/ecosystem.md "M89 re-run". No package became ok: the packages the two classes blocked now stop at methods on named function types (0063 unresolved). Close-out (planning) remains: retrospective, move to plans/done; full make check by the coordinator.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): classes chosen from the baseline: named function types (66 errors / 9 packages) and struct/array equality (30 / 5); borrowing-struct, reflect-setter, receiver returns, views stored as slices and mutating library-interface implementations left out with reasons (0063 "Unresolved questions").
@@ -27,7 +27,7 @@
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
 
 ### Session: 2026-12-05, planning (delegated)
-- Corpus re-run on main 06f1de1 with diagnostics (54 s); 818 distinct package-code errors and 356 test errors classified; the seven bugs reproduced in isolation (the ulid crash: `const (A = E(iota); B)` before E's underlying type is resolved). Design 0063 written; plan approved under delegation and moved to plans/active; tasks T1-T9 written.
+- Corpus re-run on main 25f0f78 with diagnostics (54 s); 818 distinct package-code errors and 356 test errors classified; the seven bugs reproduced in isolation (the ulid crash: `const (A = E(iota); B)` before E's underlying type is resolved). Design 0063 written; plan approved under delegation and moved to plans/active; tasks T1-T9 written.
 
 ### Session: 2026-12-05, implementation
 - T1: ecoKinds named-func-type and struct-equality; manifest rewritten (tlog -> struct-equality; backoff, mux -> named-func-type).

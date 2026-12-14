@@ -10,7 +10,7 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "internal/directive.Collect (161b9fc); 0040 'Implementation notes (M48): Directive parser (T1)'"
+      - "internal/directive.Collect (b50494a); 0040 'Implementation notes (M48): Directive parser (T1)'"
       - "unit tests, each placement: TestPlacements (19 directives: type above with doc, struct field above and trailing, grouped type specs, interface methods above and trailing, func with two directives, trailing on a method, quoted argument, grouped and lone var, statements above and trailing, in if/case/func literal bodies, trailing on for): PASS"
       - "comments inside expressions rejected: TestMisplaced (inside a multi-line composite literal, at the end of a call's first line, on an import, a parameter, a closing brace, separated by a blank line, malformed names and strings): PASS; TestCorpus: 500 testdata files, 0 errors"
       - "make check green on 2026-12-03"
@@ -23,7 +23,7 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "directive.Validate + translator wiring (c3d1735); 0040 'Validation (T2)'"
+      - "directive.Validate + translator wiring (3747215); 0040 'Validation (T2)'"
       - "fail fixture testdata/translate/fail/directives_bad.go: 25 annotated errors (unknown with and without suggestion, placement, malformed args, missing parameter/receiver/field, non-pointer weak, non-struct borrows, non-mutex guards, self-guard, closer on non-Close, recv on a function, duplicates, param pinned twice, shared/shared sync and clone/take conflicts, inside an expression, misplaced); valid directives alongside give no error; go vet passes: TestTranslateFail/directives_bad PASS"
       - "gbc build on the fixture reports each error at its Go line and column"
       - "make check green on 2026-12-03 (driver 1609.8 s; TestCorpus exempts directives_bad*.go after the first run failed on it)"
@@ -34,10 +34,10 @@ tasks:
       - "fixture: removing the need makes the warning appear"
     status: done
     evidence:
-      - "52d48dc: internal/translate/stale.go (re-translate with each directive blanked; same files/errors/warnings, //gbc: comments ignored => 'stale directive //gbc:X: the translation is the same without it (remove it)', warning or -strict error); exported param/recv/result pins exempt (API contracts, T5/T21); -strict on translate/build/run/check; lowering cache key includes Strict"
+      - "89de2d5: internal/translate/stale.go (re-translate with each directive blanked; same files/errors/warnings, //gbc: comments ignored => 'stale directive //gbc:X: the translation is the same without it (remove it)', warning or -strict error); exported param/recv/result pins exempt (API contracts, T5/T21); -strict on translate/build/run/check; lowering cache key includes Strict"
       - "fixture: testdata/gosrc/stale_clone.go: TestStaleDirectives: the needed //gbc:clone gives no warning; with the later use of a removed, ':12:2: stale directive //gbc:clone' appears (error with Strict; gbc build still compiles and reports it); stale_pins.go: two unexported pins reported, the exported pin not: PASS"
       - "existing fixtures scanned: one stale directive found and removed (result_borrows.go nth; inference gives the same signature); go test ./internal/translate ./internal/gosrc ./internal/directive ok; gofmt, go vet ./..., roadmap-check clean; full make check batched to M48 close-out (AGENTS.md)"
-      - "full make check green at 847879a (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
+      - "full make check green at 415f656 (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
   - id: T4
     description: "Hint suggestions in diagnostics. Every translator diagnostic that a directive resolves carries the directive text and the line to put it on."
     deps: [T1]
@@ -45,10 +45,10 @@ tasks:
       - "each \"cannot translate\" diagnostic class has a fixture showing its suggestion"
     status: done
     evidence:
-      - "8aa3dca: internal/translate/suggest.go; explain() and the stored-slice and guards errors end with 'add //gbc:NAME args above line N' (FILE:N in another file; 'above type T (line N)' for //gbc:shared), replacing -clone/-rc advice; //gbc:clone now covers borrowed slices stored into a struct (planCloneSites first) so that suggestion holds"
+      - "190d419: internal/translate/suggest.go; explain() and the stored-slice and guards errors end with 'add //gbc:NAME args above line N' (FILE:N in another file; 'above type T (line N)' for //gbc:shared), replacing -clone/-rc advice; //gbc:clone now covers borrowed slices stored into a struct (planCloneSites first) so that suggestion holds"
       - "fixtures, one per class: testdata/translate/suggest/{clone (slice, map), shared (pointer -> //gbc:shared on the type), stored (struct storing owned+borrowed slices), accessors (pointer and sub-slice returns -> //gbc:result borrows(inv)), unsupported (fmt.Sscan in an uncalled func -> //gbc:unsupported), guards (//gbc:guards FIELD...)}.go, checked by TestTranslateFail; //gbc:mut: TestIfaceMutDirective (internal/gosrc, existing); TestSuggestionsResolve inserts each suggestion and the program translates with no stale directive: PASS"
       - "classes without a directive fix keep their advice, no suggestion: borrow still used later (neither //gbc:clone nor -clone resolves it, checked), pointer identity, index results (may be nil); 0016, 0025, 0040 updated; go test ./internal/translate ./internal/gosrc ./internal/directive ok; gofmt, go vet ./..., roadmap-check clean; full make check batched to M48 close-out"
-      - "full make check green at 847879a (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
+      - "full make check green at 415f656 (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
   - id: T5
     description: "`//gbc:param x=MODE` and `//gbc:recv` (pin modes; a wrong pin gives a borrow/mutability error at the Go line)"
     deps: [T1, T2]
@@ -73,11 +73,11 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "8e66eb5: clonesites.go (cloneOK at the -clone sites); 0040 '//gbc:clone (T6)'"
+      - "ebcb894: clonesites.go (cloneOK at the -clone sites); 0040 '//gbc:clone (T6)'"
       - "post1 aliasing example (0040 rejected example b := a; b[0] = 9) compiles with //gbc:clone: testdata/gosrc/clone_sites.go, TestCloneSites PASS (also checks rejection without the directives and no warnings)"
       - "output difference documented in the fixture: 'go run prints' and 'gbc prints' sections, both checked by TestCloneSites; clone_sites.out"
       - "fail: translate/fail/clone_scope.go (a loop body is not covered) PASS"
-      - "make check green 2026-12-03 on 0f286d5 (T6, T7, T8, T12, T16 together; driver 1583.7 s, gosrc 74.6 s, translate 94.9 s)"
+      - "make check green 2026-12-03 on cb90f8b (T6, T7, T8, T12, T16 together; driver 1583.7 s, gosrc 74.6 s, translate 94.9 s)"
   - id: T7
     description: "`//gbc:take` on a statement"
     deps: [T1]
@@ -87,9 +87,9 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "9fcacc3: takesites.go (repair: take(place) at //gbc:take sites; take counts as a write in inference); 0040 '//gbc:take (T7)'"
+      - "bbfcd2c: takesites.go (repair: take(place) at //gbc:take sites; take counts as a write in inference); 0040 '//gbc:take (T7)'"
       - "run fixture testdata/gosrc/take_sites.go: slice field, map field and slice elements moved out with take and cleared in Go; zero afterwards in both; TestTakeSites: same output as go run, three moves rejected without the directive: PASS"
-      - "make check green 2026-12-03 on 0f286d5 (T6, T7, T8, T12, T16 together; driver 1583.7 s, gosrc 74.6 s, translate 94.9 s)"
+      - "make check green 2026-12-03 on cb90f8b (T6, T7, T8, T12, T16 together; driver 1583.7 s, gosrc 74.6 s, translate 94.9 s)"
   - id: T8
     description: "`//gbc:shared` on a type: `*T` → `rc[cell[T]]` (the `-rc` rewrite, per type)"
     deps: [T1]
@@ -100,11 +100,11 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "82e5877: shared.go (rcTypes from //gbc:shared), rc receivers get ref/mut modes (fixes pointer-receiver methods under -rc too); 0040 '//gbc:shared (T8)'"
+      - "f91acc4: shared.go (rcTypes from //gbc:shared), rc receivers get ref/mut modes (fixes pointer-receiver methods under -rc too); 0040 '//gbc:shared (T8)'"
       - "shared-config example: testdata/gosrc/shared_config.go with a mutating and a reading method; TestSharedConfig: same output as go run, rejected without the directive: PASS"
       - "conflicting borrow: testdata/gosrc/lines/shared; TestSharedBorrowPanic: exit 2 with 'panic: cell already mutably borrowed', gdb first program frame at main.go:20 (the conflicting read): PASS"
       - "fail: translate/fail/shared_bad.go (shared sync before T9, shared on an interface) PASS"
-      - "make check green 2026-12-03 on 0f286d5 (T6, T7, T8, T12, T16 together; driver 1583.7 s, gosrc 74.6 s, translate 94.9 s)"
+      - "make check green 2026-12-03 on cb90f8b (T6, T7, T8, T12, T16 together; driver 1583.7 s, gosrc 74.6 s, translate 94.9 s)"
   - id: T9
     description: "`//gbc:shared sync`: `*T` → `arc[mutex[T]]` for values reaching goroutines"
     deps: [T8]
@@ -114,14 +114,14 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "follow-up 970bdcf (review 2026-12-03: compile error + run-time backstop): relock.go rejects a call that may lock the same sync type while a statement holds its lock; testdata/translate/fail/shared_sync_relock.go (closure, method with another handle, function value, fmt calling String, func value passed to sort; go statement and split statements accepted): PASS; run/mutex_lockchecked.go keeps covering the backstop"
-      - "make check green 2026-12-03 on f88906c (970bdcf, 3ab0ef1 and two maintenance fixes)"
-      - "a31e8a9: shared.go/rc.go (arc[mutex[T]], one LockChecked guard per statement and handle), mutex[T].LockChecked (types, IR, codegen, runtime owner check; 0012), shared sync + sync.Mutex and weak-to-arc errors; 0040 '//gbc:shared sync (T9)'; decision: review 2026-12-03 option B"
+      - "follow-up b5f01ef (review 2026-12-03: compile error + run-time backstop): relock.go rejects a call that may lock the same sync type while a statement holds its lock; testdata/translate/fail/shared_sync_relock.go (closure, method with another handle, function value, fmt calling String, func value passed to sort; go statement and split statements accepted): PASS; run/mutex_lockchecked.go keeps covering the backstop"
+      - "make check green 2026-12-03 on ed63162 (b5f01ef, be45141 and two maintenance fixes)"
+      - "8d1eda4: shared.go/rc.go (arc[mutex[T]], one LockChecked guard per statement and handle), mutex[T].LockChecked (types, IR, codegen, runtime owner check; 0012), shared sync + sync.Mutex and weak-to-arc errors; 0040 '//gbc:shared sync (T9)'; decision: review 2026-12-03 option B"
       - "run under both schedulers and tsan: testdata/gosrc/shared_sync.go, TestSharedSync user, threads, user/tsan, threads/tsan: go run's output, leak check clean, no ThreadSanitizer report: PASS"
       - "re-lock panics instead of deadlocking: testdata/gosrc/lines/sharedsync, TestSharedSyncRelock: exit 2 'mutex already locked by this goroutine', gdb frame at main.go:20: PASS"
       - "GBC fixtures: run/mutex_lockchecked.go (user, threads), fail/lockchecked.go, fail/lockchecked_borrow.go; translate/fail/shared_sync_mutex.go, shared_bad.go: PASS"
       - "mutexcount (contended mutex) median of 7: 0.23 s after vs 0.27 s before (noise)"
-      - "make check, make sanitize, make tsan RUN=TestRunFixtures green 2026-12-03 on a31e8a9"
+      - "make check, make sanitize, make tsan RUN=TestRunFixtures green 2026-12-03 on 8d1eda4"
   - id: T10
     description: "`//gbc:weak` on a field: back pointers (`parent`, `prev`) → `weak[...]` with `rc` owners"
     deps: [T8]
@@ -131,10 +131,10 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "cf9800a: weak.go (field type weak[cell[T]], reads upgrade, writes weak(p)/zero), handlemethods.go (methods keeping their receiver become functions), rc.go (weak loop steps, clone of fields moved out through Borrow); 0040 '//gbc:weak and methods that keep their receiver (T10)'"
+      - "864aef6: weak.go (field type weak[cell[T]], reads upgrade, writes weak(p)/zero), handlemethods.go (methods keeping their receiver become functions), rc.go (weak loop steps, clone of fields moved out through Borrow); 0040 '//gbc:weak and methods that keep their receiver (T10)'"
       - "tree with parent pointers and doubly linked list: testdata/gosrc/weak_links.go; TestWeakLinks: same output as go run with -leakcheck (no leak); control with strong back pointers exits 3 'leak detected': PASS"
       - "fail: translate/fail/weak_bad.go (weak to a non-struct, address of a weak field) PASS; existing -rc goldens unchanged"
-      - "make check green 2026-12-03 on cf9800a (driver 1541.8 s)"
+      - "make check green 2026-12-03 on 864aef6 (driver 1541.8 s)"
   - id: T11
     description: "`//gbc:guards f...` on a `sync.Mutex` field: which fields move into `mutex[struct{...}]`"
     deps: [T1]
@@ -144,10 +144,10 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "6920b75: guards.go (planGuardsDirs, guardsPlan), mutex.go (one guarded struct per mutex, literal rewrite once per struct, unlocked access error, freshTypeName uniqueness); 0040 '//gbc:guards (T11)'; decisions: review 2026-12-03 (unlocked access is an error, plain Lock)"
+      - "1682dd1: guards.go (planGuardsDirs, guardsPlan), mutex.go (one guarded struct per mutex, literal rewrite once per struct, unlocked access error, freshTypeName uniqueness); 0040 '//gbc:guards (T11)'; decisions: review 2026-12-03 (unlocked access is an error, plain Lock)"
       - "struct with two mutexes guarding different fields: testdata/gosrc/guards.go (Server: mu guards hits, last; logMu guards lines; literal sets fields of both), TestGuards user, threads, user/tsan, threads/tsan: go run's output, leak check clean, no ThreadSanitizer report: PASS"
       - "errors: testdata/translate/fail/guards_bad.go (field guarded twice, mutex as data, unlocked access in a Locked helper and in main): TestTranslateFail/guards_bad PASS"
-      - "make check green 2026-12-03 on 6920b75 (translator-only change: no runtime or codegen)"
+      - "make check green 2026-12-03 on 1682dd1 (translator-only change: no runtime or codegen)"
   - id: T12
     description: "`//gbc:mut` on an interface method. Rule (review Q5): interface methods are read-only unless marked; a mutating implementation in another package is an error suggesting the directive (or a hint)"
     deps: [T1]
@@ -157,10 +157,10 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "67f9108 (parallel agent, cherry-picked), 8de5146: ifacemut.go; an interface method is mut when marked or mutated in the interface's package; a cross-package mutating implementation is an error suggesting //gbc:mut; 0040 '//gbc:mut on interface methods (T12)'"
+      - "4c889b9 (parallel agent, cherry-picked), 461ecd4: ifacemut.go; an interface method is mut when marked or mutated in the interface's package; a cross-package mutating implementation is an error suggesting //gbc:mut; 0040 '//gbc:mut on interface methods (T12)'"
       - "testdata/gosrc/ifacemut (interface in store, mutating implementation in counter): TestIfaceMutDirective: accepted with the directive (same output as go run), without it the error '(*Counter).Add mutates its receiver, but Store.Add (store/store.go:7) is read-only; add //gbc:mut above it' at counter/counter.go:11: PASS"
       - "testdata/translate/mod/ifacemut relied on cross-package inference (0031 decision 1, now superseded): //gbc:mut added; lowered output unchanged"
-      - "make check green 2026-12-03 on 0f286d5 (T6, T7, T8, T12, T16 together; driver 1583.7 s, gosrc 74.6 s, translate 94.9 s)"
+      - "make check green 2026-12-03 on cb90f8b (T6, T7, T8, T12, T16 together; driver 1583.7 s, gosrc 74.6 s, translate 94.9 s)"
   - id: T13
     description: "`//gbc:result borrows(x)` (a result that borrows a parameter: 0025)"
     deps: [T1]
@@ -170,10 +170,10 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "47c6368: resultborrows.go (planResultBorrows: methods and functions, receiver or parameter source, fields of the source), refresults.go (directive sources, methods never narrowed); 0040 '//gbc:result borrows(x) (T13)'"
+      - "85f50b5: resultborrows.go (planResultBorrows: methods and functions, receiver or parameter source, fields of the source), refresults.go (directive sources, methods never narrowed); 0040 '//gbc:result borrows(x) (T13)'"
       - "accessor returning a pointer into a receiver's slice: testdata/gosrc/result_borrows.go, TestResultBorrows: go run's output; At mut[Item], Get ref[Item], Rest view[Item] borrow the receiver, nth[a lifetime] borrows xs only (label reassigned while the result lives); without the directives: 'cannot outlive a borrow': PASS"
       - "errors: testdata/translate/fail/result_borrows_bad.go (nil return, other parameter's data, value receiver, source also stored): TestTranslateFail/result_borrows_bad PASS"
-      - "make check green 2026-12-03 on 47c6368 (translator-only change)"
+      - "make check green 2026-12-03 on 85f50b5 (translator-only change)"
   - id: T14
     description: "`//gbc:borrows` on a struct (lifetime struct, 0025)"
     deps: [T1]
@@ -183,10 +183,10 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "edc37c4: borrowsdir.go (planBorrowsDirs, constructors S/*S -> func New[a lifetime](...) S[a], constructor parameters take the lifetime, one-variable rule for results), lifetimes.go (constructor results and returned &S{} allowed, error when nothing borrowed is stored); 0040 '//gbc:borrows (T14)'"
+      - "49d994f: borrowsdir.go (planBorrowsDirs, constructors S/*S -> func New[a lifetime](...) S[a], constructor parameters take the lifetime, one-variable rule for results), lifetimes.go (constructor results and returned &S{} allowed, error when nothing borrowed is stored); 0040 '//gbc:borrows (T14)'"
       - "tokenizer holding a sub-slice of its input: testdata/gosrc/borrows_struct.go, TestBorrowsStruct: go run's output; Tokenizer[a lifetime] with src view[byte, a], NewTokenizer[a lifetime](src view[byte, a]) Tokenizer[a], Next() (view[byte, a], bool): PASS"
       - "errors: testdata/translate/fail/borrows_bad.go (constructor result copied, struct never storing borrowed data): TestTranslateFail/borrows_bad PASS"
-      - "make check green 2026-12-03 on edc37c4 (translator-only change)"
+      - "make check green 2026-12-03 on 49d994f (translator-only change)"
   - id: T15
     description: "`//gbc:closer` on a `Close` method. Rule (review Q3): called at end of scope unless the program already called it; a hidden closed flag makes `Close` idempotent"
     deps: [T1]
@@ -197,11 +197,11 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "f619c90: closer.go (hidden closed flag, guard in Close, generated Drop, first defer x.Close() on a body local replaced by Drop); 0040 '//gbc:closer (T15)'"
+      - "cb5934e: closer.go (hidden closed flag, guard in Close, generated Drop, first defer x.Close() on a body local replaced by Drop); 0040 '//gbc:closer (T15)'"
       - "fixtures called explicitly, via defer, not called, called twice: testdata/gosrc/closer (explicit, deferred, forgot, twice), TestCloser: GBC output equals the correct Go twin testdata/gosrc/closer_correct.go under go run (go run of the original differs): PASS"
       - "panic and early-return paths: closer/main.go early(true) and crash() (recovered panic): closed once, same as the twin; gbc run -sanitize -leakcheck clean"
       - "errors: testdata/translate/fail/closer_bad.go (value receiver, Close with arguments, type with Drop, positional literal): PASS"
-      - "make check green 2026-12-03 on f619c90 (translator-only change)"
+      - "make check green 2026-12-03 on cb5934e (translator-only change)"
   - id: T16
     description: "`//gbc:unsupported \"why\"` on a function: not compiled; any reachable call is a compile error with the reason and call chain (review Q10)"
     deps: [T1]
@@ -211,10 +211,10 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "0f286d5 (parallel agent, cherry-picked): unsupported.go; bodies dropped, stub panics with the reason, reachability from main/init/initializers (library: exported API); 0040 '//gbc:unsupported (T16)'"
+      - "cb90f8b (parallel agent, cherry-picked): unsupported.go; bodies dropped, stub panics with the reason, reachability from main/init/initializers (library: exported API); 0040 '//gbc:unsupported (T16)'"
       - "dependency-shaped fixture testdata/gosrc/unsupported (config package with unused reflect-based function and method): TestUnsupportedUnused: builds and prints go run's output; rejected without the directives; a call from main gets the chain diagnostic: PASS"
       - "fail: translate/fail/unsupported_reachable.go (call chain, function value, interface conversion, directive on init) PASS"
-      - "make check green 2026-12-03 on 0f286d5 (T6, T7, T8, T12, T16 together; driver 1583.7 s, gosrc 74.6 s, translate 94.9 s)"
+      - "make check green 2026-12-03 on cb90f8b (T6, T7, T8, T12, T16 together; driver 1583.7 s, gosrc 74.6 s, translate 94.9 s)"
   - id: T17
     description: "`gbc`-tagged GBC-syntax files checked together with lowered Go files (builds on M47 T5); pairs documented. Needs first: M47."
     deps: []
@@ -224,9 +224,9 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "fd887cd: gbc-tagged GBC files checked with lowered Go files in imported packages (M47 T5's mechanism; no code change needed); pairs documented in README, 0040 'Twin pairs (T17)', testing.md, limitations"
+      - "17a19ba: gbc-tagged GBC files checked with lowered Go files in imported packages (M47 T5's mechanism; no code change needed); pairs documented in README, 0040 'Twin pairs (T17)', testing.md, limitations"
       - "fixture with a hand-written GBC implementation and a Go twin: testdata/gosrc/twinlib (ring.Window: Go twin with //gbc:result lowers to the GBC twin's view results; ring.Same: Go twin uses reflect, GBC twin compares by hand), TestTwinLibrary: gbc run output equals go run's: PASS (testdata/gosrc/mixed from M47 T5 still passes)"
-      - "make check green 2026-12-03 on fd887cd"
+      - "make check green 2026-12-03 on 17a19ba"
   - id: T18
     description: "`gbc vet` API parity. For each `gbc`/`!gbc` pair, the exported API matches (modes erased)"
     deps: [T17]
@@ -236,9 +236,9 @@ tasks:
     owner: agent
     since: 2026-12-03
     evidence:
-      - "abb2feb: internal/gbcvet (exported API of gbc-only vs !gbc-only files per package, modes erased: ref/mut/* -> T, view/mutview -> []T, lifetimes dropped), gbc vet command (dir or dir/..., error[vet], exit 1); 0040 'gbc vet (T18)', README, testing.md, limitations"
+      - "abbb8ac: internal/gbcvet (exported API of gbc-only vs !gbc-only files per package, modes erased: ref/mut/* -> T, view/mutview -> []T, lifetimes dropped), gbc vet command (dir or dir/..., error[vet], exit 1); 0040 'gbc vet (T18)', README, testing.md, limitations"
       - "fail fixture: missing function in the gbc twin: testdata/gbcvet/missing, TestVetPairs: 'func Max has no gbc twin' at stats_go.go:17, plus a function missing from the Go twin and a different signature; the mixed and twinlib pairs report nothing: PASS; gbc vet testdata/gbcvet/missing exits 1 with the three findings"
-      - "make check green 2026-12-03 on abb2feb"
+      - "make check green 2026-12-03 on abbb8ac"
   - id: T19
     description: "`gbc translate` reports directives needed (new default output, 0040 decision 7)"
     deps: [T4]
@@ -246,10 +246,10 @@ tasks:
       - "translate goldens replaced by directive reports"
     status: done
     evidence:
-      - "523ae9b: internal/translate/report.go (Result.Report): sections directives needed (T4 suggestion at its target line + the diagnostic), stale directives, cannot translate, warnings, GBC decisions (GBC form of each top-level func/type at its Go line), summary line; gbc translate prints it by default (exit 1 unless it translates); -emit-gbc or -o keeps the GBC output"
+      - "319ed06: internal/translate/report.go (Result.Report): sections directives needed (T4 suggestion at its target line + the diagnostic), stale directives, cannot translate, warnings, GBC decisions (GBC form of each top-level func/type at its Go line), summary line; gbc translate prints it by default (exit 1 unless it translates); -emit-gbc or -o keeps the GBC output"
       - "translate goldens replaced by directive reports: testdata/translate/*.report.golden (36, all 'ok') and testdata/translate/suggest/*.report.golden (6, listing their directives); TestTranslateReport PASS; the .gbc.golden files remain the -emit-gbc goldens (T22)"
       - "0040 'gbc translate reports (T19)', README, testing.md, gbc usage; go test ./internal/translate ./internal/gosrc ok; gofmt, go vet ./..., roadmap-check clean; full make check batched to M48 close-out"
-      - "full make check green at 847879a (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
+      - "full make check green at 415f656 (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
   - id: T20
     description: "`gbc translate -w` inserts directives into Go files; gofmt-stable; idempotent; touches nothing but `//gbc:` lines"
     deps: [T19]
@@ -258,10 +258,10 @@ tasks:
       - "`go build` passes after `-w`"
     status: done
     evidence:
-      - "8f8a02a: translate.WriteDirectives (write.go): in-memory loop translate -> insert each Diag.Fix directive above its line (indent of the line; '//' separator after a top-level doc comment, as gofmt; skips one already present; never a FIELD... placeholder) -> retranslate, until nothing new; gbc translate -w writes the edited files and prints the report; suggestions now carry Diag.Fix{File, Line, Directive}"
+      - "2e5c66d: translate.WriteDirectives (write.go): in-memory loop translate -> insert each Diag.Fix directive above its line (indent of the line; '//' separator after a top-level doc comment, as gofmt; skips one already present; never a FIELD... placeholder) -> retranslate, until nothing new; gbc translate -w writes the edited files and prints the report; suggestions now carry Diag.Fix{File, Line, Directive}"
       - "TestTranslateWriteIdempotent: on copies of suggest/{clone,shared,stored,accessors,unsupported}.go and testdata/translate/write/docs (doc comments; directives needed in node.go for errors in main.go): only //gbc: and // lines added, gofmt-stable (format.Source unchanged), translates afterwards, second -w edits nothing, PASS"
       - "go build passes after -w: checked in the same test (go build of each edited copy); go test ./internal/translate ./internal/gosrc ok; gofmt, go vet ./..., roadmap-check clean; full make check batched to M48 close-out"
-      - "full make check green at 847879a (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
+      - "full make check green at 415f656 (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
   - id: T21
     description: "`gbc translate -pin` writes `//gbc:param`/`//gbc:recv` for exported API"
     deps: [T5, T20]
@@ -269,10 +269,10 @@ tasks:
       - "fixture"
     status: done
     evidence:
-      - "fc0574c: Options.Pin -> Result.Pins (apiPins in pins.go): //gbc:recv ref|mut for pointer receivers and one //gbc:param line per function, for exported funcs and exported types' methods outside package main, params that take a pin (T5 rules) and are not pinned, none for function values; WriteDirectives inserts them; gbc translate -pin implies -w"
+      - "0e45195: Options.Pin -> Result.Pins (apiPins in pins.go): //gbc:recv ref|mut for pointer receivers and one //gbc:param line per function, for exported funcs and exported types' methods outside package main, params that take a pin (T5 rules) and are not pinned, none for function values; WriteDirectives inserts them; gbc translate -pin implies -w"
       - "fixture: testdata/translate/write/pinlib (TestTranslatePin): exactly the six expected pins (Push recv mut + s=ref, Len recv ref, Total xs=view, Keys m=ref, Scale xs=mutview, Count xs=view; none on unexported helper or by-value n), only directive lines added, gofmt-stable, translates with no stale warning, second run edits nothing: PASS"
       - "go test ./internal/translate ./internal/gosrc ok; gofmt, go vet ./..., roadmap-check clean; full make check batched to M48 close-out"
-      - "full make check green at 847879a (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
+      - "full make check green at 415f656 (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
   - id: T22
     description: "`gbc translate -emit-gbc` keeps today's behaviour"
     deps: [T19]
@@ -280,9 +280,9 @@ tasks:
       - "old translate goldens pass through this flag"
     status: done
     evidence:
-      - "523ae9b (T19) added -emit-gbc and -o as the old output path; 5e5d8e0: TestEmitGBCGoldens (cmd/gbc/main_test.go) builds gbc and runs 'gbc translate -emit-gbc [// flags:] FILE' on all 36 testdata/translate inputs"
+      - "319ed06 (T19) added -emit-gbc and -o as the old output path; a6fdf2e: TestEmitGBCGoldens (cmd/gbc/main_test.go) builds gbc and runs 'gbc translate -emit-gbc [// flags:] FILE' on all 36 testdata/translate inputs"
       - "old translate goldens pass through this flag: all 36 .gbc.golden outputs identical: go test ./cmd/gbc PASS; gofmt, go vet clean; full make check batched to M48 close-out"
-      - "full make check green at 847879a (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
+      - "full make check green at 415f656 (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
   - id: T23
     description: "Go-builds check for all directive fixtures (`TestGoStillBuilds` extended)"
     deps: [T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16]
@@ -290,9 +290,9 @@ tasks:
       - "all pass `go vet`/`go build`"
     status: done
     evidence:
-      - "c2ec6c7: TestGoStillBuilds (internal/gosrc/gobuild_test.go) extended: translate/suggest/*.go, modules translate/*/*/go.mod (mod, write; *.gbc.golden excluded) and gbcvet/*/go.mod; library modules built with plain go build ./...; a coverage guard fails for any testdata .go file with a //gbc: directive line not built (checked: a stray testdata/zzguard/x.go is reported)"
+      - "bc94143: TestGoStillBuilds (internal/gosrc/gobuild_test.go) extended: translate/suggest/*.go, modules translate/*/*/go.mod (mod, write; *.gbc.golden excluded) and gbcvet/*/go.mod; library modules built with plain go build ./...; a coverage guard fails for any testdata .go file with a //gbc: directive line not built (checked: a stray testdata/zzguard/x.go is reported)"
       - "all pass go vet/go build: go test ./internal/gosrc -run TestGoStillBuilds -v: 107 subtests PASS (directive fixtures of T5-T16 under testdata/gosrc, translate, translate/fail, translate/suggest, translate/mod, translate/write, gbcvet); full make check batched to M48 close-out"
-      - "full make check green at 847879a (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
+      - "full make check green at 415f656 (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
   - id: T24
     description: "Corpus re-run. Go by Example `rejected:`/`wrong:` entries that a directive fixes get the directive added to the checked-in copy (review 2026-12-02: directives in the copies, not a hints file); each edited example still matches `go run`."
     deps: [T19]
@@ -302,9 +302,9 @@ tasks:
     status: done
     evidence:
       - "re-run: gbc translate (T19 report) on all 23 rejected: entries (no wrong: entries): every one '0 directive(s) needed'; causes: missing packages (flag, net/http, log, log/slog, bytes, regexp, crypto/sha256, encoding/base64, math/rand, text/template, net, net/url, encoding/xml), missing stdlib functions/verbs (io.ReadAtLeast, bufio Peek, %E, %p), stdlib signatures (*os.File return, ref[string] params of os/filepath/syscall, view[uint8] Write), struct tags"
-      - "manifest updated (f84bb1a): header records the 2026-12-04 re-run and its result; statuses unchanged"
+      - "manifest updated (718ec57): header records the 2026-12-04 re-run and its result; statuses unchanged"
       - "edited copies listed: none (manifest header says so); make gobyexample (GBC_GOBYEXAMPLE=all TestGoByExample) ok; docs/testing.md updated"
-      - "full make check green at 847879a (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
+      - "full make check green at 415f656 (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
   - id: T25
     description: "`gbc build -explain` lists every site where a directive makes GBC's behaviour differ from Go's (class 2, review Q4), with file, line and directive"
     deps: [T6, T8, T9]
@@ -313,10 +313,10 @@ tasks:
       - "empty for a program without such directives"
     status: done
     evidence:
-      - "847879a: translate.Result.Divergences (diverge.go), gosrc.Result.Divergences + FormatDivergence, kept by the lowering cache (cacheEntry.Divergences); gbc build/run/check -explain prints note[divergence] per //gbc:clone, take, shared, shared sync, weak"
+      - "415f656: translate.Result.Divergences (diverge.go), gosrc.Result.Divergences + FormatDivergence, kept by the lowering cache (cacheEntry.Divergences); gbc build/run/check -explain prints note[divergence] per //gbc:clone, take, shared, shared sync, weak"
       - "fixture output: TestExplainDivergences vs testdata/gosrc/divergences.golden (clone_sites 4, take_sites 3, shared_config 1, shared_sync 1, weak_links 2 sites), fresh and cached lowering; CLI checked with -x: identical lines on 'lowering cache miss' and 'lowering cache hit'"
       - "empty for a program without such directives: result_borrows.go (only //gbc:result) and translate/basics.go list nothing (same test)"
-      - "full make check green at 847879a (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
+      - "full make check green at 415f656 (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check"
   - id: T26
     description: "Docs. Directive reference (one page), 0040 implementation notes, gbc_vs_go.md, limitations."
     deps: [T1, T2, T3, T4, T5, T6, T7, T8, T9, T10, T11, T12, T13, T14, T15, T16, T17, T18, T19, T20, T21, T22, T23, T24, T25]
@@ -324,5 +324,5 @@ tasks:
       - "docs"
     status: done
     evidence:
-      - "aa1b6f6: docs/directives.md (one-page reference: syntax, all 13 directives with placement/effect/class-2 column, examples, suggestions, tools, escape hatches); 0040 links it and records T20/T21/T22/T25; gbc_vs_go.md section '//gbc: directives (M48)'; limitations.md: -w/-pin limits, 'until M48' removed; README link"
-      - "docs only; full make check green at 847879a (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check (docs unchanged by later commits except this one)"
+      - "50b243a: docs/directives.md (one-page reference: syntax, all 13 directives with placement/effect/class-2 column, examples, suggestions, tools, escape hatches); 0040 links it and records T20/T21/T22/T25; gbc_vs_go.md section '//gbc: directives (M48)'; limitations.md: -w/-pin limits, 'until M48' removed; README link"
+      - "docs only; full make check green at 415f656 (2026-12-04: gofmt, go vet, go test ./..., roadmap check; check rc=0), the M48 batched check (docs unchanged by later commits except this one)"

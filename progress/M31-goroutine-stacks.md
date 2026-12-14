@@ -28,10 +28,10 @@
 - Wrote the plan and tasks (and design 0029/0030 for M28/M29); approved by the human.
 
 ### Session: 2026-11-16, implementation (T1)
-- Variants built from `gbc emit-c` output with gbc_stack_alloc replaced: chunked (one 8 MiB mmap per chunk, mprotect per guard) and chunked without guards; also on the M25 runtime (7d8b6a2).
+- Variants built from `gbc emit-c` output with gbc_stack_alloc replaced: chunked (one 8 MiB mmap per chunk, mprotect per guard) and chunked without guards; also on the M25 runtime (c8e7bab).
 - Commands: `GBC_MAXPROCS=8 perf stat -r 5|10|30 -e task-clock,cycles,instructions,cache-misses,page-faults,context-switches,cpu-migrations ./<bench>_<variant>`; `GBC_MAXPROCS=8 perf record -g ./daisy_cur` + `perf report --no-children`; `GBC_MAXPROCS=1 strace -f -c ./daisy_<variant>`; `/usr/bin/time -f "%U %S %R"`.
 - mutexcount current vs chunked: 0.148+-0.004 vs 0.159+-0.011 s (perf stat -r 5), same IPC/cache misses; on the M25 runtime 0.213/0.191 vs 0.205/0.191 s (-r 30, two rounds). No regression.
-- Found and fixed a real mutexcount regression from 78ca491 (0a31e8b, maintenance).
+- Found and fixed a real mutexcount regression from 1bd055f (7507489, maintenance).
 - daisy: see the evidence; the guard mprotect costs ~0.1 s. T2 stopped on a plan change request.
 
 ### Session: 2026-11-17, planning

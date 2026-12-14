@@ -15,7 +15,7 @@ where we have 6.12 or lower. Even it means lower perf."). Design drafted
 2026-12-09 ([0086](../../docs/design/0086-stacks-without-guard-regions.md),
 accepted the same day: decision 2 the human's, the rest under the
 delegation). Approved 2026-12-09 under the human's delegation (the
-human: "activate all four"), on main 852f9104, while M66 is active:
+human: "activate all four"), on main e592696b, while M66 is active:
 unguarded stacks are recycled through M66's tiers, and M66 keeps
 retained mprotect stacks' mappings at the peak, which the mapping
 budget must count, so T3 and T5 wait for M66 to be done (stated in

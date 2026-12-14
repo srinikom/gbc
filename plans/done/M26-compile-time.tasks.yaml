@@ -11,10 +11,10 @@ tasks:
     owner: agent
     since: 2026-11-16
     evidence:
-      - "docs/performance.md 'Compile time (M26 T1 baseline, 2026-11-16, 9e336c8)': gbc emit-c time, C size, gcc -O2 time (driver flags) and gbc build time, best of 3, for all 22 benchmarks and two generated 5000-line single-function programs (bench/bigfunc_gen.py short: 0.07 s gbc / 585 KB / 0.43 s gcc; long, 1250 references live to the end: 0.26 s / 573 KB / 0.26 s); textproc 0.05 s gbc, 0.99 s gcc; fib 0.17 s total"
+      - "docs/performance.md 'Compile time (M26 T1 baseline, 2026-11-16, 6514492)': gbc emit-c time, C size, gcc -O2 time (driver flags) and gbc build time, best of 3, for all 22 benchmarks and two generated 5000-line single-function programs (bench/bigfunc_gen.py short: 0.07 s gbc / 585 KB / 0.43 s gcc; long, 1250 references live to the end: 0.26 s / 573 KB / 0.26 s); textproc 0.05 s gbc, 0.99 s gcc; fib 0.17 s total"
       - "docs/limitations.md 'Compile time' rewritten (gcc 95-100% of builds; borrow checker 0.07-0.26 s on the generated functions; the stale 4.5 s claim removed); gbc_vs_rust.md 'Maturity' bullet updated"
-      - "baseline: go test ./internal/driver -count=1: 143.5 s and 143.9 s wall (254 s user) on 9e336c8, recorded in progress"
-      - "make check green; commit 9ea8f9e"
+      - "baseline: go test ./internal/driver -count=1: 143.5 s and 143.9 s wall (254 s user) on 6514492, recorded in progress"
+      - "make check green; commit 1bf9a2d"
   - id: T2
     description: "Split the runtime into a static-inline hot-path header and an out-of-line rt unit; emit one C unit per stdlib and user package with a shared per-program header of static types and helpers (0027 decision 1)"
     deps: [T1]
@@ -26,9 +26,9 @@ tasks:
     owner: agent
     since: 2026-11-16
     evidence:
-      - "branch work (10a7d41) cherry-picked onto main (one conflict: gbc_err_eq gained M27's %w descriptor), commit 88c71f7; make check green; make sanitize (all run fixtures), GBC_SANITIZE=1 TestPkg* and TestTranslateRun, make tsan on conc_*/sched_*/sync_*/shared*: ok"
+      - "branch work (6be3973) cherry-picked onto main (one conflict: gbc_err_eq gained M27's %w descriptor), commit d4efb55; make check green; make sanitize (all run fixtures), GBC_SANITIZE=1 TestPkg* and TestTranslateRun, make tsan on conc_*/sched_*/sync_*/shared*: ok"
       - "gbc emit-c bench/textproc.go prints one C file (20 #includes) that gcc -O2 compiles; its output is identical to the unit build's (md5); TestNoGCDependencies green (make check)"
-      - "default (unit) builds vs the one-file build of main@ebc64d7 (T1's build mode), best of 5, 22 benchmarks: run time max +10.4% (pingpong), +10.0% textproc, +9.7% deferloop, others within +5%; size max +21.4% (generics), 10 binaries smaller (fib -14.7%). Bounds 20% / 25% (plan change 2026-11-16): met"
+      - "default (unit) builds vs the one-file build of main@46036a3 (T1's build mode), best of 5, 22 benchmarks: run time max +10.4% (pingpong), +10.0% textproc, +9.7% deferloop, others within +5%; size max +21.4% (generics), 10 binaries smaller (fib -14.7%). Bounds 20% / 25% (plan change 2026-11-16): met"
       - "two fixes beyond the branch: gbc_mutex_lock/unlock out of line again (inlined, mutexcount was +60%: 15 alternating runs, median 0.243 vs 0.151 s; out of line 0.173 vs 0.166 s), and gbc_fmt_int_v for plain %v integers (fib binary 34376 -> 21664 bytes)"
   - id: T3
     description: "Parallel compilation of units (GBC_JOBS, default number of CPUs) and splitting of oversized package units (0027 decision 2)"
@@ -40,12 +40,12 @@ tasks:
     owner: agent
     since: 2026-11-17
     evidence:
-      - "MET under the revised bar (<= 0.65 s, plan change 2026-11-17): cold textproc build, GBC_JOBS=8, gbc built from 51a2c79, idle 4-core/8-thread i7-4770HQ, 15 builds: best 0.605 s, median 0.636 s, worst 0.651 s (earlier run while the load average decayed: best 0.589, median 0.623)"
-      - "NOT MET (blocker in progress/M26-compile-time.md): cold textproc build with GBC_JOBS=8 on this 4-core/8-thread i7-4770HQ: best 0.600-0.614 s, median 0.633-0.650 s over 10-15 builds on an idle machine (one-file build of main@ebc64d7: 1.05 s). The program's own unit is the critical path: 0.39 s alone, ~0.51 s while the other 9 units compile"
+      - "MET under the revised bar (<= 0.65 s, plan change 2026-11-17): cold textproc build, GBC_JOBS=8, gbc built from 41fe8c7, idle 4-core/8-thread i7-4770HQ, 15 builds: best 0.605 s, median 0.636 s, worst 0.651 s (earlier run while the load average decayed: best 0.589, median 0.623)"
+      - "NOT MET (blocker in progress/M26-compile-time.md): cold textproc build with GBC_JOBS=8 on this 4-core/8-thread i7-4770HQ: best 0.600-0.614 s, median 0.633-0.650 s over 10-15 builds on an idle machine (one-file build of main@46036a3: 1.05 s). The program's own unit is the critical path: 0.39 s alone, ~0.51 s while the other 9 units compile"
       - "MET: GBC_JOBS=1 and GBC_JOBS=8 builds of every run and package-run fixture are byte-identical binaries: TestBuildJobsIdentical (internal/driver/build_test.go), ok in make check"
       - "MET: TestBuildUnitError: a compiler failure injected into one unit, then into every unit, is reported once naming the first failing unit and its file (unit rt (00_rt.c)); TMPDIR is empty afterwards"
       - "oversized package units split by function: TestUnitSplit (UnitSplitBytes lowered to 4 KB: closures, generics, maps compile as several main-package units and match their goldens)"
-      - "make check, make sanitize, make tsan green with the T3 changes (2026-11-16); default builds vs main@ebc64d7 one-file, best of 5: run time max +18.1% pingpong (T2 build +12%, medians 0.060 vs 0.057 s), size max +21.9% generics: within the 20% / 25% bounds"
+      - "make check, make sanitize, make tsan green with the T3 changes (2026-11-16); default builds vs main@46036a3 one-file, best of 5: run time max +18.1% pingpong (T2 build +12%, medians 0.060 vs 0.057 s), size max +21.9% generics: within the 20% / 25% bounds"
   - id: T4
     description: "Object cache for the rt and stdlib units: content+compiler+flags key, atomic writes, GBC_CACHE (off), gbc clean -cache, -x (0027 decision 3); hermetic cache in tests (decision 4)"
     deps: [T2]
@@ -60,7 +60,7 @@ tasks:
       - "unit tests (go test -race ./internal/driver -run TestCache: pass): TestCacheKey (key changes with source, compiler path, --version output and each code-affecting argument: -O, -DGBC_LEAKCHECK, -fsanitize, -pthread, -DGBC_SCHED_THREADS, -DGBC_PANIC_ABORT, -DGBC_STACK_SIZE, file name; length-prefixed fields), TestCacheCorrupt (truncated, altered, empty entries are misses and are replaced), TestCacheBuilds (two concurrent builds sharing an empty cache both succeed; a third build hits for every rt and stdlib unit per -x; cold, warm and uncached binaries byte-identical)"
       - "warm textproc build, GBC_JOBS=8, 15 builds: best 0.467 s, median 0.475 s (bar 0.5 s: met); -x shows hits for rt, rt#2, rt#3, std and every stdlib package"
       - "MET under the revised bar (<= 0.12 s, plan change 2026-11-17): warm fib build best 0.114 s, median 0.117 s, worst 0.123 s (was 0.08 s; T1 whole build 0.16-0.17 s). Its own unit compiles in ~0.075 s (shared header ~0.03 s, body ~0.045 s) and the bfd link takes 0.03 s. Tried: precompiled runtime header (-0.015 s) and lld (-0.01 s): ~0.09 s at best, not pursued"
-      - "driver tests use a per-run temporary cache (TestMain sets GBC_CACHE). go test ./internal/driver -count=1, same machine and session: 262.5 s before T4 (520b70b), 210.1/210.2/211.2 s with T4 (434 s user); T1 baseline 143.5 s on 9e336c8 (the rise predates T4: TestMutations alone ~147 s)"
+      - "driver tests use a per-run temporary cache (TestMain sets GBC_CACHE). go test ./internal/driver -count=1, same machine and session: 262.5 s before T4 (56cbb23), 210.1/210.2/211.2 s with T4 (434 s user); T1 baseline 143.5 s on 6514492 (the rise predates T4: TestMutations alone ~147 s)"
   - id: T5
     description: "-release build mode: one C translation unit for the whole program, no cache or jobs (0027 decision 5; added by the plan change of 2026-11-16)"
     deps: [T2]
@@ -73,7 +73,7 @@ tasks:
     since: 2026-11-17
     evidence:
       - "gbc build/run -release compile emit-c's one file with one compiler command (TestReleaseOneFile). The one-file C now uses the runtime as written (static definitions, runtime.OneFile drops inline on the 10 @unit-inline fast paths: TestOneFile) and declares every generated function static; gbc_mutex_lock/unlock noinline"
-      - "vs T1 (ebc64d7 one-file build), perf stat -r 15, 22 benchmarks: run time within 5% for 21 (fanin -66%, workerpool -48%, strings -33% from later runtime work); mutexcount +6% by median of 10 interleaved perf stat -r 20 rounds (0.177 vs 0.167 s; ranges 0.169-0.198 vs 0.159-0.201; same lock code built by hand: -1%). Size within 10% for 21 (17 smaller by 15-36%); generics file +21.3% (text +4.1%, 29373 -> 30567 bytes; .text crosses a 4 KB page). Table in docs/performance.md 'Release builds'. Accepted by the plan change of 2026-11-17 (size as text+data, noisy benchmarks by median of interleaved rounds): met"
+      - "vs T1 (46036a3 one-file build), perf stat -r 15, 22 benchmarks: run time within 5% for 21 (fanin -66%, workerpool -48%, strings -33% from later runtime work); mutexcount +6% by median of 10 interleaved perf stat -r 20 rounds (0.177 vs 0.167 s; ranges 0.169-0.198 vs 0.159-0.201; same lock code built by hand: -1%). Size within 10% for 21 (17 smaller by 15-36%); generics file +21.3% (text +4.1%, 29373 -> 30567 bytes; .text crosses a 4 KB page). Table in docs/performance.md 'Release builds'. Accepted by the plan change of 2026-11-17 (size as text+data, noisy benchmarks by median of interleaved rounds): met"
       - "bench/run.sh builds with -release; docs/performance.md 'Release builds (M26 T5)' added"
       - "TestReleaseFixtures (gocompat*, conc_*, sync_*: 13 fixtures, both runtimes for concurrent ones): pass; make sanitize RUN='...|TestReleaseFixtures|TestSched' and make tsan RUN='...|TestReleaseFixtures': green; make check green"
   - id: T6
@@ -86,5 +86,5 @@ tasks:
     owner: agent
     since: 2026-11-17
     evidence:
-      - "docs/performance.md 'Compile time (M26, 2026-11-17, fa50d0d)': cold and warm, GBC_JOBS=1 and 8, and -release for 22 benchmarks and both generated big functions, best of 3 (textproc 1.90/0.62/0.48/0.47/1.09 s; fib 0.71/0.26/0.12/0.12/0.15 s); driver test wall time 143.5 -> 262.5 (pre-cache) -> 211 s. 0027 Status: implemented with a Tests section; 0002 Codegen/Build rows describe units, cache and -release; README documents -x, -release, GBC_JOBS, GBC_CACHE and gbc clean -cache (also gbc's usage text); docs/limitations.md and docs/testing.md updated"
+      - "docs/performance.md 'Compile time (M26, 2026-11-17, 832facb)': cold and warm, GBC_JOBS=1 and 8, and -release for 22 benchmarks and both generated big functions, best of 3 (textproc 1.90/0.62/0.48/0.47/1.09 s; fib 0.71/0.26/0.12/0.12/0.15 s); driver test wall time 143.5 -> 262.5 (pre-cache) -> 211 s. 0027 Status: implemented with a Tests section; 0002 Codegen/Build rows describe units, cache and -release; README documents -x, -release, GBC_JOBS, GBC_CACHE and gbc clean -cache (also gbc's usage text); docs/limitations.md and docs/testing.md updated"
       - "make fuzz FUZZTIME=120s: FuzzCompile 1,790,184 executions, 1135 corpus entries, no failure (ok gbc/internal/driver 121.1 s)"

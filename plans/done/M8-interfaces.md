@@ -31,4 +31,4 @@ mutating methods, embedding, borrowing assertions and type switches,
 - **Shipped:** interface types with `mut` markers and embedding, I→J conversions, dynamic dispatch via per-(type, interface) vtables, comma-ok, type switches (with `nil`, multi-type, default and mutable bindings), `panic(err)`.
 - **Surprises:** `if v, ok := f().(T); ok` needed init-statement temporaries to live to the end of the statement; a cascading "cannot assign bool to invalid type" diagnostic was fixed.
 - **Evidence:** 2 run fixtures (`errors.go` gocompat, identical to Go), 2 fail fixtures (38 annotations); every compiling line-deletion mutant of the new fixtures produces valid C; sanitizer and 2-minute fuzz runs clean; dispatch benchmark at parity with Go. BenchmarkCompile ≈ 63 ms/op (24 fixtures).
-- Commits: `2a11725` (proposal), `4aaa7ad`, `131ca99`.
+- Commits: `9049a13` (proposal), `78fa310`, `a179cef`.

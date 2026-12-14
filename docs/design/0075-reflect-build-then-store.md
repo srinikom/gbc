@@ -38,7 +38,7 @@ reflection: BurntSushi/toml and 5 packages built on it,
 mitchellh/mapstructure, and google/go-querystring/query
 (docs/ecosystem.md "M96 re-run", owner M92).
 
-Every diagnostic below was checked for this proposal on main 4f8bd3f9
+Every diagnostic below was checked for this proposal on main 2bb1eb02
 (`gbc check`/`gbc run`, built from that commit) against scratch repros
 and scratch copies of the corpus packages (toml v1.6.0, mapstructure
 v1.5.0, go-querystring v1.2.0 from the module cache).

@@ -24,7 +24,7 @@ tasks:
     since: 2026-12-05
     evidence:
       - "internal/codegen/reflect.go: gbc_rtype per type keyed by type identity (kind, flags zero/ro/empty-interface, size, Name/PkgPath/String, element and key any method tables, array length, fields with name/tag/offset/table/flags, map entry layout with find/insert thunks, in-place drop); interface-typed components get their own descriptor (negative id, never asserted to) and table; gbc_type.rt (runtime/gbc_rt.h) set by dynType and valueVtable, NULL unless the program links reflect (usesReflect)"
-      - "code size (docs/performance.md, 'Reflection data in descriptors'): size of the 23 bench/*.go programs built by c0419fc vs this commit: text identical for all; data identical for 19, +8 bytes per descriptor (the NULL rt pointer) for fileio (+232), textproc (+104), sorting (+72), shapes (+40)"
+      - "code size (docs/performance.md, 'Reflection data in descriptors'): size of the 23 bench/*.go programs built by b93eaa8 vs this commit: text identical for all; data identical for 19, +8 bytes per descriptor (the NULL rt pointer) for fileio (+232), textproc (+104), sorting (+72), shapes (+40)"
       - "a program linking reflect (T3's fixtures reflect_read, TestStdDifferentialReflect) builds and runs under make sanitize RUN='TestRunFixtures/(reflect_read|struct_tags)|TestStdDifferentialReflect': ok; interface-typed fields (Doc.Any, Record.Extra) reflected through their own descriptor"
       - "go test ./internal/codegen ./internal/types ./stdlib/...: ok; full make check: coordinator, on merge"
   - id: T3

@@ -12,7 +12,7 @@ summary: Provide the missing members of os, the net address values, net/http han
 # M99: Fill out os, net, net/http and log/slog
 
 Queued 2026-12-09. Approved 2026-12-09 under the human's delegation
-(design 0078), on main 3ac64a40. Split the same day (0078 decision 0):
+(design 0078), on main 897265f8. Split the same day (0078 decision 0):
 deadlines, dialers, DNS, UDP and Unix sockets, `net.Pipe`, descriptor
 hand-off, HTTP timeouts, `Hijacker`/`ResponseController` and
 `ClientConn` moved to the queued plan M101-net-io.
@@ -21,24 +21,24 @@ hand-off, HTTP timeouts, `Hijacker`/`ResponseController` and
 Closed 2026-12-11 (close-out under the human's delegation, for the
 coordinator by lane e).
 - **Shipped:** `net` address values, masks, `ParseCIDR`, MAC, UDP/Unix
-  address values (T1, 783ed709; d1); `net.Interfaces` over
-  `getifaddrs` (T2, 6bab66bc; d2); thread-safe owning closures
+  address values (T1, 2fc71015; d1); `net.Interfaces` over
+  `getifaddrs` (T2, 1381d888; d2); thread-safe owning closures
   `*func(sync, ...)` for `http.HandlerFunc`/`HandleFunc` with the
   `LockedHandlerFunc` fallback, `StripPrefix`, `MaxBytesHandler`,
-  `TimeoutHandler` (T3, ebe4c727; d3 (C), the human); os file and
-  environment members, `os.Pipe` (T4, 4464954e; d4); links, modes,
-  times, `DirFS`, `CopyFS`, io/fs `ReadLinkFS` (T5, 048a5fcb); file
-  serving from Go's fs.go and io `Seeker` (T6, 110499fd; d5); Go 1.22
-  mux patterns and `PathValue` (T7, 6892420f; d14); `Shutdown`,
-  `RegisterOnShutdown`, `ConnState` (T8, 9e8feb32); request, client
-  and proxy helpers, `CrossOriginProtection` (T9, 9e203aa9); slog
-  `Value` owning its `any` through an `arc`, `LevelVar` (T10, 1e0fe878;
+  `TimeoutHandler` (T3, 0795a92e; d3 (C), the human); os file and
+  environment members, `os.Pipe` (T4, 7e9ac032; d4); links, modes,
+  times, `DirFS`, `CopyFS`, io/fs `ReadLinkFS` (T5, c13d99f6); file
+  serving from Go's fs.go and io `Seeker` (T6, 319854f4; d5); Go 1.22
+  mux patterns and `PathValue` (T7, fb6c03fe; d14); `Shutdown`,
+  `RegisterOnShutdown`, `ConnState` (T8, 27f77053); request, client
+  and proxy helpers, `CrossOriginProtection` (T9, c9c66d73); slog
+  `Value` owning its `any` through an `arc`, `LevelVar` (T10, 3e3492a3;
   d7 (a), d8); `Handler`, `Record`, owning and borrowing Text/JSON
   handlers, `MultiHandler` (T11, 16295378; d6 (a)); `Default`/
   `SetDefault`, `...Context`, `ReplaceAttr`, `AddSource` with
-  call-site sources and the `//gbc:static` rule (T12, f6908848); os
-  processes (T13, 5bc92894; d15); `os.Root` (T14, 741a1051; d15);
-  out-of-scope registrations, docs, corpus re-run (T15, d3fcbcff).
+  call-site sources and the `//gbc:static` rule (T12, ef5ad950); os
+  processes (T13, ea911771; d15); `os.Root` (T14, 1a01a4aa; d15);
+  out-of-scope registrations, docs, corpus re-run (T15, 93090f74).
   Design 0078 (implemented, except decisions 9-13, which M101 owns).
 - **Results:** docs/stdlib-coverage.md: os 66 -> 126 of 131, net 46 ->
   91 of 205, net/http 73 -> 129 of 150, log/slog 48 -> 107 of 108;
@@ -69,9 +69,9 @@ coordinator by lane e).
   on the day of approval; maintenance fixes found by M99 tasks (nil
   library pointers, array range elements, errors.Is on syscall.Errno,
   the runtime's memchr on an empty string); T10 landed from a saved WIP patch after the first agent
-  stopped. The batched full check at d3fcbcff failed only on a
+  stopped. The batched full check at 93090f74 failed only on a
   load-dependent ordering flake in a pre-existing fixture
-  (time_timer_deadlock, fixed by maintenance 73612c38).
+  (time_timer_deadlock, fixed by maintenance 0137033e).
 - **Follow-ups:** translator gaps found by M99 added to M108's blocker
   table (capturing literals inside the call building the options,
   named functions as `ReplaceAttr`/`Proxy`, a handler literal calling
@@ -82,8 +82,8 @@ coordinator by lane e).
   the slog bridge without a source under `Lshortfile`/`Llongfile`,
   `slog.NewLogLogger` (needs an owning `log.Logger`); network I/O:
   M101; TLS: M76/M103.
-- Full check green at d3fcbcff except that flake (coordinator batch run
-  2026-12-11; 5/5 on rerun at 9186ab65).
+- Full check green at 93090f74 except that flake (coordinator batch run
+  2026-12-11; 5/5 on rerun at 67057ee2).
 - Commits: `git log --grep '^M99'`.
 
 ## Goal

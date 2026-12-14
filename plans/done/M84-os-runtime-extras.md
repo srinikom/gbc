@@ -38,7 +38,7 @@ Closed 2026-12-06 (close-out under the human's delegation).
 - **Results:** differential tests equal to Go for every package; stdlib coverage 101/176 packages (64% of functions).
 - **Surprises:** a mid-branch TestNoGCDependencies failure (syslog's C pulled in stddef.h and sys/un.h), folded into T2 on rebase; the branch conflicted with M74 and was rebased by the agent.
 - **Follow-ups:** syslog UDP and NewLogger; `errors.As` inside larger expressions; `have[d.Name] = d` partial move; strconv.QuotedPrefix; metrics' goroutine count excludes Go's runtime goroutines.
-- Full check, sanitize and tsan green on c7c511bf.
+- Full check, sanitize and tsan green on b69b2c78.
 - Commits: `git log --grep '^M84'`.
 
 ## Goal

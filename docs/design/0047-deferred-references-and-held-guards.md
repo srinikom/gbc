@@ -166,7 +166,7 @@ deadlocks on the second iteration; GBC ran it).
    and stay in `testdata/gbcsyntax` (testdata/AGENTS.md). A borrowing
    struct declared without a value or held inside another struct is a
    separate gap (docs/limitations.md). The `//gbc:guards` mutex that is
-   never locked was fixed as maintenance (6f394f8).
+   never locked was fixed as maintenance (02a8ba8).
 
 ## Accepted examples
 

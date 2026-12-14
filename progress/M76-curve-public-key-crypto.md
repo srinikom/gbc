@@ -1,7 +1,7 @@
 # Progress: M76-curve-public-key-crypto
 
 ## Current State  (rewritten each session)
-**Closed 2026-12-11** (close-out under the human's delegation, by the coordinator): T1-T7 done (lane c; commits in the plan's retrospective); full make check green at 7189c5cf; plan in plans/done/ with a retrospective; docs/testing.md now lists the M76 differential tests. Open for the human: the defaults taken under the delegation of 2026-12-10 (Decisions, "pending review"). x/mod/sumdb/note's next blocker (note.go:259) is listed in M108.
+**Closed 2026-12-11** (close-out under the human's delegation, by the coordinator): T1-T7 done (lane c; commits in the plan's retrospective); full make check green at b6ffe0a4; plan in plans/done/ with a retrospective; docs/testing.md now lists the M76 differential tests. Open for the human: the defaults taken under the delegation of 2026-12-10 (Decisions, "pending review"). x/mod/sumdb/note's next blocker (note.go:259) is listed in M108.
 
 ## Decisions  (append-only, one line each)
 - 2026-12-09 (planning, delegated): 0077 decision 1: M76 split into M76-curve-public-key-crypto (ed25519, ecdh, mlkem, hpke, cryptotest), M102-rsa-ecdsa-x509 and M103-crypto-tls (queued).
@@ -38,8 +38,8 @@
 - 2026-12-10 (T7): testing/cryptotest is written in GBC (stdlib/_src, as the other testing packages), its ChaCha8 behind a mutex (io.Reader's Read has a shared receiver).
 
 ## Blockers
-- 2026-12-10 (T6, lane c): resolved. main was red on TestGBCSyntaxRunFixtures/interfaces (since 0abc1193, M80 T2); fixed on main by c1fc02ac; T6 landed as 8f25afb4.
-- (resolved 2026-12-10) T7 waited for main's TestGbcTest (red since c6744211); fixed by 717012c3 (the gotest runner no longer passes a nil *testing.M), T7 re-checked and landed.
+- 2026-12-10 (T6, lane c): resolved. main was red on TestGBCSyntaxRunFixtures/interfaces (since cc0a359f, M80 T2); fixed on main by d44dcf4d; T6 landed as 06af615c.
+- (resolved 2026-12-10) T7 waited for main's TestGbcTest (red since 11298ba8); fixed by 1980bc31 (the gotest runner no longer passes a nil *testing.M), T7 re-checked and landed.
 
 ## Log
 - 2026-12-09: approved; design 0077 accepted, tasks written.
@@ -52,7 +52,7 @@
 - 2026-12-10 (lane c) T6: HPKE. Go's vendored x/crypto chacha20, internal/poly1305, chacha20poly1305, internal/alias (gbc twin, runtime externs) as vendor/golang.org/x/crypto/... (govendor mapping in frontend, translator importer, stdlib/lower, goDiffInternal; vendored imports from user code rejected); crypto/hpke with Copy-value KEMs/KDFs/AEADs, borrowed suite arguments, owned key constructors, context export as a method, AES-GCM over crypto/cipher; stdBoxed += poly1305.MAC, chacha20.Cipher; tests TestStdDifferentialChaCha20Poly1305 (70 lines), TestStdDifferentialHPKE (808 lines: all mode-0 vectors on the recipient side, 90 pq ciphertexts opened, 24 accumulated-export checks, round trips, errors, constructors), run fixture crypto_hpke (gocompat), fail fixture crypto_hpke_inplace, TestInternalImportRule (vendored paths); stdcov: crypto/hpke 44/44. Surprises: struct borrow inference is flow-insensitive (a suite ID stored in one branch and used in another made the context "borrowing": split into newContextOneStage); a call's results are not converted to an interface result type in one return (split); Go built in GOPATH mode panics on GenerateKey(nil) (as T4 noted).
 
 - 2026-12-10 (lane c) T7: testing/cryptotest (GBC; drbg's mutex-guarded testing reader, crypto/rand and GCM nonces through drbg.Read, the cryptotest import exception, testing.T.CheckParallel), TestGbcTestCryptotest (Go's bytes per seed), five pubkey fuzz targets clean (34k-102k inputs, HPKE 10k), run fixture crypto_pubkey_usage, bench/pubkey and docs/performance.md, limitations, gbc_vs_go, testing, stdcov, x/mod/sumdb/note re-run (unchanged). Surprises: go test's default 10-minute timeout cut the narrowed driver and translate runs (use -timeout 60m); TSan needs setarch -R here; fuzztime counts the coproc builds (51-87 s under load), so 240 s gives >= 150 s of fuzzing.
-- 2026-12-11: close-out (planning, delegated to the coordinator): full make check green at 7189c5cf (coordinator batch run, cited in every batched task's evidence); retrospective written; plan moved to plans/done/. docs/testing.md: the seven M76 differential tests listed; 0077 Status implemented.
+- 2026-12-11: close-out (planning, delegated to the coordinator): full make check green at b6ffe0a4 (coordinator batch run, cited in every batched task's evidence); retrospective written; plan moved to plans/done/. docs/testing.md: the seven M76 differential tests listed; 0077 Status implemented.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

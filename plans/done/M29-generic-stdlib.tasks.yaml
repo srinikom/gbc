@@ -70,5 +70,5 @@ tasks:
     owner: agent
     since: 2026-11-17
     evidence:
-      - "0014: sort table adds Interface/Sort/Stable/IsSorted, library vs built-ins section (stability change, sort.Interface with mut Swap, nine built-ins), M13 note points to it; 0030: Status implemented, Implementation notes and Tests sections; gbc_vs_go.md: sort.Interface's mut Swap; docs/testing.md: differential sort ties incl. sort.Interface; limitations.md (T3 commit 9a4e531) and performance.md 'Generic slices (M29 T2)'/'Generic sort (M29 T3)'"
+      - "0014: sort table adds Interface/Sort/Stable/IsSorted, library vs built-ins section (stability change, sort.Interface with mut Swap, nine built-ins), M13 note points to it; 0030: Status implemented, Implementation notes and Tests sections; gbc_vs_go.md: sort.Interface's mut Swap; docs/testing.md: differential sort ties incl. sort.Interface; limitations.md (T3 commit a0e7af8) and performance.md 'Generic slices (M29 T2)'/'Generic sort (M29 T3)'"
       - "make fuzz FUZZTIME=120s: PASS, 1,875,134 execs, no failing input (ok gbc/internal/driver 121.1s)"

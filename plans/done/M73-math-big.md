@@ -39,7 +39,7 @@ Closed 2026-12-06 (close-out under the human's delegation).
 - **Decisions (delegated):** QuoRem/DivMod use `//gbc:result borrows(z, r)` (both results borrow both sources: as strict as the single-source rule, no new directive); Go's nil-on-failure returns the receiver instead (a nil comparison is a type error); fmt.go (Format/Scan) not lowered; Rat.Num/Denom stay mutable borrows. Decision 1 amended: an earlier call in the statement may mention variables of basic types (the factorial loop `f.Mul(f, big.NewInt(i))`); only the translator's copy decision changed, the borrow checker still checks every call, and package-level values cannot be written after initialization.
 - **Surprises:** the first agent ran out of room in T3 and a second finished; both re-based onto a main that moved three times. Inputs like `1e9999999` take minutes in Go too (fuzz skips them).
 - **Follow-ups (M94):** fmt verbs other than %v/%s on big numbers print raw fields; `fmt.Println(r.Num(), r.Denom())` rejected; performance.
-- Full check and sanitize green on 15a51852.
+- Full check and sanitize green on 1c05dae0.
 - Commits: `git log --grep '^M73'`.
 
 ## Goal

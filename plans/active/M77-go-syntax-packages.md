@@ -17,7 +17,7 @@ accepted under the delegation the same day). Split 2026-12-09 (0083
 decision 10): go/doc, go/build and text/template/parse moved to
 M104-go-doc-build-template-parse; go/importer to M78. Approved
 2026-12-09 under the human's delegation (the human: "activate all
-four"), on main 852f9104, without corpus demand (no
+four"), on main e592696b, without corpus demand (no
 `blocked:pkg:go/...` in ecosystem/manifest.txt).
 
 **Tier:** 2

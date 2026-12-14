@@ -12,7 +12,7 @@ summary: maps.Clone, Copy, Insert, DeleteFunc and EqualFunc for GBC and for Go p
 # M95: The rest of package maps
 
 Queued and approved 2026-12-08 under the human's delegation (design
-0071), on main bc8e580e.
+0071), on main 5ed72b2e.
 
 ## Retrospective
 Closed 2026-12-09 (close-out under the human's delegation).
@@ -20,9 +20,9 @@ Closed 2026-12-09 (close-out under the human's delegation).
   10 / 10). `maps.Clone` is the `clone` built-in; `Copy` and `insertRef`
   clone stored values; `Insert` moves pairs in; `DeleteFunc` and
   `EqualFunc` lend values to the callback, with copy variants for
-  copyable values (T1, bca6b35c). Go programs: callbacks over the new
+  copyable values (T1, 7fdbe6d6). Go programs: callbacks over the new
   functions, `-explain` notes, differential tests against Go (T2,
-  50e6f80a).
+  1eaa8761).
 - **Decisions beyond the brief:** `clone` of a `cloneable`-constrained
   type parameter is allowed inside the standard library only, every
   type argument checked at the call; user generic code keeps 0039's
@@ -36,14 +36,14 @@ Closed 2026-12-09 (close-out under the human's delegation).
   unchanged.
 - **Environment:** plain `make check` timed out at 30 minutes; it was
   the suite's size, not throttling as first recorded (idle machine,
-  `internal/driver` 35m19s): fixed by `fix:` 4fbf2bc8 (60 minutes).
+  `internal/driver` 35m19s): fixed by `fix:` 07c14447 (60 minutes).
   Homebrew's binutils on PATH linked ASan binaries against Homebrew
   gcc's libstdc++, which needs a newer glibc (`TestLineASan`); the
   human unlinked binutils (2026-12-09) and the test passes with the
   normal PATH. The runs below used a PATH without `/home/linuxbrew`.
   T1 saw one `mutex_lockchecked/threads` failure under load (passes
   alone, -count=5); not seen since.
-- **Verification at close-out (main 4fbf2bc8):** `make check`: gofmt,
+- **Verification at close-out (main 07c14447):** `make check`: gofmt,
   vet, roadmap check and 17 packages ok; `internal/driver` (2119 s) and
   `internal/gosrc` (89 s) ok with `-timeout 120m` and the clean PATH.
   `make sanitize` (every run fixture under ASan/UBSan) ok in 1225 s.

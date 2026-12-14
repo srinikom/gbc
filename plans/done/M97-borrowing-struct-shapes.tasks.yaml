@@ -24,7 +24,7 @@ tasks:
       - "docs: 0073 implementation notes (T1); 0040 catalog row and hints targets; docs/limitations.md class-2 bullet; docs/testing.md counts (294 run, 91 translate, 105 reject / 418 CANNOT)"
       - "checks: make fmt-check ok, go vet ./... ok, genroadmap -check ok, go test ./internal/translate ./internal/gosrc ./internal/directive ./stdlib/lower ./internal/gotest ok (translate 2451 s; gosrc rerun after the -strict flag fix ok)"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
-      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
+      - "full make check: green at b6ffe0a4 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-b6ffe0a4.log)"
   - id: T2
     description: "0073 decision 3: borrowing-struct rejections whose struct borrows only through qualifying slice fields suggest the field directive (own files) or the gbc.hints line (another module), once per field, worded so the ecosystem harness counts it; a per-statement //gbc:clone above a store copies that store and, when every borrowed store into the field is marked, the field is owned (the documented M48 T4 meaning; today lifetimes.go checks the rejection sites instead); a //gbc:clone at a use site is stale; -clone covers stores into qualifying fields of structs used in interfaces (B4)."
     deps: [T1]
@@ -48,7 +48,7 @@ tasks:
       - "a view stored into a marked field (a local defined by a sub-slice: blackfriday's block.Literal = rest) is copied by the repair (cloneStoreAt); testdata/translate/clone_fields.go extended"
       - "checks: make fmt-check ok, go vet ./... ok, genroadmap -check ok, go test ./internal/translate ./internal/gosrc ./internal/directive ./stdlib/lower ./internal/gotest ok (TestStmtFixOnDeclaration updated to the field suggestion and rerun ok)"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
-      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
+      - "full make check: green at b6ffe0a4 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-b6ffe0a4.log)"
   - id: T3
     description: "Corpus measurement of B1-B4 after T1-T2: blackfriday, go-md2man/v2 and md2man, yaml.v3, x/mod/modfile and x/mod/zip; apply the suggested hints in a scratch gbc.hints (or a scratch copy) and record each package's next blocker"
     deps: [T2]
@@ -60,12 +60,12 @@ tasks:
     owner: "agent (lane a)"
     since: 2026-12-10
     evidence:
-      - "GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/(github.com_russross_blackfriday_v2|gopkg.in_yaml.v3|golang.org_x_mod|github.com_cpuguy83_go-md2man_v2)$' -count=1 -v (main 2d479210 + this lane): blackfriday blocked:borrowing-struct -> needs-hints; go-md2man/v2 and /md2man -> needs-hints; x/mod/modfile and zip -> needs-hints; yaml.v3 -> blocked:reflect-setter; the other x/mod packages unchanged; ecosystem/manifest.txt's six lines edited (the filtered run reports the other modules as missing, by design)"
+      - "GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$/modules/(github.com_russross_blackfriday_v2|gopkg.in_yaml.v3|golang.org_x_mod|github.com_cpuguy83_go-md2man_v2)$' -count=1 -v (main 40006392 + this lane): blackfriday blocked:borrowing-struct -> needs-hints; go-md2man/v2 and /md2man -> needs-hints; x/mod/modfile and zip -> needs-hints; yaml.v3 -> blocked:reflect-setter; the other x/mod packages unchanged; ecosystem/manifest.txt's six lines edited (the filtered run reports the other modules as missing, by design)"
       - "next blockers with the suggested hints applied (scratch copies, gbc translate -w / -hints) in progress/M97 Log and docs/ecosystem.md 'M97 re-runs': blackfriday block.go:654 *string local (then pointer identity markdown.go:236, the shared Node tree node.go:177); md2man blackfriday's; yaml.v3 reflect setters (M92); modfile rule.go:1226 and zip zip.go:922 comma-ok map read of a non-Copy struct in an if header (no plan)"
       - "hints per package in 0073 implementation notes (T3): field forms only"
       - "checks: make fmt-check, genroadmap -check (docs and manifest only)"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
-      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
+      - "full make check: green at b6ffe0a4 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-b6ffe0a4.log)"
   - id: T4
     description: "0073 decision 5 (delegated, 2026-12-09: accepted): p == q and p != q on two //gbc:shared handles of the same type (rc[cell[T]], arc[mutex[T]]) compare object identity; weak fields compare after their upgrade; a handle compared with a borrowed reference stays rejected"
     deps: []
@@ -84,9 +84,9 @@ tasks:
       - "run fixture testdata/run/shared_identity.go (gocompat: btree's copy-on-write n.cow == t.cow after clone, a //gbc:weak parent compared with strong handles incl. a parent that is gone (orphan), a list walk k != end stopping at a shared sentinel, a //gbc:shared sync and a //gbc:shared arc type; early exit and recovered panic with a //gbc:drop counter): go test ./internal/driver -run 'TestRunFixtures/shared_identity$|TestGoCompat/shared_identity$' ok (output equal to go run, leak check clean); GBC syntax run fixture gbcsyntax/run/shared_identity.go (rc, arc[mutex], weak after upgrade, both handles used after the comparison) ok"
       - "fail fixtures: fail/shared_identity.go (n.cow == c with c a method's ref receiver: 'mismatched types rc[cell[ctx]] and ctx'); gbcsyntax/fail/shared_identity.go (rc vs ref[Doc], rc[Doc] vs rc[Other], rc vs arc, weak == weak, ordering <); gbcsyntax/fail/shared_identity_moved.go (a moved handle compared: 'use of moved value: r'); translate/fail/identity.go (two owned boxes, the new hint). No same(a, b) builtin was added. go test ./internal/driver -run 'TestFailFixtures/shared_identity$|TestGBCSyntax' ok"
       - "sanitize: GBC_SANITIZE=1 go test ./internal/driver -run 'TestRunFixtures/shared_identity$|TestGBCSyntaxRunFixtures/shared_identity$' ok; GBC_SANITIZE=thread on TestRunFixtures/shared_identity ok"
-      - "checks: make fmt-check ok, go vet ./... ok, genroadmap -check ok, go test ./internal/types ./internal/borrow ./internal/gotest ./stdlib/lower ./internal/gosrc ok; go test ./internal/translate ok except TestNilableStdTypesBoxed, red on main since f0eee98c (M81 T3), fixed separately (fix: html/template.Error listed in stdBoxed)"
+      - "checks: make fmt-check ok, go vet ./... ok, genroadmap -check ok, go test ./internal/types ./internal/borrow ./internal/gotest ./stdlib/lower ./internal/gosrc ok; go test ./internal/translate ok except TestNilableStdTypesBoxed, red on main since e3801c30 (M81 T3), fixed separately (fix: html/template.Error listed in stdBoxed)"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
-      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
+      - "full make check: green at b6ffe0a4 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-b6ffe0a4.log)"
   - id: T5
     description: "0073 decision 6 (B5): a local of a //gbc:shared type whose address is taken is declared as a handle and every use goes through it (Go's escape to the heap); not for parameters, range variables or locals captured by owning closures or goroutines"
     deps: [T4]
@@ -108,7 +108,7 @@ tasks:
       - "regression check: the 17 driver fixtures using //gbc:shared (shared, shared_identity, shared_closures, sync_map_shared, ...) via go test ./internal/driver -run 'TestRunFixtures|TestFailFixtures|TestGoCompat' narrowed to them ok"
       - "checks: make fmt-check ok, go vet ./... ok, genroadmap -check ok, go test ./internal/translate ./stdlib/lower ./internal/gotest ./internal/gosrc -count=1 ok"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
-      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
+      - "full make check: green at b6ffe0a4 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-b6ffe0a4.log)"
   - id: T6
     description: "0073 decision 4 (B7, from M93): a field of a library borrowing struct type (bufio.Reader by value, *bufio.Reader as a box) makes its struct borrowing with that lifetime; Go's *bufio.NewReader(r) is the GBC value result; the interface parameter passed to the library constructor becomes ref[io.Reader, a]"
     deps: []
@@ -130,7 +130,7 @@ tasks:
       - "docs: 0073 implementation notes (T6), docs/limitations.md bullet, docs/testing.md counts (297 run, 92 translate, 109 reject / 423 CANNOT)"
       - "checks: make fmt-check ok, go vet ./... ok, genroadmap -check ok, go test ./internal/translate ./stdlib/lower ./internal/gotest ./internal/gosrc ok (translate: only TestTranslateReport/lib_fields missing its golden on the first run; written with -update and rerun ok)"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
-      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
+      - "full make check: green at b6ffe0a4 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-b6ffe0a4.log)"
   - id: T7
     description: "0073 decision 7 (B6): a literal storing a pointer receiver or parameter in a *T field (&memTx{m: m}) makes that field a borrow and the literal a local box of a borrowing struct; a local box passed as an interface I to a call of a borrowing function parameter makes that parameter's type take I[_], also in an interface method's signature and its implementations and callers' function literals. Go's 'caller holds the lock' stays rejected (0073 decision 7 (a), delegated 2026-12-09) and is left to M98 (0074)."
     deps: []
@@ -154,7 +154,7 @@ tasks:
       - "docs: 0073 implementation notes (T7), docs/limitations.md bullet, docs/testing.md counts (298 run, 93 translate, 111 reject / 427 CANNOT)"
       - "checks: make fmt-check ok, go vet ./... ok, genroadmap -check ok, go test ./internal/translate ./stdlib/lower ./internal/gotest ./internal/gosrc -count=1 ok (the first translate run showed clone_b2/clone_use_site regressions from the literal-parameter rule; fixed by keeping slice-only structs rejected, rerun ok)"
       - "full make check: batched (human 2026-12-10), see coordinator batch run"
-      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
+      - "full make check: green at b6ffe0a4 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-b6ffe0a4.log)"
   - id: T8
     description: "Close the round: full corpus re-run, docs/ecosystem.md 'M97 re-run' section, ecosystem/manifest.txt rewritten, 0073 status and implementation notes, docs/limitations.md and docs/testing.md, full make check"
     deps: [T1, T2, T3, T4, T5, T6, T7]
@@ -167,8 +167,8 @@ tasks:
     owner: "agent (lane a)"
     since: 2026-12-11
     evidence:
-      - "GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$' -count=1 -v -update-ecosystem: ok (after the maintenance fix 49416a0d for a T7 regression it found: blackfriday/go-md2man needs-hints -> blocked:borrowing-struct); manifest rewritten (sumdb, gosumcheck back to blocked:translate, go-logfmt tests blocked:borrowing-struct -> blocked:reflect); then make ecosystem: ok (gbc/internal/gosrc 48.8s)"
+      - "GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 go test ./internal/gosrc -run 'TestEcosystem$' -count=1 -v -update-ecosystem: ok (after the maintenance fix 8f56223a for a T7 regression it found: blackfriday/go-md2man needs-hints -> blocked:borrowing-struct); manifest rewritten (sumdb, gosumcheck back to blocked:translate, go-logfmt tests blocked:borrowing-struct -> blocked:reflect); then make ecosystem: ok (gbc/internal/gosrc 48.8s)"
       - "docs/ecosystem.md 'M97 re-runs' T8: btree, yaml.v3, blackfriday, go-md2man (2), modfile, zip, sumdb/storage, shlex with status before (M96) and after and next blocker; five unblocked (needs-hints)"
       - "docs/limitations.md: //gbc:clone field/type copies (T1), handle identity (T4), library fields (T6), receiver literals and callbacks (T7), shared locals (T5), and a bullet on what stays rejected (lifetimes for B1-B4, shared handles as interface values, the held-lock callback); 0073 Status: implemented, implementation notes T1-T7; docs/testing.md counts kept per task"
       - "pending: full make check (batched by the human's override of 2026-12-10: the coordinator's batch run on main), to be cited here and in T1-T7's evidence before T8 is set done"
-      - "full make check: green at 7189c5cf (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-7189c5cf.log)"
+      - "full make check: green at b6ffe0a4 (coordinator batch run 2026-12-11, go test ./... incl. internal/driver 5465s; log gbc_lanes/coordcheck-b6ffe0a4.log)"

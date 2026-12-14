@@ -1791,7 +1791,7 @@ close-out, AGENTS.md "Definition of done").
   format (borrow); GC-free binary dependencies (driver).
 * Robustness: `FuzzCompile` (several runs clean after fixes, last after
   M37 T7: 1.8M executions; the crashes it found in M7, M21 and M37 (a
-  promoted method on a named interface type, bf3c97d) are kept as a corpus regression in
+  promoted method on a named interface type, 341e602) are kept as a corpus regression in
   `internal/driver/testdata/fuzz`), `TestMutations`
   (every single-line deletion of every fixture; one parallel subtest per
   fixture; in `make check-driver`, not `make check`). `FuzzTimeParse` (M39

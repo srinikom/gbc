@@ -19,6 +19,6 @@ and a `fmt` subset.
 
 ---
 ## Retrospective
-- **Shipped:** frontend (go/parser), type checker, IR, C backend, runtime; run fixtures with a Go cross-check (`05149f7`).
+- **Shipped:** frontend (go/parser), type checker, IR, C backend, runtime; run fixtures with a Go cross-check (`8a0d9b2`).
 - **Surprises:** range/panic/discard lowering and Go's float formatting threshold were wrong at first; the Go cross-check found them.
-- Commits: `ef69dda`, `05149f7`.
+- Commits: `5f27b44`, `8a0d9b2`.

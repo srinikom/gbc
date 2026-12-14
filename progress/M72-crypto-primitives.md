@@ -1,7 +1,7 @@
 # Progress: M72-crypto-primitives
 
 ## Current State  (rewritten each session)
-**Closed 2026-12-06** (close-out under the human's delegation): all tasks done; full check and sanitize green on the merge (4a7ab8e) except the pre-existing load-dependent TestSchedNetExit (0/8 failures at low load); T7 plan change recorded in the plan; plan in plans/done/.
+**Closed 2026-12-06** (close-out under the human's delegation): all tasks done; full check and sanitize green on the merge (f115aac) except the pre-existing load-dependent TestSchedNetExit (0/8 failures at low load); T7 plan change recorded in the plan; plan in plans/done/.
 
 - Plan approved 2026-12-05 under the human's delegation (0062, tasks T1-T7). T1 done (internals, crypto/subtle, constant-time check). T2 done (md5, sha1, sha256, sha512, sha3, crypto.Hash; hashes behind a mutex, Clone and binary marshaling). T3 done (hmac, hkdf, pbkdf2). T4 done (crypto/cipher modes, aes, des, rc4; in-place forms rejected by fixtures). T6 done (fuzz, crypto_usage, docs, performance, ecosystem). T7 done (crypto.RegisterHash over a mutex-guarded table of prototype hashes; plan change request below). All tasks done; close-out is the coordinator's (planning session).
 
@@ -42,7 +42,7 @@
 - `slices.Clone` is not provided (bytes.Clone is).
 - `errors.ErrUnsupported` is missing from GBC's errors package (Go 1.21); a sentinel also cannot be held in an Unwrap field ("errors.ErrUnsupported can only be called directly").
 - `crypto.MD5.New` as a method value of a constant is "temporary value dropped while borrowed" (`h := crypto.MD5; f := h.New` works).
-- (fixed on main by 9c911ab) M89 T8 had edited stdlib/_src/reflect/value_gbc.go without its stdlib/gosrc source, so TestLoweredCurrent failed on d9efb41.
+- (fixed on main by ba97d72) M89 T8 had edited stdlib/_src/reflect/value_gbc.go without its stdlib/gosrc source, so TestLoweredCurrent failed on 2d6496d.
 - Passing untyped nil where a library function takes a view (`subtle.XORBytes(nil, nil, y)`) is "cannot use nil (untyped nil) as mutview[uint8] value" (known for bytes, docs/limitations.md); Go accepts it.
 
 ## Log  (append-only; compact entries older than ~10 sessions into a summary)
@@ -51,7 +51,7 @@
 - Spiked the lowering of constanttime, fips140/alias, fips140deps/byteorder, fips140/subtle and fips140/sha512 (unsafe, in-place XOR, block(d, d.x) borrow conflicts, cast.go self-tests); wrote 0062, the plan and tasks T1-T7.
 
 ### Session 2: 2026-12-05, implementation (T1)
-- Rebased onto main 8c94cce (M90, M64, M87). T1: internals and crypto/subtle, TestConstantTimeNoBranches, TestStdDifferentialSubtle. A full `go run ./stdlib/lower` takes ~10 min per pass here; lower only the touched packages.
+- Rebased onto main 681b7d1 (M90, M64, M87). T1: internals and crypto/subtle, TestConstantTimeNoBranches, TestStdDifferentialSubtle. A full `go run ./stdlib/lower` takes ~10 min per pass here; lower only the touched packages.
 
 ### Session 3: 2026-12-05, implementation (T2)
 - T2: fips140 sha256/sha512/sha3 internals, crypto (no registry), sha1, md5, sha256 (re-lowered), sha512, sha3; TestStdDifferentialCryptoHashes. Lowered only the touched packages; TestLoweredCurrent ~590 s under load.
@@ -67,7 +67,7 @@
 - T5: crypto/internal/sysrand (getrandom extern from T1), crypto/rand (Read, Reader, Text), cipher.NewGCMWithRandomNonce; TestStdDifferentialCryptoRand, run/crypto_rand (gocompat, GC-free), fail/crypto_rand_int.
 
 ### Session 7: 2026-12-05, implementation (rebase, T6)
-- Rebased onto d9efb41 (M85, M89): package lists merged keeping both sides, testing.md counts recounted, relowered (the only other change: main's stdlib/_src/reflect/value_gbc.go, edited by M89 T8 without stdlib/gosrc, would be regenerated; left as main has it, reported), stdcov refreshed.
+- Rebased onto 2d6496d (M85, M89): package lists merged keeping both sides, testing.md counts recounted, relowered (the only other change: main's stdlib/_src/reflect/value_gbc.go, edited by M89 T8 without stdlib/gosrc, would be regenerated; left as main has it, reported), stdcov refreshed.
 - T6: FuzzCrypto{Hashes,MACs,Ciphers,GCM}, run/crypto_usage, performance, gbc_vs_go section 10, ecosystem re-run.
 
 ### Session 8: 2026-12-05, implementation (T7)
@@ -75,7 +75,7 @@
 - Plan change request (T7 acceptance 1, decided under delegation, not a soundness option: the mutex is checked by the compiler): replace "M90's registry is in main; crypto.RegisterHash writes it at init only (M90's checks)" with "crypto.RegisterHash writes a sync.Mutex-guarded table of prototype hashes (0062 decision 6 as implemented)". Reason: with //gbc:registry, rule R's over-approximation of function-value calls rejects `crypto.SHA256.New` used in any function literal or as a function value. The coordinator's planning session should record it in the plan's Plan changes table.
 - Found: `crypto.MD5.New` as a method value of a constant gives "temporary value dropped while borrowed" (translator; `h := crypto.MD5; h.New` works). Blank imports (`import _ "crypto/sha256"`) are rejected, so a hash registers only when imported by name.
 
-### Session 9: 2026-12-06, rebase onto 9c911ab (M70)
+### Session 9: 2026-12-06, rebase onto ba97d72 (M70)
 - Rebased: hash.go conflict was comments only (took M70's); package lists merged; relowered everything (no diff), stdcov refreshed (81 of 176 packages, 60%), gbc_vs_go section 10 updated.
 - M70 added its own TestStdDifferentialHashes (hash/crc32 etc.): M72's is renamed TestStdDifferentialCryptoHashes (evidence and docs updated).
 - After the rebase: TestLoweredCurrent ok, go test ./internal/translate ok, driver subset ok except time_timer_deadlock/threads under load average ~40 (passes alone; not crypto).

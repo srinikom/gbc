@@ -14,7 +14,7 @@ summary: database/sql and database/sql/driver: connection pool, Rows scanning in
 Queued 2026-12-05 from the standard-library survey (the human approved
 the tiering of the missing packages and asked for them to be queued).
 Approved 2026-12-09 under the human's delegation (design 0076), on
-main 3ac64a40.
+main 897265f8.
 
 **Survey method:** for each package, Go 1.26.2's source files for
 linux/amd64 with the `purego` tag (`go list -tags purego`) were copied
@@ -33,14 +33,14 @@ translator rejections).
 ## Retrospective
 Closed 2026-12-11 (close-out under the human's delegation, by the
 coordinator).
-- **Shipped:** `database/sql/driver` from Go's source (T1, 616b543f);
+- **Shipped:** `database/sql/driver` from Go's source (T1, 90a74878);
   `...mut[any]` Scan destinations with the human's "lend the slot" for
-  `any` variables (T2, 0abc1193 and ab4d88c7); `//gbc:shared arc`
+  `any` variables (T2, cc0a359f and 8c845ca7); `//gbc:shared arc`
   library handles with `Close` as the last handle's destructor (T3,
-  881add3f); `database/sql`'s DB, pool, Exec/Query, Conn, Stats over
-  Go's fakedb (T4, 2bff7da8 and fd8502dc); Rows, Row, Scan,
-  convertAssign, Null types and Scanners (T5, b28b6e90); Stmt, Tx and
-  contexts (T6, b8552e8b); the sqlmem fixture module, benchmark, stdcov
+  0c61ee0f); `database/sql`'s DB, pool, Exec/Query, Conn, Stats over
+  Go's fakedb (T4, 9c87af82 and e80421a8); Rows, Row, Scan,
+  convertAssign, Null types and Scanners (T5, 3f339f64); Stmt, Tx and
+  contexts (T6, 27b5b3f8); the sqlmem fixture module, benchmark, stdcov
   and docs (T7, 46530574). Design 0076 (now implemented).
 - **Results:** four differential tests against Go
   (`TestStdDifferentialSQLDriver`, `SQL`, `SQLScan`, `SQLTx`); run
@@ -57,16 +57,16 @@ coordinator).
   nil; `**T` destinations and cursor columns unsupported; a `Tx` has no
   destructor; `Conn.Raw` not provided.
 - **Surprises:** T2 broke a GBC-syntax run fixture that no narrowed
-  run covered (fixed on main by c1fc02ac; lanes now run `TestGBCSyntax`
+  run covered (fixed on main by d44dcf4d; lanes now run `TestGBCSyntax`
   for checker changes), and M94 T8's red `TestLoweredCurrent` held T4
-  back (fixed by 4f91c4eb); GBC evaluated a nested call argument before
+  back (fixed by 17001b2b); GBC evaluated a nested call argument before
   an earlier one (fixed as maintenance, `call_order`); `//gbc:clone`
   does not clone a receiver used twice in one statement (worked
   around).
 - **Lesson:** a decision needed in the middle of a task (T2's `any`
   slot) cost a session; asking it at planning, from the design's
   rejected examples, would have saved it.
-- Full check green at 7189c5cf (coordinator batch run 2026-12-11; T1
+- Full check green at b6ffe0a4 (coordinator batch run 2026-12-11; T1
   and T3 also had their own); per-task sanitize/tsan in the evidence.
 - Commits: `git log --grep '^M80'`.
 

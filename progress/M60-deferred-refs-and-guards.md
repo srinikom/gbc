@@ -14,7 +14,7 @@
 - 2026-12-05 (planning, delegated): M33 (stack guard pages) is unrelated; extend the sync.Mutex region mapping with //gbc:locked mu (0047 decision 5).
 - 2026-12-05 (planning, delegated): the inferred-mutex re-entry deadlock and the nested defer Unlock become compile-time errors (0047 decisions 6, 7).
 - 2026-12-05 (planning, delegated): GBC library guard APIs (mutex[T] values, LockChecked, cell, Borrow/BorrowMut, rwmutex in arc) stay GBC syntax; borrowing structs declared without a value left to a later plan.
-- 2026-12-05 (planning, delegated): the never-locked //gbc:guards mutex was fixed as maintenance (6f394f8); nothing left here.
+- 2026-12-05 (planning, delegated): the never-locked //gbc:guards mutex was fixed as maintenance (02a8ba8); nothing left here.
 - 2026-12-05 (T1): a parameter, another candidate and a //gbc:result borrows call count as borrows; any assignment the translator cannot classify leaves the variable Go's type (no mixed error then).
 - 2026-12-05 (T3): the re-entry check for a field mutex follows only methods on the region's receiver (always the same value, so no false positive on another value); package-level and local mutexes follow every call (one value).
 - 2026-12-05 (T3): a //gbc:locked helper's defers are checked too (they run while the caller holds the lock).
@@ -49,6 +49,6 @@
 ### Session: 2026-12-05, implementation (T5)
 - limitations.md, testing.md counts, 0016/0040 cross-references, 0047 marked implemented. gofmt, go vet ./..., roadmap check ok.
 
-### Session: 2026-12-05, rebase onto main f0b9ea5
+### Session: 2026-12-05, rebase onto main edeeb37
 - Rebased T1-T5 onto main (M41, M56, M57, M59, M61 merged); conflicts in generate.go/translate.go (kept both: genCapRenames + genDeclRefs, planSyncCaptures + planDeclRefs), fail/adversarial.go (both sides' cases), docs (main's text plus M60 descriptions, recounted: run 148, fail 71 / 335, gbcsyntax/fail 71 / 538, translate 58, translate/fail 63 / 273). gofmt, go vet ./..., roadmap check ok; go test ./internal/translate ./internal/gosrc ./internal/directive ok; driver 'FailFixtures|TestRunFixtures|GoCompat' ok, 408 subtests PASS, 0 FAIL; make sanitize RUN='TestRunFixtures/(locked_helpers|declrefs)' ok; make tsan RUN='TestRunFixtures/locked_helpers' ok.
 - 2026-12-05 — close-out: plan moved to plans/done/, retrospective written (coordinator).

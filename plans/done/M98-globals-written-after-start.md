@@ -12,22 +12,22 @@ summary: Package variables that real modules write after init (samber/lo's three
 # M98: Package-level variables written after start-up
 
 Queued 2026-12-09. Approved 2026-12-09 under the human's delegation
-(design 0074), on main 3ac64a40.
+(design 0074), on main 897265f8.
 
 ## Retrospective
 Closed 2026-12-11 (close-out under the human's delegation, by the
 coordinator).
 - **Shipped:** `defer mu.Unlock(); mu.Lock()` as a lock region (T1,
-  f77426fc; d1); package functions run with their caller's
-  package-level mutex held, `//gbc:locked` or inferred (T2, 337a7712;
+  12abc3cd; d1); package functions run with their caller's
+  package-level mutex held, `//gbc:locked` or inferred (T2, ef61ec9d;
   d2); owned interface values nested in package-level variables in
-  every package (T3, 5321888f; d3 (B), the human); replaceable hooks
+  every package (T3, acd41820; d3 (B), the human); replaceable hooks
   behind a lock of their own, function hooks as `mutex[*func(...)]`
   holding only named functions and capture-free literals (T4,
-  0fc37893; d4 (B), the human); `crypto/rand.Reader` copied as a fresh
-  `rand.NewReader()` (T5, 63aa7ae2; d5 (a)); 0055's initializer check
-  limited to the variable's own package (T6, 0c184a41; d7); corpus
-  re-run, manifest and docs (T7, e5bda862). Design 0074 (implemented).
+  82c37219; d4 (B), the human); `crypto/rand.Reader` copied as a fresh
+  `rand.NewReader()` (T5, 0fcea478; d5 (a)); 0055's initializer check
+  limited to the variable's own package (T6, 9a8e2a05; d7); corpus
+  re-run, manifest and docs (T7, e2e2e1b6). Design 0074 (implemented).
 - **Results:** as the plan expected: lo/internal/xtime `ok`
   (blocked:global-mutation before), go-homedir `ok`; google/uuid
   needs-hints; samber/lo and lo/it moved from blocked:global-mutation
@@ -60,7 +60,7 @@ coordinator).
   moved in a two-value return); yaml.v3's `t := resolveTable; t[...] =
   ...` init alias write; golang.org/x/text (lo, lo/it; no plan).
   Command-line program state stays with M105.
-- Full check green at e5bda862 (coordinator batch run 2026-12-11).
+- Full check green at e2e2e1b6 (coordinator batch run 2026-12-11).
 - Commits: `git log --grep '^M98'`.
 
 ## Goal

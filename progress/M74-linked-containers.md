@@ -1,7 +1,7 @@
 # Progress: M74-linked-containers
 
 ## Current State  (rewritten each session)
-**Closed 2026-12-06** (close-out under the human's delegation): all tasks done; full check, sanitize and tsan green on c7c511bf; plan in plans/done/ with a retrospective.
+**Closed 2026-12-06** (close-out under the human's delegation): all tasks done; full check, sanitize and tsan green on b69b2c78; plan in plans/done/ with a retrospective.
 
 T1-T4 done (2026-12-06): container/list (arena + Element handles, translator list inference) and container/ring (owned ring with a consuming cursor), differential tests equal to Go's, GBC-only panics tested, fixtures, sanitize, stdcov, docs. Left for the coordinator: full make check on the merge; close-out (retrospective, plans/done). Follow-ups (0067 unresolved): elements in helpers without their list (a //gbc:list directive?), rings with several live pointers, returning e.Value as an owned any, e.Value == nil.
 

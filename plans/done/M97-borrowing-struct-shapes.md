@@ -13,26 +13,26 @@ summary: Accept the struct shapes that block btree, yaml.v3, blackfriday, go-md2
 
 Queued 2026-12-09. Absorbs M93 (borrowing library structs as fields,
 dropped into this plan the same day). Approved 2026-12-09 under the
-human's delegation (design 0073), on main 3ac64a40.
+human's delegation (design 0073), on main 897265f8.
 
 ## Retrospective
 Closed 2026-12-11 (close-out under the human's delegation, by the
 coordinator).
 - **Shipped:** `//gbc:clone` on fields and types, in source and
-  `gbc.hints` (T1, a6657212); suggestions that converge, store-site
-  clones, `-clone` for B4 (T2, 2d479210); the B1-B4 corpus measurement
-  (T3, a10e7490); handle identity `==`/`!=` on shared handles (T4,
-  68acc8b4); `&x` of a local of a shared type as a handle (T5,
-  49737d66); library borrowing structs as fields (T6, aafdf651); a
+  `gbc.hints` (T1, b9d09ed7); suggestions that converge, store-site
+  clones, `-clone` for B4 (T2, 40006392); the B1-B4 corpus measurement
+  (T3, dd4e4eb6); handle identity `==`/`!=` on shared handles (T4,
+  cb314234); `&x` of a local of a shared type as a handle (T5,
+  47eeb4fc); library borrowing structs as fields (T6, a8c73dab); a
   receiver stored in a struct literal and lent to callbacks as `I[_]`
-  (T7, ba130450); the corpus re-run and docs (T8, 7189c5cf). Design
+  (T7, 1e2248b3); the corpus re-run and docs (T8, b6ffe0a4). Design
   0073 (implemented).
 - **Results:** five of the eight packages unblocked (needs-hints):
   blackfriday, go-md2man (2), x/mod modfile and zip; yaml.v3 moved to
   its reflect blocker (M92); btree, sumdb/storage and shlex reach
   later shapes (docs/ecosystem.md "M97 re-runs").
 - **Plan change request (T3):** modfile's and zip's comma-ok map read
-  in an `if` header was fixed as maintenance (d049cc32), not in M97;
+  in an `if` header was fixed as maintenance (8157c814), not in M97;
   their next blocker is `print.go:98`, an interface method whose
   result is a mutable borrow of its receiver: a design decision,
   listed in M108.
@@ -46,7 +46,7 @@ coordinator).
   review.
 - **Surprises:** T7's receiver rule also caught assignments and
   regressed two needs-hints packages; only T8's full corpus run found
-  it (fixed as maintenance 49416a0d). The expected next blocker for
+  it (fixed as maintenance 8f56223a). The expected next blocker for
   modfile (shared `*Line` handles as `Expr`) was not reached.
 - **Lesson:** run the corpus manifest check in the task that makes
   more structs borrowing (proposed AGENTS.md change in progress/M97,
@@ -55,7 +55,7 @@ coordinator).
   returned by value (`shlex.go:147`), btree's generic shared-handle
   gaps, sumdb/storage's retry loop reusing a moved `Transaction`,
   modfile's `print.go:98`; the held lock goes to M98.
-- Full check green at 7189c5cf (coordinator batch run 2026-12-11).
+- Full check green at b6ffe0a4 (coordinator batch run 2026-12-11).
 - Commits: `git log --grep '^M97'`.
 
 ## Goal
@@ -159,4 +159,4 @@ Design: [0073](../../docs/design/0073-borrowing-struct-shapes.md).
 ## Plan changes
 | Date | Change | Approved by |
 |------|--------|-------------|
-| 2026-12-11 | T3's request (modfile's and zip's comma-ok map read in an `if` header): fixed outside the plan as maintenance d049cc32; no change to M97's tasks | planning, delegated (coordinator, 2026-12-11) |
+| 2026-12-11 | T3's request (modfile's and zip's comma-ok map read in an `if` header): fixed outside the plan as maintenance 8157c814; no change to M97's tasks | planning, delegated (coordinator, 2026-12-11) |

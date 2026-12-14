@@ -24,10 +24,10 @@ planned in the 2026-11-21 planning session.
 ## Retrospective
 Closed 2026-12-05 (close-out under the human's delegation of 2026-12-05).
 - **Shipped:** os/io additions, path/filepath, io/fs, `//go:embed`, the blocking-syscall handoff, os/exec, syscall and os/signal (T1-T6, 2026-11-21 onward); T7 on the Go-source path: the 12 Go by Example file and process examples are `ok` (10) or `shape` (2: `ls -l` link counts differ by run directory).
-- **Results:** `make gobyexample` green; sanitize and tsan green on the affected fixtures; FuzzTranslate 120 s clean; full test suite green on the merge at 9f556bc (`go test -timeout 120m ./...` plus fmt/vet/roadmap checks; the 30-minute default timed out under parallel-agent load at c8122ab).
+- **Results:** `make gobyexample` green; sanitize and tsan green on the affected fixtures; FuzzTranslate 120 s clean; full test suite green on the merge at c396d52 (`go test -timeout 120m ./...` plus fmt/vet/roadmap checks; the 30-minute default timed out under parallel-agent load at 4dff500).
 - **Surprises:** four examples were already compiling; `defer f(p)` kept `p` borrowed to function exit, fixed by the deferred-literal mapping (restricted to provably equal argument values, `defer_kept` fail fixture); named functions passed to borrowing callbacks need a copying adapter (limitation recorded).
 - **Follow-ups:** `bench/sorting.go` now stops at missing `slices.Clone` (M41 scope).
-- Commits: 90f81bd, c8122ab (T7); earlier tasks per the tasks file.
+- Commits: eb8bcd6, 4dff500 (T7); earlier tasks per the tasks file.
 
 ## Goal
 Go by Example's defer, panic, reading-files, writing-files, file-paths,

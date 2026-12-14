@@ -31,4 +31,4 @@ handles with explicit `clone`, `select`, scoped goroutines via
 - **Shipped:** checker, IR (`Go`, `WGWait`, `Select`, channel builtins, spawn closures with per-capture copy/move), borrow checker (WaitGroups hold loans; landing blocks destroy WaitGroups first), codegen and a pthread runtime (wait queues, `select`, deadlock detection, per-thread panic and allocation state, leak-check quiescence).
 - **Surprises:** a codegen crash on `select` send cases (found by the first gocompat fixture); a racy fixture (a deferred send woke `main` before the goroutine finished unwinding), rewritten with `wg.Wait()`; a bounded spin before parking made ping-pong 3–4× slower and was reverted.
 - **Evidence:** 7 run fixtures (`conc_gocompat.go` identical to `go run`), 2 fail fixtures (37 annotations); run fixtures pass 30× repeated, under ASan/UBSan (10×) and TSan (10×, new `-tsan` / `GBC_SANITIZE=thread`); `TestNoGCDependencies` links a concurrent program (libc + pthreads only); 150 s fuzz run clean (3.3M executions); `TestMutations` clean.
-- Commits: `e83c674` (proposal), `a045ea0`, `380ec19`, `0718d5c`.
+- Commits: `829a4c8` (proposal), `650ce73`, `3fa7d48`, `83a2609`.

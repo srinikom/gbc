@@ -45,7 +45,7 @@ through `golang.org/x/sys/unix` (`go-isatty`, `x/term`). ghw is the only
 cobra program found whose Linux closure has no `unsafe`; every module in
 its closure except pcidb and cobra is already in the corpus.
 
-Baseline (main 4f8bd3f9, `gbc check ./cmd/ghwc`, 108 error lines): 14
+Baseline (main 2bb1eb02, `gbc check ./cmd/ghwc`, 108 error lines): 14
 `//gbc:param opt=own` suggestions in ghw (`alias.go`, `New` functions
 used as values); 8 global-mutation errors in `cmd/ghwc/commands` (flag
 variables bound by `PersistentFlags().BoolVar(&debug, ...)`, `version =

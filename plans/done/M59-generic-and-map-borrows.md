@@ -17,10 +17,10 @@ Queued 2026-12-04 (human, reviewing the M53 findings). Approved
 ## Retrospective
 Closed 2026-12-05 (close-out under the human's delegation of 2026-12-05).
 - **Shipped:** `//gbc:borrows` and `//gbc:result borrows` on generic declarations (T1); `//gbc:result` returning map entries holding pointers or slices, freezing the map (T2); `//gbc:any T` (T3); gbcsyntax rescan (T4). Design 0045.
-- **Results:** run fixtures matching `go run`, fail and adversarial fixtures for insert/overwrite/delete/clear/move/reassign during an entry borrow; sanitize green; full test suite green on the merge at 78c9ce9.
+- **Results:** run fixtures matching `go run`, fail and adversarial fixtures for insert/overwrite/delete/clear/move/reassign during an entry borrow; sanitize green; full test suite green on the merge at fb00998.
 - **Surprises:** a missing key panics at the return where Go returns nil (safe, documented). `Pair[K, V]` was wrongly rejected as "cannot be used as a type here" (fixed).
 - **Follow-ups:** a `//gbc:borrows` constructor called with a caller's parameter makes it owned ("used after it was moved") → translator gap; "add //gbc:clone" advice offered for `any`-constrained type parameters.
-- Commits: 4d40719 (as merged: see git log `M59-generic-and-map-borrows/`).
+- Commits: 5148e41 (as merged: see git log `M59-generic-and-map-borrows/`).
 
 ## Background
 `//gbc:borrows` (M48) is rejected on generic types and `//gbc:result

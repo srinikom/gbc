@@ -2257,7 +2257,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   senders on one channel, takes 0.195 s vs Go's 0.403 s on 8 workers,
   docs/performance.md 2026-12-11, and 0.094 s vs 0.095 s on 1 worker,
   `GBC_MAXPROCS=1` and `GOMAXPROCS=1`, median of 5, 2026-12-11 at
-  21dd52b8); an exiting
+  62e89aeb); an exiting
   goroutine costs more than in Go (`goexit` 4.2x Go on Linux 6.8 with
   `mprotect` guards, 2.7x in the Linux 6.15 guest; M66 accepted this
   floor, docs/performance.md); before Linux 6.13 each new goroutine stack costs an `mprotect` for its guard
@@ -2356,7 +2356,7 @@ items: [ROADMAP.md](../ROADMAP.md).
   goroutine under `-sched=threads`, runs on a C stack and dies of
   SIGSEGV with no message (`gbc run` exits with status 255), and output
   still buffered for a stdout that is a pipe or file is lost (checked
-  2026-12-11 at 21dd52b8). No
+  2026-12-11 at 62e89aeb). No
   plan covers the main-goroutine case yet (M62 changes only goroutine
   stacks and keeps their overflow report).
 * Equality (M89, 0063 decision 6): `==`/`!=` on arrays and structs

@@ -1,7 +1,7 @@
 # Progress: M68-owning-struct-fields
 
 ## Current State  (rewritten each session)
-**Closed 2026-12-05** (close-out under the human's delegation): T1-T11 done; full test suite and sanitize green at 7593bc5 (+ test fix 4f4e645); plan in plans/done/ with a retrospective.
+**Closed 2026-12-05** (close-out under the human's delegation): T1-T11 done; full test suite and sanitize green at 1e7f640 (+ test fix 3c04526); plan in plans/done/ with a retrospective.
 
 - T1 done: empty views for unset view fields, definite initialization of `var s S` (0052 decisions 1, 2).
 - T2 done: borrowing structs as parameters and results with elided lifetimes, `*S` results and local boxes held as values, a parameter stored into a `*S` parameter with a named lifetime (decision 3); owned-only fields of a borrowing struct stay owned; `type S T` storing borrowed data rejected instead of crashing.
@@ -20,7 +20,7 @@
 ## Survey  (first-gate diagnostics: total / borrowing-struct)
 Method: Go 1.26.2 sources (`go list -tags purego`) copied into a module, `gbc check .`.
 
-| Package | Baseline (616b9f6) | T1 | T2 | T3 | T4 | T5 | T6 | T7 | T9 |
+| Package | Baseline (cc0f670) | T1 | T2 | T3 | T4 | T5 | T6 | T7 | T9 |
 |---|---|---|---|---|---|---|---|---|---|
 | encoding/binary | 6 / 6 | 6 / 6 | 3 / 3 | 88 / 0 | 82 / 0 | 82 / 0 | 82 / 0 | 82 / 0 | - |
 | compress/flate | 15 / 14 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 | 14 / 13 |
@@ -46,7 +46,7 @@ T3 notes: encoding/binary passes the borrowing-struct gate; its 88 are later gat
 
 Corpus after T7 (2026-12-05, `-update-ecosystem`, then `make ecosystem` green): `go-logfmt/logfmt` blocked:borrowing-struct -> needs-hints, nothing else changed status (7 packages still blocked:borrowing-struct: yaml.v3, blackfriday/v2, x/mod/modfile, x/mod/zip, btree, go-md2man/v2, md2man); blocker report borrowing-struct 15 packages / 281 errors, owns-and-borrows 5 / 10.
 
-Corpus baseline (616b9f6): 8 packages blocked:borrowing-struct; blocker report borrowing-struct 16 packages / 650 errors (unique: 374 "literal leaves F unset", 310 "passed to or returned from a function", 85 "used as a type here", 40 "both owns and borrows", 29 interfaces, 20 slices).
+Corpus baseline (cc0f670): 8 packages blocked:borrowing-struct; blocker report borrowing-struct 16 packages / 650 errors (unique: 374 "literal leaves F unset", 310 "passed to or returned from a function", 85 "used as a type here", 40 "both owns and borrows", 29 interfaces, 20 slices).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): design 0052 amending 0025, 0049, 0008; decisions 1-6 (empty views, definite initialization, elided borrowing-struct signatures, maybe-owned fields static then run-time, `*S[a]` boxes, `I[a]` interface values).

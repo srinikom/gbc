@@ -20,7 +20,7 @@ identifiers (`gbcOnlyNames`, internal/translate/lang.go: `ref`, `mut`,
 `cloneable`, `zeroable`, `lifetime`). The GBC checker resolves them by
 ordinary scoping, so a user declaration of the same name, package-level
 or local, hides the built-in, and valid Go is rejected with a
-misleading error. Measured with gbc at 74a09a0d:
+misleading error. Measured with gbc at 0deef6ba:
 
 | Go code | gbc |
 |---|---|

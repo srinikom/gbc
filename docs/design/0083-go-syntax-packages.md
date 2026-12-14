@@ -73,7 +73,7 @@ considered:
 ### Evidence: the translator already infers A
 
 Go 1.26.2's `go/ast` (purego file list), copied into a scratch module
-and checked with `gbc check` (built from main 4f8bd3f9 plus the M94 T2
+and checked with `gbc check` (built from main 2bb1eb02 plus the M94 T2
 work in progress), stops at nine first-gate diagnostics. None is about
 the tree's ownership; all come from `filter.go`'s in-place filtering
 (`fields.List = list[0:j]`), which makes the inference call `FieldList`

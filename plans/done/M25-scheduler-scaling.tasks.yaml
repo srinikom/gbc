@@ -18,7 +18,7 @@ tasks:
       - "the intermittent 96-byte LeakSanitizer report in conc_abort/conc_goroutine_panic (pre-existing; the main goroutine's channel, its stack was not yet an LSan root when another thread ended the program mid-switch) fixed: reproduced at run 3 under 8 busy loops before, 0 reports in 600 runs after"
       - "conc_deadlock, sync_deadlock and sched_sleep_deadlock still report the deadlock (fixtures pass); new testdata/run/sched_migrate.go (24-goroutine token ring with Gosched/sleep/mutex/scoped helpers between handoffs, 4 CPU-bound goroutines): 100/100 correct runs with GBC_MAXPROCS 1, 2 and 8 each"
       - "spawn, best of 3 on this machine (8 CPUs): before 0.174 s (1 worker) / 0.453 s (2) / 1.272 s (8); after 0.244 / 0.589 / 0.623 s. Go 0.77 s. Remaining global-lock work per goroutine: WaitGroup add/done under gbc_sched_mu (T2). Full table in progress/M25-scheduler-scaling.md"
-      - "commit a7e6044"
+      - "commit d4bd349"
   - id: T2
     description: "Timers, system-call returns and WaitGroup/channel wakeups ready goroutines through the new queues without taking a global lock on the fast path"
     deps: [T1]
@@ -32,7 +32,7 @@ tasks:
       - "sched_sleep, sched_sleep_deadlock, conc_files, std_os (args and stdin from the fixture header) and std_bufio (stdin) built with -leakcheck and run 20 times each with GBC_MAXPROCS 1, 2 and 8: 0 mismatches in output or exit status (300 runs); go test -count=20 -run 'TestSchedStress|TestSchedBlockingRead': ok"
       - "lock profile (cc -DGBC_LOCKSTATS, bench/spawn.go, 1M goroutines in 1000 rounds): gbc_sched_mu 3000 acquisitions on 1, 2 and 8 workers (3 per round: Wait parks once, the last Done readies it; none per goroutine start or exit; before T2: two per goroutine); gbc_qmu 85500 / 62166 / 192931 on 1 / 2 / 8 workers (batch transfers of cached goroutines and queue overflow, 0.09-0.19 per goroutine; a 4x larger per-worker cache cut this to 138077 but ran slower, 0.64-0.75 s vs 0.53-0.61 s); timer lock 0"
       - "spawn on 8 workers: 0.623 s after T1 -> 0.538 s (best of 3); spawn under ASan with 2 and 8 workers 3x each clean (WaitGroup on the waiter's stack)"
-      - "TSan (-count=2) and ASan (-count=3) on conc_*, sched_*, sync_*, shared*, std_os, std_bufio and TestSched*: ok; make check green; commit 4d7dff3"
+      - "TSan (-count=2) and ASan (-count=3) on conc_*, sched_*, sync_*, shared*, std_os, std_bufio and TestSched*: ok; make check green; commit 9f30a86"
   - id: T3
     description: "mutex[T]/rwmutex[T] contended paths on per-mutex wait queues (barging and spinning kept, 0011)"
     deps: [T1]
@@ -46,7 +46,7 @@ tasks:
       - "TSan: GBC_SANITIZE=thread setarch -R go test -count=2 on conc_*, sched_*, sync_*, shared*, std_os, std_bufio, TestSched*: ok; bench/mutexcount.go built with -tsan, run with GBC_MAXPROCS 2 and 8: output 4000000, 0 ThreadSanitizer warnings; ASan -count=3 on the same set: ok"
       - "mutexcount on 8 workers, best of 3: 0.114 s (bar 0.374 s); 5-run spreads 0.09-0.20 s with one spinner vs 0.42-0.56 s after T1/T2 and 0.16-0.28 s before M25"
       - "new testdata/run/sync_rwstress.go: 3 writers and 6 readers on one rwmutex[[2]int] plus a mutex[int], critical sections panic (recovered) so guards unlock during unwinding; 100/100 identical outputs (writes 6000 6000, torn reads 0, count 12000, recovered 372) with GBC_MAXPROCS 1, 2 and 8 each, no hang (30 s timeout)"
-      - "spinning policy change re-verified: sched_migrate 100/100 on 1, 2, 8 workers; stress binary 5 seeds x 20 on 1, 2, 3, 4, 8 workers 0 failures; go test -count=20 TestSchedStress|TestSchedBlockingRead ok; make check green; commit 567f84f"
+      - "spinning policy change re-verified: sched_migrate 100/100 on 1, 2, 8 workers; stress binary 5 seeds x 20 on 1, 2, 3, 4, 8 workers 0 failures; go test -count=20 TestSchedStress|TestSchedBlockingRead ok; make check green; commit 4c6b1aa"
   - id: T4
     description: "Measure channel contention: new fanin benchmark (16 producers into one channel) with a Go twin, profile workerpool, pingpong and fanin on 1/2/8 workers"
     deps: [T1, T2]
@@ -61,7 +61,7 @@ tasks:
       - "docs/performance.md 'Channel contention (M25 T4)': fanin, workerpool and pingpong on 1, 2 and 8 workers, best of 3 vs Go, with lock acquisition counts from a -DGBC_LOCKSTATS build"
       - "progress: the scheduler lock is still the top contention point on channel paths (fanin 8 workers: 3.2M acquisitions, 2.0M contended; workerpool: 800k, 715k contended; run-queue lock 11k/36 contended); Plan change request 'per-channel locks' filed with the numbers, noting a single hot channel (fanin) would not benefit from it alone; not implemented"
       - "TestTranslateCorpus also checks bench/go/fanin.go (translates without flags)"
-      - "commit c3114de had make check red (fanin's Go twin lacked an expected translation outcome in TestTranslateCorpus; the evidence commit 7587111 wrongly said green); fixed in b93c16b, make check green there"
+      - "commit 65620ec had make check red (fanin's Go twin lacked an expected translation outcome in TestTranslateCorpus; the evidence commit 7587111 wrongly said green); fixed in 176ffa0, make check green there"
   - id: T5
     description: "Milestone performance bar, docs"
     deps: [T1, T2, T3, T4]
@@ -70,6 +70,6 @@ tasks:
       - "0017 (run queues, scheduler lock, unresolved questions), docs/limitations.md and gbc_vs_go.md updated; TestNoGCDependencies green"
     status: done
     evidence:
-      - "Bar revised at close-out (plan change 2026-11-16, measured numbers accepted). Measured: 8 workers, best of 3, three sets on f276c6c: spawn 0.507/0.496/0.598 s (bar <= 0.5), daisy 0.204/0.207/0.208 s (bar <= 0.2), atomiccount 0.578/0.505/0.590 s (bar <= 0.561; its spread was 0.50-0.63 before M25 too)"
+      - "Bar revised at close-out (plan change 2026-11-16, measured numbers accepted). Measured: 8 workers, best of 3, three sets on 96af0ea: spawn 0.507/0.496/0.598 s (bar <= 0.5), daisy 0.204/0.207/0.208 s (bar <= 0.2), atomiccount 0.578/0.505/0.590 s (bar <= 0.561; its spread was 0.50-0.63 before M25 too)"
       - "met: pingpong 0.050-0.052 s (Go 0.136), workerpool 0.134-0.136 (<= 0.154), mutexcount 0.126-0.139 (<= 0.374), parsum 0.082-0.083 (<= 0.088); table with date and commit and the worker-scaling table in docs/performance.md 'Scheduler scaling (M25)'"
-      - "docs done (6cb4dba): 0017 Implementation (run queues, post-switch actions, locks, WaitGroup, deadlock detection, system calls) and Unresolved questions, docs/limitations.md scheduler and synchronization entries, gbc_vs_go.md benchmark rows; TestNoGCDependencies green (make check)"
+      - "docs done (d6e92c6): 0017 Implementation (run queues, post-switch actions, locks, WaitGroup, deadlock detection, system calls) and Unresolved questions, docs/limitations.md scheduler and synchronization entries, gbc_vs_go.md benchmark rows; TestNoGCDependencies green (make check)"

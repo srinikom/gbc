@@ -58,7 +58,7 @@ Example's uses of these packages all compile today (its manifest has no
 `rejected:` entry for them); its slog example uses only `New`,
 `NewJSONHandler`, `Info` and `With`.
 
-Diagnostics today (`gbc check`, built from main 4f8bd3f9, scratch
+Diagnostics today (`gbc check`, built from main 2bb1eb02, scratch
 repros):
 
 ```

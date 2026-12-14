@@ -1,9 +1,9 @@
 # Progress: M71-compression-archives
 
 ## Current State  (rewritten each session)
-**Closed 2026-12-06** (close-out under the human's delegation): T1-T8 done; full check green at 9785b40, sanitize green at 9137018 apart from a load-related sched_daisy thread-creation failure (3/3 re-runs green); plan in plans/done/ with a retrospective.
+**Closed 2026-12-06** (close-out under the human's delegation): T1-T8 done; full check green at 3a66d50, sanitize green at 9137018 apart from a load-related sched_daisy thread-creation failure (3/3 re-runs green); plan in plans/done/ with a retrospective.
 
-- T1-T8 done (lzw, bzip2, flate, gzip, zlib over internal/flatecore; tar; zip; wrap-up). The plan is ready for close-out in a planning session (retrospective, status done). Rebased onto main f831f34 (M70).
+- T1-T8 done (lzw, bzip2, flate, gzip, zlib over internal/flatecore; tar; zip; wrap-up). The plan is ready for close-out in a planning session (retrospective, status done). Rebased onto main bd68773 (M70).
 
 ## Decisions  (append-only, one line each)
 - 2026-12-05 (planning, delegated): zip.Reader borrows its io.ReaderAt (lifetime, as bufio); File.Open buffers the compressed entry and returns an owning reader.
@@ -51,7 +51,7 @@
 - compress/lzw from Go 1.26.2: Reader/Writer state behind a mutex (shared Read/Write), owned stream with inBuf/outBuf, order enum for the read/write method values, copy within output as a loop, dupErr for sticky errors. Translator: modImporter falls back to type-checking stdlib/gosrc/<path> for a library import Go lacks (TestGoSrcOnlyImport); findPlace fix for field keys. TestStdDifferentialLZW equal to Go; FuzzLZW 65 s plain and sanitized; make sanitize ok. Drafted bzip2 (T2) and the flatecore decompressor and compressor (T3/T4) alongside.
 
 ### Session: 2026-12-05/06, implementation T2 (with T3/T4 drafted alongside)
-- compress/bzip2 lowered from Go's source; TestStdDifferentialBzip2 equal to Go; FuzzBzip2 plain and sanitized. Rebased onto 4a7ab8e (M72) before committing: package-list conflicts resolved keeping both sides, ROADMAP regenerated, stdcov taken from main and regenerated at T4.
+- compress/bzip2 lowered from Go's source; TestStdDifferentialBzip2 equal to Go; FuzzBzip2 plain and sanitized. Rebased onto f115aac (M72) before committing: package-list conflicts resolved keeping both sides, ROADMAP regenerated, stdcov taken from main and regenerated at T4.
 
 ### Session: 2026-12-06, implementation T3, T4
 - flatecore decompressor + flate reader (T3) and compressor + flate.Writer (T4). The compressor's Go build was first checked byte-exact against compress/flate in a throwaway Go test; GBC then needed the hash tables on the heap (stack overflow) and an append for deflateFast.prev (re-slice into capacity). Differential tests equal Go's (reader 482 lines, writer 688 lines); FuzzFlate 70 s plain and 180 s sanitized. Committed T2, T3, T4 separately after the rebase (T3 carried a temporary consts.go so its tree builds alone; T4 removes it). Worked T3/T4 while T2 was still open (one task in_progress in the file at a time, but drafting overlapped).
@@ -65,6 +65,6 @@
 ### Session: 2026-12-06, implementation T7
 - archive/zip from Go's source: an eager, owning Reader (Decisions T7) and a GBC-syntax Writer[a] whose Create* return the Writer; flatecore moved to internal/flatecore for Go's internal rule. Lowering fixes: readBuf as an owned cursor, checksumReader/sectionReader state behind a mutex, headers appended to the directory after writing them (a box has one owner), a stored-body sectionReader for Go's SectionReader EOF behavior (found by the coproc comparison: a stored entry reaching past the archive returned 0 bytes). TestStdDifferentialZip equal to Go's (979 lines) incl. all of Go's testdata; FuzzZip plain and sanitized. The tar test program now reads only the first 16 MiB of gnu-sparse-big's 60 GB sparse entry: the full read timed the sanitized test out at 30 min. The translator's stdBoxed gained tar.Header and the zip types (Go programs passing *tar.Header to a *Header parameter failed before).
 
-### Session: 2026-12-06, implementation T8 (after the rebase onto f831f34)
+### Session: 2026-12-06, implementation T8 (after the rebase onto bd68773)
 - Rebase: package-list conflicts in lower.go/stdsig.go (M70's packages kept, M71's appended), stdcov and ROADMAP regenerated per commit; zip's struct.go re-lowered (its package comment had changed after lowering; TestLoweredCurrent caught it). gocompat run fixtures std_compress and std_archive; bench/compress (decompression 4x slower than Go through a bytes.Reader, see docs/performance.md); gbc_vs_go §10, README, testing counts; x/mod/sumdb/dirhash now past its archive/zip import (blocked:translate on other features).
 - 2026-12-06 — close-out: plan moved to plans/done/, retrospective written (coordinator).

@@ -1,7 +1,7 @@
 # Progress: M82-image
 
 ## Current State  (rewritten each session)
-**Closed 2026-12-11** (close-out under the human's delegation, for the coordinator by lane e): T1-T7 done (lane d; commits in the plan's retrospective); full make check green at 7aa9938b (coordinator batch run, EXIT=0), cited in the evidence of T6 and T7 (T1-T5 cite the check at 7189c5cf); plan in plans/done/ with a retrospective; 0081 implemented. Counts (docs/stdlib-coverage.md): image 181 of 181 names, color 20 of 20, draw 8 of 8, gif 5 of 5, jpeg 5 of 5, png 8 of 8; 131 of 176 packages.
+**Closed 2026-12-11** (close-out under the human's delegation, for the coordinator by lane e): T1-T7 done (lane d; commits in the plan's retrospective); full make check green at 35aa7049 (coordinator batch run, EXIT=0), cited in the evidence of T6 and T7 (T1-T5 cite the check at b6ffe0a4); plan in plans/done/ with a retrospective; 0081 implemented. Counts (docs/stdlib-coverage.md): image 181 of 181 names, color 20 of 20, draw 8 of 8, gif 5 of 5, jpeg 5 of 5, png 8 of 8; 131 of 176 packages.
 
 Open for the human: the defaults taken under the delegation of 2026-12-10 (Decisions, "pending review"). Follow-ups in M108: the library-callback translator gap (Blockers) and PNG/JPEG decoding speed (~0.53x/~0.67x of Go's, docs/performance.md).
 
@@ -56,7 +56,7 @@ Open for the human: the defaults taken under the delegation of 2026-12-10 (Decis
 - 2026-12-10 (lane d): T6 done: image/jpeg lowered; TestStdDifferentialJPEG, FuzzJPEG (200 s, and 240 s under GBC_SANITIZE=1).
 - 2026-12-11 (lane d): T6 work (left uncommitted by an earlier session) reviewed, rebased onto main 09837221 and landed: lowering unchanged by the rebase, differential test, sanitized test and FuzzJPEG re-run. The earlier session's draft maintenance patch for library callbacks also used as values (branch lane-d-wip, wip/maint-callbacks.patch) was not landed: it widens which program functions take the library's parameter modes and is not needed by M82; it is recorded under Blockers as an open translator gap.
 - 2026-12-11 (lane d): T7 wrap-up: image_thumbnail (gocompat), bench/image re-measured (png decode ~0.53x Go, jpeg decode ~0.67x, encode and draw at or above Go's), docs updated; GBC_SANITIZE=1 over every M82 run fixture and differential test ok. T7 stays in_progress for the coordinator's full make check.
-- 2026-12-11 (lane e): close-out (planning, delegated): the coordinator's full check at 7aa9938b (EXIT=0) cited in T6 and T7; T7 done; retrospective; plan moved to plans/done/; 0081 implemented; follow-ups added to M108.
+- 2026-12-11 (lane e): close-out (planning, delegated): the coordinator's full check at 35aa7049 (EXIT=0) cited in T6 and T7; T7 done; retrospective; plan moved to plans/done/; 0081 implemented; follow-ups added to M108.
 
 ## Proposed AGENTS.md changes  (human reviews, then edits)
 - (none)

@@ -1,7 +1,7 @@
 # Progress: M65-empty-non-nil-slices
 
 ## Current State  (rewritten each session)
-**Closed 2026-12-05** (close-out under the human's delegation): all tasks done; full check green after the Wave 1 merge fixes (8408acb); plan in plans/done/ with a retrospective.
+**Closed 2026-12-05** (close-out under the human's delegation): all tasks done; full check green after the Wave 1 merge fixes (f7f1791); plan in plans/done/ with a retrospective.
 
 - Plan approved 2026-12-05 under the human's delegation; design 0054 accepted (delegated); 0024 amended.
 - T1 done (runtime sentinel, codegen, translator nil for empty owned variadics; fixtures).

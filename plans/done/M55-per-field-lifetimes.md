@@ -17,10 +17,10 @@ P4 named lifetimes). Planned 2026-12-05 under the human's delegation.
 ## Retrospective
 Closed 2026-12-05 (close-out under the human's delegation of 2026-12-05).
 - **Shipped:** one loan set per lifetime parameter of a borrowing struct (0049; `internal/borrow/slots.go`); `//gbc:borrows k v` and `//gbc:lifetime k` in Go input; drafts retired.
-- **Results:** run fixture matching `go run`, fail fixtures in Go and GBC syntax, 9 adversarial cases; full test suite green on the merge at 9f556bc.
+- **Results:** run fixture matching `go run`, fail fixtures in Go and GBC syntax, 9 adversarial cases; full test suite green on the merge at c396d52.
 - **Surprises:** an adversarial case showed a `mut[Pair[a, a]]` method called through an interface leaves a dangling borrow; such methods can no longer satisfy interfaces or be method values (0049 decision 8, restrictive). No GBC-syntax fixture converts to Go: the two-lifetime cases are signature checks Go input cannot produce.
 - **Follow-ups:** safe translator rejections (`e.key = e.val` across lifetimes; returning a local entry's key under `//gbc:result borrows(keys)`) recorded in limitations.
-- Commits: 34164eb, ec701c0, 64c947c, 44f5b65.
+- Commits: 3748239, 33d30a2, 502850f, f605337.
 
 ## Background
 M53 proposal P4 asked for named lifetimes in Go source:
@@ -28,7 +28,7 @@ M53 proposal P4 asked for named lifetimes in Go source:
 field, lowering to `type Pair[k, v lifetime] struct { key view[byte, k];
 val view[byte, v] }`. The translator side works (draft:
 `docs/drafts/M55-named-lifetimes.translator.patch`, fixture
-`docs/drafts/M55-named-lifetimes.fixture.go.txt`, against 5a4ed87). But the GBC
+`docs/drafts/M55-named-lifetimes.fixture.go.txt`, against 94ddc2c). But the GBC
 borrow checker tracks a struct's lifetimes together (0008 unresolved
 question "per-field precision"; limitations "one loan set per local"),
 so even in GBC syntax `func (p ref[Pair[a, b]]) K() view[byte, a] {

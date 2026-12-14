@@ -491,7 +491,7 @@ when ninja is not installed.
 `bench/buildtime.sh` times cold (empty cache), warm (unchanged) and
 one-line-edit builds; `bench/module_gen.py` generates the 50-package
 module (150 Go files, 4,301 lines, Go input), `bench/instances_gen.py`
-a program with 3,002 instances. Against gbc just before M51 (c2ed868),
+a program with 3,002 instances. Against gbc just before M51 (74df17d),
 8 cores, medians of 3 (full tables: docs/performance.md, "C package
 tree builds"):
 
@@ -579,7 +579,7 @@ user-visible semantics change.
   268,649 bytes; the runtime and system headers are about 230 KB of
   it). The C compiler's CPU time over all units of a cold build (a `CC`
   wrapper timing each call) is back to the level before M51: 33.2 s at
-  c2ed868 (58 units), 37.4 s at M51 (159 units), 33.6 s with T2 (159
+  74df17d (58 units), 37.4 s at M51 (159 units), 33.6 s with T2 (159
   units). Most of the remaining per-unit cost is fixed:
   compiling a file that includes only `gbc_rt.h` takes 0.05–0.06 s of
   CPU (0.04 s of it the system headers), and the tree has 151 user
@@ -589,13 +589,13 @@ user-visible semantics change.
   ninja rule and a clang variant); not done: it would also have to be
   built before any unit starts, which costs about what it saves on a
   cold build of this size.
-* **Measurements (T4).** Cold builds, c2ed868 / M51 / M54, medians
+* **Measurements (T4).** Cold builds, 74df17d / M51 / M54, medians
   (docs/performance.md, "Per-package headers only"): module total CPU
   33.8 / 41.1 / 37.0 s, C compiler CPU 30.6 / 35.3 / 31.7 s; 3,002-
   instance program C compiler CPU 163.7 / 180.2 / 162.7 s. M54 removes
   the compiler's share of M51's regression; about 3 s of CPU remain in
   gbc itself (front end and tree, cache keys, build files). The
-  machine was shared (load 13–50), so wall-clock parity with c2ed868
+  machine was shared (load 13–50), so wall-clock parity with 74df17d
   could not be shown; profiling gbc's own time on the module and a
   repeat on a quiet machine are left as a follow-up.
 * **Unused helpers (T3).** Helpers are generated on demand, but some

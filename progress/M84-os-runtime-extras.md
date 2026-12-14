@@ -1,7 +1,7 @@
 # Progress: M84-os-runtime-extras
 
 ## Current State  (rewritten each session)
-**Closed 2026-12-06** (close-out under the human's delegation): all tasks done; full check, sanitize and tsan green on c7c511bf; plan in plans/done/ with a retrospective.
+**Closed 2026-12-06** (close-out under the human's delegation): all tasks done; full check, sanitize and tsan green on b69b2c78; plan in plans/done/ with a retrospective.
 
 T1 (syscall/os), T2 (runtime/debug), T3 (runtime/metrics), T4 (time/tzdata), All tasks T1-T7 done (2026-12-06). Not closed out: a planning session closes M84 after the coordinator's full make check (TestLoweredCurrent included) and make tsan on merge.
 
@@ -36,5 +36,5 @@ T1 (syscall/os), T2 (runtime/debug), T3 (runtime/metrics), T4 (time/tzdata), All
 - 2026-12-06: T5 os/user (pure Go, differential test against -tags osusergo).
 - 2026-12-06: T6 log/syslog (own Unix-socket externs, net for TCP; listener-based differential test).
 - 2026-12-06: T7 gocompat fixture os_runtime_extras, stdcov, docs; fixed TestNoGCDependencies (syslog's C headers from T2's commit).
-- 2026-12-06: rebased onto main 23030a97 (scheduler fix, M74 container/list+ring); the TestNoGCDependencies fix folded into T2's commit; stdcov regenerated (101 of 176).
+- 2026-12-06: rebased onto main 23b581c0 (scheduler fix, M74 container/list+ring); the TestNoGCDependencies fix folded into T2's commit; stdcov regenerated (101 of 176).
 - 2026-12-06 — close-out: plan moved to plans/done/, retrospective written (coordinator).

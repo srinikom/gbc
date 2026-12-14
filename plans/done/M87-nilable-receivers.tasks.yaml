@@ -15,7 +15,7 @@ tasks:
       - "run fixture testdata/gbcsyntax/run/nilable_refs.go (Go equivalent recorded; output equals its go run output, checked when written): TestGBCSyntaxRunFixtures/nilable_refs PASS (user, threads); make sanitize RUN='TestGBCSyntaxRunFixtures/nilable_refs$': ok; GBC_SANITIZE=thread setarch -R go test ./internal/driver -run 'TestGBCSyntaxRunFixtures/nilable_refs$': ok"
       - "fail fixtures testdata/gbcsyntax/fail/nilable_refs.go (17 uses not dominated by a test), nilable_refs_types.go (7 type errors: field, result, slice element, non-struct, view, comparison with ref[T], mut from ref), two adversarial_gbc cases (a closure clearing a tested reference, a stale boolean test): TestGBCSyntaxFailFixtures PASS"
       - "go test ./internal/types ./internal/borrow: ok; go test ./internal/driver -run 'TestGBCSyntax|TestFailFixtures|TestGBCSyntaxDocExamples': ok; -run 'TestRunFixtures|TestPkgRunFixtures|TestPkgFailFixtures': ok (320 s); gofmt, go vet ./internal/... ok. Full make check: coordinator, on merge"
-      - "found and fixed separately (f02bedf, maintenance): borrowing method values of one method shared their closure environment"
+      - "found and fixed separately (1b08038, maintenance): borrowing method values of one method shared their closure environment"
       - "docs: docs/gbc-syntax.md (ref[T, nil] row), docs/testing.md (gbcsyntax counts), 0058 status"
   - id: T2
     description: "Translator (0058 decisions 2 and 4): a pointer receiver compared with nil in its method's body becomes ref[T, nil] (mut[T, nil] when written through), replacing the 'receiver compared with nil' rejection; M37's nil-compared pointer parameters become nil-able references instead of ref[*T]/mut[*T]; call sites pass &x, references, nil and boxes"

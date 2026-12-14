@@ -236,7 +236,7 @@ initializers are still writing their variables: `var a = start(R{})`
 with `start` doing `go func() { r.Run() }()` (a call through an
 interface, which 0013's dependency order does not follow) and `R.Run`
 reading `var b = build()` declared after `a`. ThreadSanitizer reports
-the race on `b`'s slice header (2026-12-05, main 81c8336). A torn slice
+the race on `b`'s slice header (2026-12-05, main 31c3d27). A torn slice
 header can be read as a pointer and a length that do not belong
 together. This is independent of M86 (decision 4 only stops the
 translator from adding such initializers); the fix is a run-time or

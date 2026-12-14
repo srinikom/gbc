@@ -29,9 +29,9 @@
 - Planned in the Go source mode review; approved by the human.
 
 ### Session: 2026-12-04, implementation (T1-T9)
-- T1 25a04ae, T5 0c17849, T6 26694e1, T7 7973e05, T2 19eac21, T3 bdaff92, T4 a644c50, T8 73a7cec, T9 6c33cb1. Fixtures under testdata/gosrc/{deps,hints,vendored,depdiag,prune,unsup}; tests in internal/gosrc (deps_test, hints_test, unchanged_test) and internal/translate (writehints_test).
+- T1 91f8009, T5 611705d, T6 e3813c4, T7 1459c08, T2 7fd1b0b, T3 5405fc5, T4 581f7f3, T8 42771cc, T9 4cd228d. Fixtures under testdata/gosrc/{deps,hints,vendored,depdiag,prune,unsup}; tests in internal/gosrc (deps_test, hints_test, unchanged_test) and internal/translate (writehints_test).
 - Found while writing the T9 twin: a parameter whose only use is a conversion to `any` is inferred owned (so callers move), and `nil` cannot be passed to a `view[int]` parameter. The fixture pins `//gbc:param a=view b=view` and avoids nil; not fixed here.
 
 ### Session: 2026-12-04, implementation (T10-T15)
-- T10 abc7c5d (corpus), T11 c98860f (harness), T12 493c251 (blocker report), T13 6d5fc0e (directives per KLOC), T14 3a6f3f0 (differential runs), T15 1b8bec9 (docs).
-- The corpus runs found three bugs, fixed as maintenance: 3c81000 (translator crash in mutex planning), 4bd4dfc (//gbc:clone suggested on a declaration line), d9327b0 (//gbc:result borrows suggested where rejected).
+- T10 2e9482c (corpus), T11 e1cba3b (harness), T12 94887f4 (blocker report), T13 ffa28ee (directives per KLOC), T14 630ab3e (differential runs), T15 91d26a2 (docs).
+- The corpus runs found three bugs, fixed as maintenance: c994f61 (translator crash in mutex planning), 1e07d21 (//gbc:clone suggested on a declaration line), cec42d2 (//gbc:result borrows suggested where rejected).

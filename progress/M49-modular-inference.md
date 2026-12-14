@@ -30,11 +30,11 @@
 ### Session: 2026-12-04, implementation
 - T1: inventory written into 0040; blocked on the human's review (acceptance) and the upward-fact rules.
 - T1 done after the human's review (2026-12-04).
-- T2 edeac8b: summary format with round-trip tests.
-- T3 51d2351: bottom-up driver. Probing showed facts leaking upward beyond the fixtures: function values, -rc, borrowing structs, pointer results written by importers, interface parameter modes. All but the last now follow the rules; interface parameter modes go to T4. The probe also found the driver dropping errors in an import's file that only the importer's analysis produced; fixed before commit (diagnostics are deduplicated, not filtered).
-- T4 a8c131e: interface parameter modes are package-local; //gbc:param on interface methods. Found: a composite literal passed directly to an interface parameter (a.Feed(Zero{}, xs), with a value receiver) lowers to the invalid `&&_t1`, a pre-existing translator bug, to be fixed as maintenance.
-- T5 b7bd1aa: per-package cache entries and API-change tracing (TestAPIStability).
-- T6 1db910d: summary cache on disk; cold runs seed it from one whole-program analysis (package-by-package cold was 7x slower); program reachability computed by a pre-pass, since pruning and "unsupported code reached from main" are program-level facts; implementations in packages that do not import the interface's package keep their own modes (error at the first conversion on mismatch).
-- T7 2ffdc94: stdsig backed by std summaries. T8 542e7be: parallel analysis, deterministic. T9 e1503cc: scale benchmark (make scale). T10 d6b2aad: docs.
-- Maintenance fix ca013ea (the &&_t1 bug noted under T4), progress/maintenance.md.
-- Milestone-wide make check at d6b2aad: green (driver 1529 s), cited in every task's evidence.
+- T2 f596772: summary format with round-trip tests.
+- T3 343a000: bottom-up driver. Probing showed facts leaking upward beyond the fixtures: function values, -rc, borrowing structs, pointer results written by importers, interface parameter modes. All but the last now follow the rules; interface parameter modes go to T4. The probe also found the driver dropping errors in an import's file that only the importer's analysis produced; fixed before commit (diagnostics are deduplicated, not filtered).
+- T4 332714e: interface parameter modes are package-local; //gbc:param on interface methods. Found: a composite literal passed directly to an interface parameter (a.Feed(Zero{}, xs), with a value receiver) lowers to the invalid `&&_t1`, a pre-existing translator bug, to be fixed as maintenance.
+- T5 32bff9a: per-package cache entries and API-change tracing (TestAPIStability).
+- T6 dabb90a: summary cache on disk; cold runs seed it from one whole-program analysis (package-by-package cold was 7x slower); program reachability computed by a pre-pass, since pruning and "unsupported code reached from main" are program-level facts; implementations in packages that do not import the interface's package keep their own modes (error at the first conversion on mismatch).
+- T7 971f633: stdsig backed by std summaries. T8 fa81c2b: parallel analysis, deterministic. T9 c708325: scale benchmark (make scale). T10 18b537e: docs.
+- Maintenance fix 8dfa260 (the &&_t1 bug noted under T4), progress/maintenance.md.
+- Milestone-wide make check at 18b537e: green (driver 1529 s), cited in every task's evidence.

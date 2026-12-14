@@ -13,12 +13,12 @@ tasks:
     owner: "agent (implementation session)"
     since: "2026-12-09"
     evidence:
-      - "GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 GBC_ECOSYSTEM_REPORT=FILE go test ./internal/gosrc -run 'TestEcosystem$' -count=1 -v -update-ecosystem on main 4dc27029: ok (116 s); ecosystem/manifest.txt rewritten (only dustin/go-humanize and go-humanize/english changed: blocked:pkg:math/big -> blocked:translate, own and tests); then make ecosystem against the rewritten manifest: ok (95 s)"
+      - "GBC_ECOSYSTEM=1 GBC_ECOSYSTEM_DIAGS=1 GBC_ECOSYSTEM_REPORT=FILE go test ./internal/gosrc -run 'TestEcosystem$' -count=1 -v -update-ecosystem on main be4d15a2: ok (116 s); ecosystem/manifest.txt rewritten (only dustin/go-humanize and go-humanize/english changed: blocked:pkg:math/big -> blocked:translate, own and tests); then make ecosystem against the rewritten manifest: ok (95 s)"
       - "docs/ecosystem.md 'M96 re-run (corpus triage, 2026-12-09)': before/after status table and a triage table of all 51 blocked packages (first error no directive fixes with file:line and message, cause class, owner): M94 23, M92 8, M97 8, M98 4, M80 1, M76 1, out of scope (unsafe) 1, no plan 5"
       - "each of the 26 blocked:translate packages has a specific cause class (e.g. sync.Once, *big.Int globals holding a borrow, inferred //gbc:result rejected, type alias, make([]T, n) of a type parameter); x/sync/semaphore's directive suggestion checked by hand in a scratch copy (next error recorded)"
       - "go-humanize after M73: math/big is found; both packages are now blocked:translate by bigbytes.go:16 (package variable BigKiByte cannot hold a borrow (type mut[big.Int])), owner M94"
       - "the commit changes only ecosystem/manifest.txt, docs/ecosystem.md, this tasks file and progress/M96-corpus-triage.md (no translator, checker or library file)"
-      - "make check (gofmt, go vet ./..., roadmap check, go test -timeout 60m ./...) green at 4dc27029 before the change (driver 2251 s); after it (docs, manifest and plan files only): make fmt-check ok, go vet ./... ok, make roadmap then go run ./scripts/genroadmap -check ok, go test ./internal/gosrc -run 'TestEco' -count=1 ok"
+      - "make check (gofmt, go vet ./..., roadmap check, go test -timeout 60m ./...) green at be4d15a2 before the change (driver 2251 s); after it (docs, manifest and plan files only): make fmt-check ok, go vet ./... ok, make roadmap then go run ./scripts/genroadmap -check ok, go test ./internal/gosrc -run 'TestEco' -count=1 ok"
   - id: T2
     description: "From T1's triage: a minimal Go repro (in progress/M96-corpus-triage.md or testdata/translate/fail when it is a stable rejection) for each borrowing-struct shape behind the M97 packages and for each translate cause no queued plan owns; the list of missing standard-library functions the corpus reaches; plan change requests in Progress re-scoping M94 (task list ordered by packages unblocked) and M97 (shapes), and naming causes that need a new plan."
     deps: [T1]
@@ -33,7 +33,7 @@ tasks:
     evidence:
       - "progress/M96-corpus-triage.md 'T2 findings' B1-B7: one repro per borrowing-struct shape, each naming the corpus packages it blocks (B1 blackfriday, go-md2man; B2 go-md2man x2, blackfriday; B3 yaml.v3, modfile Comments; B4 x/mod modfile, zip; B5 btree; B6 x/mod/sumdb/storage; B7 shlex, from M93)"
       - "N1-N7: one repro per cause with no owning plan (errors.As with an interface{} target; owned-or-re-slice variable; type alias; uintptr and interfaces in unions; make([]T, n) of a type parameter; sync.Map; runtime.Caller/FuncForPC)"
-      - "every repro extracted from the progress file and checked: go run prints the output in its comments, and gbc check (go build ./cmd/gbc at b11a3d21) reports the quoted error (14 of 14)"
+      - "every repro extracted from the progress file and checked: go run prints the output in its comments, and gbc check (go build ./cmd/gbc at 32f6cfa1) reports the quoted error (14 of 14)"
       - "'Missing standard-library members the corpus reaches' table: sync.Once, sync.Map, flag.Usage, io.LimitReader, os.DirFS, *os.File as io.ReadCloser, net/http HandlerFunc/FileSystem/FileServer, runtime.Caller/FuncForPC, packages database/sql/driver, crypto/ed25519, testing/quick, each with the packages that reach it and an owner"
       - "Plan change requests in progress/M96-corpus-triage.md: M94 re-scope (task list ordered by packages unblocked), M97 re-scope (shapes B1-B7, add sumdb/storage), causes needing a new plan, and a harness maintenance fix (ecoFixRe and 'mark ... //gbc:')"
       - "no code change; make roadmap then go run ./scripts/genroadmap -check ok; make fmt-check ok"
